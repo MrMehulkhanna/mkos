@@ -313,8 +313,19 @@ print(min(3, max(1, s)))' "${MKOS_SHARE_RES%%x*}" "${MKOS_SHARE_MM:-0}" 2>/dev/n
     [ "${SHARE_BITRATE%M}" -lt 30 ] && SHARE_BITRATE=30M
     case "$dev" in
         wl*|"") ;;
-        *) SHARE_BITRATE="$(( ${SHARE_BITRATE%M} * 3 > 150 ? 150 : ${SHARE_BITRATE%M} * 3 ))M"; SHARE_BITRATE_SW=40M
-           info "wired link to $peer ($dev) — higher quality" ;;
+        *)
+            # "wired" isn't always gigabit — a flaky cable can negotiate down
+            # to 100 Mb/s, and 3x bitrate on that link leaves almost no room
+            # for the cursor, audio and clipboard sharing it also carries.
+            # Cap the 3x boost at ~40% of what the link actually negotiated.
+            local link_mbit; link_mbit=$(cat "/sys/class/net/$dev/speed" 2>/dev/null || echo 1000)
+            [ "$link_mbit" -gt 0 ] 2>/dev/null || link_mbit=1000
+            local boosted=$(( ${SHARE_BITRATE%M} * 3 > 150 ? 150 : ${SHARE_BITRATE%M} * 3 ))
+            local cap=$(( link_mbit * 40 / 100 ))
+            [ "$boosted" -gt "$cap" ] && boosted=$cap
+            [ "$boosted" -lt "${SHARE_BITRATE%M}" ] && boosted=${SHARE_BITRATE%M}
+            SHARE_BITRATE="${boosted}M"; SHARE_BITRATE_SW=40M
+            info "wired link to $peer ($dev, ${link_mbit}Mb/s) — bitrate ${SHARE_BITRATE}" ;;
     esac
     local port; port=$(cat "$PORT_FILE" 2>/dev/null || echo "$DEFAULT_PORT")
     # the capture died (or never started): clear its server too, or the old

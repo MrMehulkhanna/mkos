@@ -617,11 +617,13 @@ hl.window_rule({
     center = true,
 })
 
--- MKOS Screen Share viewer opens fullscreen
+-- MKOS Screen Share viewer opens fullscreen and keeps this screen awake —
+-- a viewer showing someone else's shared desktop should never dim or sleep
 hl.window_rule({
-    name       = "mkos-share-viewer-fullscreen",
-    match      = { class = "^(gst-launch-1.0)$" },
+    name        = "mkos-share-viewer-fullscreen",
+    match       = { class = "^(gst-launch-1.0)$" },
     fullscreen = true,
+    idle_inhibit = "always",
 })
 
 -- Hyprland-run windowrule
