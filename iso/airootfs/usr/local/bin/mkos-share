@@ -1074,12 +1074,14 @@ for kv in sys.argv[1:]:
     m = ms.get(n)
     if not m:
         continue
+    is_unmirrored = m.get("mirrorOf", "none") in ("none", "", None)
     if n.startswith("HEADLESS"):
         mode = s_res if s_res else "1920x1080@165"
         scale = s_scale if s_scale else 1.0
         mm = re.match(r"^(\d+)x(\d+)@([0-9.]+)$", mode)
         already = (
-            m.get("x") == x and m.get("y") == y
+            is_unmirrored
+            and m.get("x") == x and m.get("y") == y
             and abs(m.get("scale", 1.0) - scale) < 0.01
             and mm is not None
             and m.get("width") == int(mm.group(1))
@@ -1089,9 +1091,9 @@ for kv in sys.argv[1:]:
     else:
         mode = "%dx%d@%.3f" % (m["width"], m["height"], m["refreshRate"])
         scale = m["scale"]
-        already = (m.get("x") == x and m.get("y") == y)
+        already = (is_unmirrored and m.get("x") == x and m.get("y") == y)
     if not already:
-        lua.append("hl.monitor({ output = \"%s\", mode = \"%s\", position = \"%dx%d\", scale = %g })" % (n, mode, x, y, scale))
+        lua.append("hl.monitor({ output = \"%s\", mode = \"%s\", position = \"%dx%d\", scale = %g, mirror = \"\" })" % (n, mode, x, y, scale))
 if lua:
     subprocess.run(["hyprctl", "eval", "\n".join(lua)], stdout=subprocess.DEVNULL)
 
