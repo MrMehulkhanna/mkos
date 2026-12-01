@@ -23,10 +23,13 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "quickshell"
     WlrLayershell.keyboardFocus: open && grabKeyboard ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+    mask: Region { item: win.open ? clickMask : null }
 
     visible: open || closing.running
     Timer { id: closing; interval: Theme.slow + 40 }
     onOpenChanged: { if (open) { closing.stop(); win.opened() } else closing.restart() }
+
+    Item { id: clickMask; anchors.fill: parent }
 
     Rectangle {
         anchors.fill: parent
