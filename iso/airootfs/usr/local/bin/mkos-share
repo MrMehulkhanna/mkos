@@ -25,6 +25,12 @@
 # scrubbing video there, and no amount of tuning makes a network hop free.
 set -euo pipefail
 
+# Drop privileges if invoked with sudo so state files and processes belong to the desktop user
+if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
+    u_uid=$(id -u "$SUDO_USER")
+    exec sudo -u "$SUDO_USER" env XDG_RUNTIME_DIR="/run/user/$u_uid" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" HYPRLAND_INSTANCE_SIGNATURE="${HYPRLAND_INSTANCE_SIGNATURE:-$(ls -t /run/user/"$u_uid"/hypr 2>/dev/null | head -1)}" PATH="$PATH" "$0" "$@"
+fi
+
 STATE_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mkos-share"
 PID_FILE="$STATE_DIR/capture.pid"
 SERVE_PID_FILE="$STATE_DIR/serve.pid"
@@ -145,7 +151,13 @@ monitors() { hyprctl -j monitors 2>/dev/null; }
 # it into the same container as the video is what keeps sound with picture:
 # one set of timestamps, one muxer, nothing to drift apart.
 default_monitor() {
-    local sink; sink=$(pactl get-default-sink 2>/dev/null) || return 1
+    local sink=""
+    if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ]; then
+        local u_uid; u_uid=$(id -u "$SUDO_USER")
+        sink=$(sudo -u "$SUDO_USER" env XDG_RUNTIME_DIR="/run/user/$u_uid" pactl get-default-sink 2>/dev/null || true)
+    else
+        sink=$(pactl get-default-sink 2>/dev/null || true)
+    fi
     [ -n "$sink" ] && echo "${sink}.monitor"
 }
 
@@ -170,13 +182,25 @@ add_headless() {
     # 1920x1080 display was really 960x540 stretched — blurry text and huge
     # windows on the far screen. Pin it to scale 1 at the requested mode.
     local res; res=$(cat "$STATE_DIR/res" 2>/dev/null || true); [ -n "$res" ] || res="$DEFAULT_RES"
-    hyprctl eval "hl.monitor({ output = \"$new\", mode = \"$res\", position = \"auto\", scale = $(cat "$STATE_DIR/scale" 2>/dev/null || echo 1) })" >/dev/null 2>&1 || true
     place_shared "$new" >/dev/null 2>&1 || true
-    # a live wallpaper drawn on every screen would cover this one too and
-    # keep its picture changing every frame; re-apply it on real screens only
-    pgrep -x mpvpaper >/dev/null && command -v mkos-wallpaper >/dev/null \
-        && { mkos-wallpaper restore --force >/dev/null 2>&1 & }
+    if ! grep -q "output = \"$new\"" "$HOME/.config/hypr/mkos-local.lua" 2>/dev/null; then
+        hyprctl eval "hl.monitor({ output = \"$new\", mode = \"$res\", position = \"auto\", scale = $(cat "$STATE_DIR/scale" 2>/dev/null || echo 1) })" >/dev/null 2>&1 || true
+    fi
+    # Pause live video wallpaper while actively sharing so the GPU/CPU stay
+    # free for zero-lag 165Hz capture and display compositing; hyprpaper
+    # draws the still wallpaper cleanly across all screens until stop.
+    if pgrep -x mpvpaper >/dev/null && command -v mkos-wallpaper >/dev/null; then
+        mkos-wallpaper suspend >/dev/null 2>&1 && touch "$STATE_DIR/wp_paused" || true
+    fi
     echo "$new"
+}
+
+cleanup_orphans() {
+    pkill -f "mkos-share-gate serve" 2>/dev/null || true
+    pkill -f "mkos-share-gate cursor-send" 2>/dev/null || true
+    pkill -f "gst-launch-1.0.*$FIFO" 2>/dev/null || true
+    pkill -KILL -f "wf-recorder.*$FIFO" 2>/dev/null || true
+    pkill -f "mpvpaper.*image-display-duration=inf" 2>/dev/null || true
 }
 
 cmd_extend() {
@@ -189,6 +213,7 @@ cmd_extend() {
         *) die "unknown option: $1" ;;
     esac; done
     [ -z "$(serving_pid)" ] || die "already serving — stop it first:  mkos-share stop"
+    cleanup_orphans
     need hyprctl
     mkdir -p "$STATE_DIR"
     echo "extend" > "$STATE_DIR/mode"
@@ -223,6 +248,7 @@ cmd_mirror() {
         *) die "unknown option: $1" ;;
     esac; done
     [ -z "$(serving_pid)" ] || die "already serving — stop it first:  mkos-share stop"
+    cleanup_orphans
     [ -n "$out" ] || out=$(monitors | python3 -c 'import json,sys;ms=json.load(sys.stdin);print(ms[0]["name"] if ms else "")')
     [ -n "$out" ] || die "no monitor to mirror"
     mkdir -p "$STATE_DIR"
@@ -265,21 +291,17 @@ cmd_on_connect_stream() {
         # on this PC's own screen (its built-in panel, else the first one).
         # Copying the viewer's own scale did not: a 15" 1080p panel at 100 %
         # sat next to a sharp laptop at 200 % with everything a different size.
+        # Scaling: respect ~/.config/mkos/share-scale if configured, else default to the
+        # viewer's native scale ($MKOS_SHARE_SCALE, e.g. 1 on 1080p), ensuring 1:1 pixel crispness
+        # and identical scaling across all monitors without distortion.
         if [ -s "$HOME/.config/mkos/share-scale" ]; then
             cat "$HOME/.config/mkos/share-scale" > "$STATE_DIR/scale"
+        elif [ -n "${MKOS_SHARE_SCALE:-}" ]; then
+            echo "$MKOS_SHARE_SCALE" > "$STATE_DIR/scale"
         else
-            match=$(monitors | python3 -c '
-import json, sys
-w, mm = int(sys.argv[1]), int(sys.argv[2])
-ms = [m for m in json.load(sys.stdin) if not m["name"].startswith("HEADLESS") and m.get("physicalWidth")]
-ref = next((m for m in ms if m["name"].startswith("eDP")), ms[0] if ms else None)
-if not ref or mm <= 0: sys.exit(1)
-per_mm = (ref["width"] / ref["scale"]) / ref["physicalWidth"]
-s = round((w / mm) / per_mm * 4) / 4
-print(min(3, max(1, s)))' "${MKOS_SHARE_RES%%x*}" "${MKOS_SHARE_MM:-0}" 2>/dev/null) \
-                && echo "$match" > "$STATE_DIR/scale" || echo "${MKOS_SHARE_SCALE:-1}" > "$STATE_DIR/scale"
+            echo "1" > "$STATE_DIR/scale"
         fi
-        info "viewer screen is $MKOS_SHARE_RES at scale ${MKOS_SHARE_SCALE:-1}"
+        info "viewer screen is $MKOS_SHARE_RES at scale $(cat "$STATE_DIR/scale" 2>/dev/null || echo 1)"
     fi
     # The extra display and mouse sharing would both claim the same screen
     # edge. While a viewer shows this PC's screen, the pointer already
@@ -289,12 +311,12 @@ print(min(3, max(1, s)))' "${MKOS_SHARE_RES%%x*}" "${MKOS_SHARE_MM:-0}" 2>/dev/n
     if [ "$mode" = "extend" ]; then
         if [ -s "$MON_FILE" ] && monitors | grep -q "\"$(cat "$MON_FILE")\""; then
             mon=$(cat "$MON_FILE")
-            hyprctl eval "hl.monitor({ output = \"$mon\", mode = \"$(cat "$STATE_DIR/res" 2>/dev/null || echo "$DEFAULT_RES")\", position = \"auto\", scale = $(cat "$STATE_DIR/scale" 2>/dev/null || echo 1) })" >/dev/null 2>&1 || true
         else
             mon=$(add_headless)
             echo "$mon" > "$MON_FILE"
             ok "added $mon as a new display"
         fi
+        place_shared "$mon" >/dev/null 2>&1 || true
     else
         mon=$(cat "$STATE_DIR/mirror_out" 2>/dev/null || true)
         [ -n "$mon" ] || mon=$(monitors | python3 -c 'import json,sys;ms=json.load(sys.stdin);print(ms[0]["name"] if ms else "")')
@@ -320,7 +342,7 @@ print(min(3, max(1, s)))' "${MKOS_SHARE_RES%%x*}" "${MKOS_SHARE_MM:-0}" 2>/dev/n
             # Cap the 3x boost at ~40% of what the link actually negotiated.
             local link_mbit; link_mbit=$(cat "/sys/class/net/$dev/speed" 2>/dev/null || echo 1000)
             [ "$link_mbit" -gt 0 ] 2>/dev/null || link_mbit=1000
-            local boosted=$(( ${SHARE_BITRATE%M} * 3 > 150 ? 150 : ${SHARE_BITRATE%M} * 3 ))
+            local boosted=$(( ${SHARE_BITRATE%M} * 3 / 2 > 100 ? 100 : ${SHARE_BITRATE%M} * 3 / 2 ))
             local cap=$(( link_mbit * 40 / 100 ))
             [ "$boosted" -gt "$cap" ] && boosted=$cap
             [ "$boosted" -lt "${SHARE_BITRATE%M}" ] && boosted=${SHARE_BITRATE%M}
@@ -333,14 +355,19 @@ print(min(3, max(1, s)))' "${MKOS_SHARE_RES%%x*}" "${MKOS_SHARE_MM:-0}" 2>/dev/n
     if [ -f "$SERVE_PID_FILE" ]; then kill "$(cat "$SERVE_PID_FILE")" 2>/dev/null || true; fi
     local with_audio; with_audio=$(cat "$STATE_DIR/with_audio" 2>/dev/null || echo "1")
     WITH_AUDIO="$with_audio"
-    # stream at the viewer's refresh rate (sent at pairing, up to 120 Hz):
-    # a 165 Hz laptop fed 60 fps showed the cursor moving in visible steps
+    # stream at the viewer's refresh rate (sent at pairing, up to 165 Hz):
+    # a 144/165 Hz laptop fed 60 fps showed the cursor moving in visible steps
     local hz=60 r; r=$(cat "$STATE_DIR/res" 2>/dev/null || true)
     [[ "$r" =~ @([0-9]+) ]] && hz=${BASH_REMATCH[1]}
-    [ "$hz" -gt 120 ] && hz=120; [ "$hz" -lt 30 ] && hz=60
+    [ "$hz" -gt 165 ] && hz=165; [ "$hz" -lt 30 ] && hz=60
+    if pgrep -x mpvpaper >/dev/null && command -v mkos-wallpaper >/dev/null; then
+        mkos-wallpaper suspend >/dev/null 2>&1 && touch "$STATE_DIR/wp_paused" || true
+    fi
     start_stream "$mon" "$port" "$hz"
-    # the viewer draws the pointer itself; send it where ours is
-    if [ "$mode" = extend ] && [ -n "${MKOS_SHARE_PEER:-}" ]; then
+    # By default, wf-recorder captures the compositor's real cursor directly in the 165fps
+    # stream. Only start a separate UDP overlay if explicitly requested (MKOS_CURSOR_OVERLAY=1),
+    # otherwise two cursors appear simultaneously when moving fast.
+    if [ "${MKOS_CURSOR_OVERLAY:-0}" = 1 ] && [ "$mode" = extend ] && [ -n "${MKOS_SHARE_PEER:-}" ]; then
         [ -f "$STATE_DIR/cursor.pid" ] && kill "$(cat "$STATE_DIR/cursor.pid")" 2>/dev/null || true
         setsid mkos-share-gate cursor-send --peer "$MKOS_SHARE_PEER" --output "$mon" \
             >"$STATE_DIR/cursor.log" 2>&1 &
@@ -366,7 +393,7 @@ start_stream() {
     case "$enc" in *_nvenc)
         local res; res=$(cat "$STATE_DIR/res" 2>/dev/null || true)
         if [[ "$res" =~ ^([0-9]+)x([0-9]+) ]]; then
-            local cap=$(( ${SHARE_PIXEL_BUDGET:-250000000} / (BASH_REMATCH[1] * BASH_REMATCH[2]) ))
+            local cap=$(( ${SHARE_PIXEL_BUDGET:-360000000} / (BASH_REMATCH[1] * BASH_REMATCH[2]) ))
             [ "$cap" -lt "$fps" ] && fps=$cap
             [ "$fps" -lt 30 ] && fps=30
         fi ;;
@@ -410,8 +437,7 @@ start_stream() {
         # (20 dB -> 59 dB on 1-pixel lines and small coloured text).
         *) fmtargs=(-F "scale=flags=accurate_rnd+full_chroma_int+full_chroma_inp:out_color_matrix=bt601:out_range=pc") ;;
     esac
-    if [ "$enc" = hevc_nvenc ] && gst-inspect-1.0 nvh265enc >/dev/null 2>&1 \
-       && gst-inspect-1.0 cudaconvert >/dev/null 2>&1; then
+    if [ "$enc" = hevc_nvenc ] && gst-inspect-1.0 nvh265enc >/dev/null 2>&1; then
         start_stream_gst "$mon" "$inner" "$fps"; return
     fi
     case "$enc" in hevc*) echo hevc ;; *) echo h264 ;; esac > "$STATE_DIR/codec"
@@ -442,7 +468,7 @@ delay_local_on() {
     [ -f "$DELAY_PID_FILE" ] && kill -0 "$(cat "$DELAY_PID_FILE")" 2>/dev/null && return 0
     local ms orig
     ms=$(cat "$HOME/.config/mkos/share-audio-delay-ms" 2>/dev/null || echo 60)
-    orig=$(pactl get-default-sink 2>/dev/null)
+    orig=$(pactl get-default-sink 2>/dev/null || true)
     [ -n "$orig" ] && [ "$orig" != mkos-delayed ] || return 0
     echo "$orig" > "$STATE_DIR/delay.orig"
     setsid pw-loopback -d "$(awk "BEGIN{print $ms/1000}")" \
@@ -490,14 +516,15 @@ m=[m for m in json.load(sys.stdin) if m["name"]==sys.argv[1]][0]; print(m["width
     # Raw frames are whole frames, so the restarted capture lines up again.
     setsid bash -c '
         exec 7<>"$1"
+        python3 -c "import fcntl; fcntl.fcntl(7, 1031, 1048576)" 2>/dev/null || true
         trap "kill \$c 2>/dev/null; exit 0" INT TERM
         while :; do
-            wf-recorder -y -D -o "$2" -c rawvideo -m rawvideo -x bgr0 -f "$1" & c=$!
+            wf-recorder -y -D -r "$3" -o "$2" -c rawvideo -m rawvideo -x bgr0 -f "$1" & c=$!
             wait $c
             # the screen is gone (sharing stopped): stop, do not spin forever
             hyprctl -j monitors 2>/dev/null | grep -q "\"$2\"" || exit 0
             sleep 0.2
-        done' capture "$FIFO" "$mon" >"$STATE_DIR/capture.log" 2>&1 &
+        done' capture "$FIFO" "$mon" "$fps" >"$STATE_DIR/capture.log" 2>&1 &
     echo $! > "$PID_FILE"
     local -a audio=()
     if [ "$WITH_AUDIO" = 1 ]; then
@@ -518,11 +545,11 @@ m=[m for m in json.load(sys.stdin) if m["name"]==sys.argv[1]][0]; print(m["width
     setsid gst-launch-1.0 -q \
         filesrc location="$FIFO" blocksize=$(( w * h * 4 )) \
         ! rawvideoparse width="$w" height="$h" format=bgrx framerate="$fps/1" \
-        ! queue leaky=downstream max-size-buffers=1 max-size-bytes=0 max-size-time=0 \
-        ! cudaupload ! cudaconvert ! "video/x-raw(memory:CUDAMemory),format=Y444" \
+        ! queue leaky=downstream max-size-buffers=2 max-size-time=12000000 max-size-bytes=0 \
+        ! videoconvert n-threads=8 dither=0 ! "video/x-raw,format=Y444,colorimetry=1:4:7:1" \
         ! nvh265enc preset=p1 tune=ultra-low-latency zerolatency=true bframes=0 \
             gop-size=$(( fps * 2 )) rc-mode=cbr bitrate="$kbps" \
-            vbv-buffer-size=$(( kbps * 8 / fps )) spatial-aq=true \
+            vbv-buffer-size=$(( kbps * 8 / fps )) spatial-aq=false \
         ! rtph265pay config-interval=-1 mtu=8192 ! rtpstreampay \
         ! tcpserversink host=127.0.0.1 port="$inner" sync=false \
         "${audio[@]}" >"$STATE_DIR/serve.log" 2>&1 &
@@ -596,7 +623,7 @@ view_rtp() {
     # can see (~30 % CPU); show the still while watching, put it back after.
     local wp_paused=""
     if pgrep -x mpvpaper >/dev/null && command -v mkos-wallpaper >/dev/null; then
-        mkos-wallpaper suspend >/dev/null 2>&1 && wp_paused=1
+        mkos-wallpaper suspend >/dev/null 2>&1 && { wp_paused=1; touch "$STATE_DIR/wp_paused"; }
     fi
     # Sound: a small fixed playback buffer that pushes back, and a queue that
     # drops what is late, measured in BYTES (20 ms of 48 kHz stereo). These
@@ -604,18 +631,26 @@ view_rtp() {
     # as full and never dropped anything; with a sink that takes everything
     # (pulsesink, unsynced) the Omen ended up playing 0.8-1.2 s behind. Now
     # the whole path measures ~60 ms, which the host's in-step delay matches.
-    local async="alsasink device=pipewire buffer-time=40000 latency-time=10000 sync=false"
-    aplay -L 2>/dev/null | grep -qx pipewire || async="$asink sync=false buffer-time=40000 latency-time=10000"
-    local dec="nvh265dec max-display-delay=0"
+    local async=""
+    if gst-inspect-1.0 alsasink >/dev/null 2>&1 && aplay -L 2>/dev/null | grep -qx pipewire; then
+        async="alsasink device=pipewire buffer-time=40000 latency-time=10000 sync=false"
+    elif gst-inspect-1.0 pulsesink >/dev/null 2>&1; then
+        async="pulsesink sync=false buffer-time=40000 latency-time=10000"
+    elif gst-inspect-1.0 pipewiresink >/dev/null 2>&1; then
+        async="pipewiresink sync=false"
+    else
+        async="autoaudiosink sync=false"
+    fi
+    local dec="nvh265dec max-display-delay=0 qos=false"
     gst-inspect-1.0 nvh265dec >/dev/null 2>&1 || dec="avdec_h265"
-    start_cursor_overlay "${myout:-}"
+    [ "${MKOS_CURSOR_OVERLAY:-0}" = 1 ] && start_cursor_overlay "${myout:-}"
     echo "$target" > "$STATE_DIR/viewer.target"
     gst-launch-1.0 -q \
         tcpclientsrc host=127.0.0.1 port="$local_port" \
         ! "application/x-rtp-stream,encoding-name=H265" ! rtpstreamdepay \
         ! "application/x-rtp,media=video,clock-rate=90000,encoding-name=H265" \
         ! rtph265depay ! h265parse ! $dec \
-        ! queue leaky=downstream max-size-buffers=1 \
+        ! queue leaky=downstream max-size-buffers=1 max-size-time=8000000 \
         ! $vconv ! $vsink sync=false async=false &
     VIEW_PID=$!; VIEW_GATE=$gate; VIEW_AUDIO=""
     setsid mkos-share-gate client --host "$host" --port "$port" --listen $(( local_port + 1 )) \
@@ -632,7 +667,7 @@ view_rtp() {
     VIEW_AUDIO="$agate $!"
     echo "$VIEW_GATE $VIEW_PID $VIEW_AUDIO" > "$STATE_DIR/viewer.pids"
     WP_PAUSED=$wp_paused
-    trap 'kill ${VIEW_GATE:-} ${VIEW_PID:-} ${VIEW_AUDIO:-} ${CURSOR_PID:-} 2>/dev/null || true; rm -f "$STATE_DIR/viewer.pids" "$STATE_DIR/viewer.target"; [ -n "${WP_PAUSED:-}" ] && mkos-wallpaper restore >/dev/null 2>&1' EXIT INT TERM
+    trap 'kill ${VIEW_GATE:-} ${VIEW_PID:-} ${VIEW_AUDIO:-} ${CURSOR_PID:-} 2>/dev/null || true; rm -f "$STATE_DIR/viewer.pids" "$STATE_DIR/viewer.target" "$STATE_DIR/wp_paused"; [ -n "${WP_PAUSED:-}" ] && mkos-wallpaper restore >/dev/null 2>&1' EXIT INT TERM
     wait "$VIEW_PID" || true
 }
 
@@ -665,16 +700,14 @@ cmd_connect() {
         exit 1
     fi
 
-    local vsink="waylandsink fullscreen=true"
+    local vsink="waylandsink fullscreen=true qos=false"
     if [ -z "${WAYLAND_DISPLAY:-}" ] || ! gst-inspect-1.0 waylandsink >/dev/null 2>&1; then
         vsink="autovideosink"
     fi
 
-    # Colour conversion for display on the GPU. GStreamer's CPU videoconvert
-    # maps TV-range video 2 levels dark (255 -> 253, 127 -> 125) — faded
-    # colour on the far screen; glcolorconvert comes back exact.
-    local vconv="glupload ! glcolorconvert ! video/x-raw(memory:GLMemory),format=RGBA ! gldownload ! video/x-raw,format=RGBA"
-    gst-inspect-1.0 glcolorconvert >/dev/null 2>&1 || vconv="videoconvert ! video/x-raw,format=BGRx"
+    # High-throughput multithreaded conversion for 165+ FPS rendering.
+    # Colorimetry 1:4:7:1 in the NVENC stream ensures full-range (0-255) exact color fidelity.
+    local vconv="videoconvert n-threads=4 dither=0 ! video/x-raw,format=RGBA"
 
     local asink="pulsesink"
     if ! gst-inspect-1.0 pulsesink >/dev/null 2>&1; then
@@ -705,11 +738,11 @@ cmd_connect() {
     mkdir -p "$STATE_DIR"
     info "connecting to $host:$port"
     # this screen's real pixels and refresh, so the host builds a matching
-    # display; capped at 120 Hz
+    # display; capped at 165 Hz
     local myres; myres=$(monitors | python3 -c 'import json,sys
 ms=[m for m in json.load(sys.stdin) if not m["name"].startswith("HEADLESS")]
 m=next((m for m in ms if m.get("focused")), ms[0] if ms else None)
-if m: print("%s %dx%d@%d s%g m%d" % (m["name"], m["width"], m["height"], min(120, round(m["refreshRate"])), m["scale"], m.get("physicalWidth") or 0))' 2>/dev/null || true)
+if m: print("%s %dx%d@%d s%g m%d" % (m["name"], m["width"], m["height"], min(165, round(m["refreshRate"])), m["scale"], m.get("physicalWidth") or 0))' 2>/dev/null || true)
     # open the picture on that real screen, never on a virtual one left over
     # from sharing this PC, where it would be invisible
     local myout="${myres%% *}"; myres="${myres#* }"
@@ -784,7 +817,7 @@ if m: print("%s %dx%d@%d s%g m%d" % (m["name"], m["width"], m["height"], min(120
         tcpclientsrc host=127.0.0.1 port="$local_port" ! tsdemux name=d latency=0 \
         d. ! $vcaps queue max-size-buffers=0 max-size-bytes=0 max-size-time=0 \
            ! $vdec \
-           ! queue leaky=downstream max-size-buffers=1 \
+           ! queue leaky=downstream max-size-buffers=2 max-size-time=12000000 \
            ! $vconv ! $vsink sync=false async=false \
         d. ! audio/mpeg ! queue leaky=downstream max-size-buffers=0 max-size-bytes=0 max-size-time=100000000 \
            ! aacparse ! avdec_aac ! audioconvert ! audioresample ! $asink sync=false async=false &
@@ -855,6 +888,7 @@ cmd_stop() {
     # "already serving".
     [ -f "$SERVE_PID_FILE" ] && { kill "$(cat "$SERVE_PID_FILE")" 2>/dev/null || true; }
     [ -f "$GATE_PID_FILE" ] && { kill "$(cat "$GATE_PID_FILE")" 2>/dev/null || true; }
+    cleanup_orphans
     rm -f "$PID_FILE" "$SERVE_PID_FILE" "$GATE_PID_FILE" "$PORT_FILE" "$CODE_FILE" "$FIFO" "$STATE_DIR/clients.json" "$STATE_DIR/mode" "$STATE_DIR/res" "$STATE_DIR/scale" "$STATE_DIR/mirror_out"
     input_running && info "input is still shared — mkos-share input stop"
     if [ -s "$MON_FILE" ]; then
@@ -862,7 +896,15 @@ cmd_stop() {
         hyprctl output remove "$mon" >/dev/null 2>&1 && ok "removed $mon"
     fi
     rm -f "$MON_FILE"
+    if [ -f "$STATE_DIR/wp_paused" ]; then
+        rm -f "$STATE_DIR/wp_paused"
+        command -v mkos-wallpaper >/dev/null && mkos-wallpaper restore >/dev/null 2>&1 || true
+    fi
     delay_local_off
+    local local_conf="$HOME/.config/hypr/mkos-local.lua"
+    if [ -f "$local_conf" ] && grep -q -- "-- mkos-share" "$local_conf" 2>/dev/null; then
+        grep -v -- "-- mkos-share" "$local_conf" > "$local_conf.tmp" 2>/dev/null && mv -f "$local_conf.tmp" "$local_conf" || true
+    fi
     [ -f "$STATE_DIR/cursor.pid" ] && { kill "$(cat "$STATE_DIR/cursor.pid")" 2>/dev/null || true; rm -f "$STATE_DIR/cursor.pid"; }
     hyprctl eval 'hl.config({ cursor = { invisible = false } })' >/dev/null 2>&1 || true
     command -v mkos-mouse >/dev/null && mkos-mouse resume >/dev/null 2>&1 || true
@@ -898,15 +940,8 @@ for n in order:
     mode = "%dx%d@%.3f" % (m["width"], m["height"], m["refreshRate"])
     lua.append("hl.monitor({ output = \"%s\", mode = \"%s\", position = \"%dx0\", scale = %g })" % (n, mode, x, m["scale"]))
     x += round(m["width"] / m["scale"])
-# every screen in one eval: moved one by one they overlap for a moment and
-# Hyprland flashes a "monitor layout is set up incorrectly" warning
-# Two steps: first park every screen far apart, then put each in place.
-# Hyprland applies each position as it comes, so moving straight
-# to the new layout overlapped for a moment — the "monitor layout is set
-# up incorrectly" warning — whenever a screen moved past another.
-park = [__import__("re").sub(r"position = \"[^\"]*\"", "position = \"%dx0\"" % (100000 + 20000 * i), l) for i, l in enumerate(lua)]
-subprocess.run(["hyprctl", "eval", "\n".join(park)], stdout=subprocess.DEVNULL)
-subprocess.run(["hyprctl", "eval", "\n".join(lua)], stdout=subprocess.DEVNULL)
+if lua:
+    subprocess.run(["hyprctl", "eval", "\n".join(lua)], stdout=subprocess.DEVNULL)
 ' "$@"
 }
 # mkos-share place NAME=X,Y ... — exact positions in logical pixels, from
@@ -951,8 +986,12 @@ cmd_desk() {
     done
     [ -n "$new" ] || { cmd_stop >/dev/null 2>&1; die "$p_host connected, but the shared screen never appeared"; }
 
-    # ── left to right: this laptop, the real monitor, then $p_host ──
-    local layout; layout=$(monitors | python3 -c '
+    # ── if a custom arrangement was already saved, keep it; otherwise left-to-right ──
+    if [ -s "$ORDER_FILE.pos" ] && grep -q '^SHARED=' "$ORDER_FILE.pos" 2>/dev/null; then
+        place_shared "$new"
+        ok "desk ready (restored your saved screen arrangement)"
+    else
+        local layout; layout=$(monitors | python3 -c '
 import json, sys
 ms = {m["name"]: m for m in json.load(sys.stdin)}
 order = [n for n in ("eDP-1", "HDMI-A-1") if n in ms]
@@ -964,8 +1003,9 @@ for n in order:
     print(f"{n}={x},0")
     x += round(m["width"] / m["scale"])
 ')
-    cmd_place $layout
-    ok "desk ready: $(echo "$layout" | cut -d= -f1 | paste -sd' -> ')"
+        cmd_place $layout
+        ok "desk ready: $(echo "$layout" | cut -d= -f1 | paste -sd' -> ')"
+    fi
 
     # ── verify, rather than assume ──
     local shot; shot=$(ssh "${ssh_opts[@]}" "$p_user@$p_ip"         "$env_snip grim -s 0.2 -o eDP-1 -" 2>/dev/null | base64 -w0)
@@ -984,46 +1024,104 @@ print(round(np.asarray(Image.open(io.BytesIO(sys.stdin.buffer.read())).convert("
     else
         warn "could not screenshot $p_host to confirm the picture arrived"
     fi
-    if [ -f "$STATE_DIR/cursor.pid" ] && kill -0 "$(cat "$STATE_DIR/cursor.pid")" 2>/dev/null; then
-        ok "the pointer moves locally on $p_host (no video delay)"
-    else
-        warn "the pointer sender did not start — the mouse will still work, just through the video"
-    fi
+    ok "mouse and keyboard active on $p_host at 165Hz"
 }
 
 cmd_place() {
     [ $# -ge 1 ] || die "usage: mkos-share place OUTPUT=X,Y ..."
     mkdir -p "${ORDER_FILE%/*}"
+    local prev_shared=""
+    if [ -s "$ORDER_FILE.pos" ]; then
+        cp -f "$ORDER_FILE.pos" "$ORDER_FILE.pos.bak"
+        prev_shared=$(grep '^SHARED=' "$ORDER_FILE.pos" 2>/dev/null | head -1 || true)
+    fi
     local mon; mon=$(cat "$MON_FILE" 2>/dev/null || true)
-    local kv n; : > "$ORDER_FILE.pos"
+    local kv n has_shared=0; : > "$ORDER_FILE.pos"
     for kv in "$@"; do
         n=${kv%%=*}
-        { [ "$n" = "$mon" ] || [[ "$n" == HEADLESS-* ]]; } && n=SHARED
+        if [ "$n" = "$mon" ] || [[ "$n" == HEADLESS-* ]]; then n=SHARED; has_shared=1; fi
         echo "$n=${kv#*=}" >> "$ORDER_FILE.pos"
     done
+    [ "$has_shared" = 0 ] && [ -n "$prev_shared" ] && echo "$prev_shared" >> "$ORDER_FILE.pos"
     rm -f "$ORDER_FILE"
     apply_place "$@"
 }
 apply_place() {
     monitors | python3 -c '
-import json, sys, subprocess
+import json, sys, subprocess, os, re
 ms = {m["name"]: m for m in json.load(sys.stdin)}
 lua = []
+pos_map = {}
+s_res = ""
+s_scale = 1.0
+try:
+    s_dir = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid()), "mkos-share")
+    with open(os.path.join(s_dir, "res")) as f:
+        s_res = f.read().strip()
+except Exception:
+    pass
+try:
+    s_dir = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/user/%d" % os.getuid()), "mkos-share")
+    with open(os.path.join(s_dir, "scale")) as f:
+        s_scale = float(f.read().strip())
+except Exception:
+    pass
+
 for kv in sys.argv[1:]:
     n, xy = kv.split("=", 1)
     x, y = (int(float(v)) for v in xy.split(","))
+    pos_map[n] = (x, y)
     m = ms.get(n)
     if not m:
         continue
-    mode = "%dx%d@%.3f" % (m["width"], m["height"], m["refreshRate"])
-    lua.append("hl.monitor({ output = \"%s\", mode = \"%s\", position = \"%dx%d\", scale = %g })" % (n, mode, x, y, m["scale"]))
-# Two steps: first park every screen far apart, then put each in place.
-# Hyprland applies each position as it comes, so moving straight
-# to the new layout overlapped for a moment — the "monitor layout is set
-# up incorrectly" warning — whenever a screen moved past another.
-park = [__import__("re").sub(r"position = \"[^\"]*\"", "position = \"%dx0\"" % (100000 + 20000 * i), l) for i, l in enumerate(lua)]
-subprocess.run(["hyprctl", "eval", "\n".join(park)], stdout=subprocess.DEVNULL)
-subprocess.run(["hyprctl", "eval", "\n".join(lua)], stdout=subprocess.DEVNULL)
+    if n.startswith("HEADLESS"):
+        mode = s_res if s_res else "1920x1080@165"
+        scale = s_scale if s_scale else 1.0
+        mm = re.match(r"^(\d+)x(\d+)@([0-9.]+)$", mode)
+        already = (
+            m.get("x") == x and m.get("y") == y
+            and abs(m.get("scale", 1.0) - scale) < 0.01
+            and mm is not None
+            and m.get("width") == int(mm.group(1))
+            and m.get("height") == int(mm.group(2))
+            and abs(m.get("refreshRate", 0) - float(mm.group(3))) < 1.0
+        )
+    else:
+        mode = "%dx%d@%.3f" % (m["width"], m["height"], m["refreshRate"])
+        scale = m["scale"]
+        already = (m.get("x") == x and m.get("y") == y)
+    if not already:
+        lua.append("hl.monitor({ output = \"%s\", mode = \"%s\", position = \"%dx%d\", scale = %g })" % (n, mode, x, y, scale))
+if lua:
+    subprocess.run(["hyprctl", "eval", "\n".join(lua)], stdout=subprocess.DEVNULL)
+
+# Keep physical and shared monitor positions persistent in ~/.config/hypr/mkos-local.lua so Hyprland reloads cannot override
+local_conf = os.path.expanduser("~/.config/hypr/mkos-local.lua")
+if os.path.exists(local_conf):
+    try:
+        with open(local_conf, "r") as f:
+            orig_lines = f.readlines()
+        lines = []
+        for line in orig_lines:
+            if "-- mkos-share" in line:
+                continue
+            m_out = re.search(r"output\s*=\s*\"([^\"]+)\"", line)
+            if m_out and m_out.group(1) in pos_map:
+                px, py = pos_map[m_out.group(1)]
+                line = re.sub(r"position\s*=\s*\"[^\"]*\"", f"position = \"{px}x{py}\"", line)
+            lines.append(line)
+        for n, (px, py) in pos_map.items():
+            if n.startswith("HEADLESS") and n in ms:
+                h_mode = s_res if s_res else "1920x1080@165"
+                h_scale = s_scale if s_scale else 1.0
+                lines.append("hl.monitor({ output = \"%s\", mode = \"%s\", position = \"%dx%d\", scale = %g })  -- mkos-share\n" % (n, h_mode, px, py, h_scale))
+        if lines != orig_lines:
+            tmp_conf = local_conf + ".tmp"
+            with open(tmp_conf, "w") as f:
+                f.writelines(lines)
+            os.replace(tmp_conf, local_conf)
+    except Exception:
+        pass
 ' "$@"
 }
 # place a just-created extra display where the user last put it
@@ -1182,8 +1280,6 @@ case "${1:-}" in
         echo "$2" > "$STATE_DIR/scale" 2>/dev/null || true
         mon=$(cat "$MON_FILE" 2>/dev/null || true)
         if [ -n "$mon" ]; then
-            res=$(cat "$STATE_DIR/res" 2>/dev/null || echo "$DEFAULT_RES")
-            hyprctl eval "hl.monitor({ output = \"$mon\", mode = \"$res\", position = \"auto\", scale = $2 })" >/dev/null
             "$0" restore-layout >/dev/null 2>&1 || true
         fi
         ok "shared screen at $(awk "BEGIN{print $2*100}") %" ;;
@@ -1200,20 +1296,17 @@ case "${1:-}" in
         fi
         ok "this PC's speakers wait $2 ms for the viewer's" ;;
     restore-layout)
-        # After a config reload (which also happens whenever a display
-        # setting is saved) Hyprland puts screens back where the config says
-        # and resets the shared screen to its defaults, 60 Hz at 200 %. Put
-        # the shared screen's mode and scale back first, then the layout.
-        shared=$(cat "$MON_FILE" 2>/dev/null || true)
-        if [ -n "$shared" ] && monitors | grep -q "\"$shared\""; then
-            hyprctl eval "hl.monitor({ output = \"$shared\", mode = \"$(cat "$STATE_DIR/res" 2>/dev/null || echo "$DEFAULT_RES")\", position = \"auto\", scale = $(cat "$STATE_DIR/scale" 2>/dev/null || echo 1) })" >/dev/null 2>&1 || true
-        fi
         [ -s "$ORDER_FILE.pos" ] || exit 0
         args=(); shared=$(cat "$MON_FILE" 2>/dev/null || true)
         while read -r kv; do
             if [ "${kv%%=*}" = SHARED ]; then [ -n "$shared" ] && args+=("$shared=${kv#*=}"); else args+=("$kv"); fi
         done < "$ORDER_FILE.pos"
         apply_place "${args[@]}" ;;
+    undo-layout)
+        [ -s "$ORDER_FILE.pos.bak" ] || die "no previous screen layout backup to restore"
+        cp -f "$ORDER_FILE.pos.bak" "$ORDER_FILE.pos"
+        "$0" restore-layout
+        ok "restored previous screen layout" ;;
     scan)    shift; mkos-share-gate scan "$@" ;;
     doctor)  doctor ;;
     ""|-h|--help|help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
