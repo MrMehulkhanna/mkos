@@ -329,8 +329,25 @@ cmd_on_connect_stream() {
     [ -n "$peer" ] && dev=$(ip route get "$peer" 2>/dev/null | grep -oE 'dev [^ ]+' | awk '{print $2}' | head -1)
     # Bitrate follows the picture size: 30 Mb/s is near lossless for a
     # 1080p screen, so a 2880x1620 one (2.25x the pixels) gets ~70.
-    local res w h px=2073600; res=$(cat "$STATE_DIR/res" 2>/dev/null || true)
-    if [[ "$res" =~ ^([0-9]+)x([0-9]+) ]]; then w=${BASH_REMATCH[1]}; h=${BASH_REMATCH[2]}; px=$(( w * h )); fi
+    local res w h px=2073600 hz=60
+    res=$(cat "$STATE_DIR/res" 2>/dev/null || true)
+    if [ "$mode" = "mirror" ]; then
+        local m_info; m_info=$(monitors | python3 -c 'import json,sys
+ms=[m for m in json.load(sys.stdin) if m["name"]==sys.argv[1]]
+if ms: print(ms[0]["width"], ms[0]["height"], int(round(ms[0].get("refreshRate", 60))))' "$mon" 2>/dev/null || true)
+        if [ -n "$m_info" ]; then
+            read -r w h hz <<<"$m_info"
+            px=$(( w * h ))
+            echo "${w}x${h}@${hz}" > "$STATE_DIR/capture_res"
+        fi
+        if [[ "$res" =~ @([0-9]+) ]] && [ "$hz" -gt "${BASH_REMATCH[1]}" ]; then
+            hz=${BASH_REMATCH[1]}
+        fi
+    else
+        rm -f "$STATE_DIR/capture_res"
+        if [[ "$res" =~ ^([0-9]+)x([0-9]+) ]]; then w=${BASH_REMATCH[1]}; h=${BASH_REMATCH[2]}; px=$(( w * h )); fi
+        [[ "$res" =~ @([0-9]+) ]] && hz=${BASH_REMATCH[1]}
+    fi
     SHARE_BITRATE="$(( (px * 15 + 999999) / 1000000 ))M"
     [ "${SHARE_BITRATE%M}" -lt 30 ] && SHARE_BITRATE=30M
     case "$dev" in
@@ -355,10 +372,8 @@ cmd_on_connect_stream() {
     if [ -f "$SERVE_PID_FILE" ]; then kill "$(cat "$SERVE_PID_FILE")" 2>/dev/null || true; fi
     local with_audio; with_audio=$(cat "$STATE_DIR/with_audio" 2>/dev/null || echo "1")
     WITH_AUDIO="$with_audio"
-    # stream at the viewer's refresh rate (sent at pairing, up to 165 Hz):
-    # a 144/165 Hz laptop fed 60 fps showed the cursor moving in visible steps
-    local hz=60 r; r=$(cat "$STATE_DIR/res" 2>/dev/null || true)
-    [[ "$r" =~ @([0-9]+) ]] && hz=${BASH_REMATCH[1]}
+    # stream at the viewer's refresh rate (up to 165 Hz), clamped to source
+    # refresh in mirror mode so we never overshoot the panel being mirrored
     [ "$hz" -gt 165 ] && hz=165; [ "$hz" -lt 30 ] && hz=60
     if pgrep -x mpvpaper >/dev/null && command -v mkos-wallpaper >/dev/null; then
         mkos-wallpaper suspend >/dev/null 2>&1 && touch "$STATE_DIR/wp_paused" || true
@@ -391,7 +406,7 @@ start_stream() {
     # colour and ask for what the chip sustains, with a little headroom
     # (~250 Mpixel/s: 120 fps at 1080p, ~53 at 2880x1620), never above 120.
     case "$enc" in *_nvenc)
-        local res; res=$(cat "$STATE_DIR/res" 2>/dev/null || true)
+        local res; res=$(cat "$STATE_DIR/capture_res" 2>/dev/null || cat "$STATE_DIR/res" 2>/dev/null || true)
         if [[ "$res" =~ ^([0-9]+)x([0-9]+) ]]; then
             local cap=$(( ${SHARE_PIXEL_BUDGET:-360000000} / (BASH_REMATCH[1] * BASH_REMATCH[2]) ))
             [ "$cap" -lt "$fps" ] && fps=$cap
@@ -889,7 +904,7 @@ cmd_stop() {
     [ -f "$SERVE_PID_FILE" ] && { kill "$(cat "$SERVE_PID_FILE")" 2>/dev/null || true; }
     [ -f "$GATE_PID_FILE" ] && { kill "$(cat "$GATE_PID_FILE")" 2>/dev/null || true; }
     cleanup_orphans
-    rm -f "$PID_FILE" "$SERVE_PID_FILE" "$GATE_PID_FILE" "$PORT_FILE" "$CODE_FILE" "$FIFO" "$STATE_DIR/clients.json" "$STATE_DIR/mode" "$STATE_DIR/res" "$STATE_DIR/scale" "$STATE_DIR/mirror_out"
+    rm -f "$PID_FILE" "$SERVE_PID_FILE" "$GATE_PID_FILE" "$PORT_FILE" "$CODE_FILE" "$FIFO" "$STATE_DIR/clients.json" "$STATE_DIR/mode" "$STATE_DIR/res" "$STATE_DIR/capture_res" "$STATE_DIR/scale" "$STATE_DIR/mirror_out"
     input_running && info "input is still shared — mkos-share input stop"
     if [ -s "$MON_FILE" ]; then
         local mon; mon=$(cat "$MON_FILE")
@@ -1030,19 +1045,27 @@ print(round(np.asarray(Image.open(io.BytesIO(sys.stdin.buffer.read())).convert("
 cmd_place() {
     [ $# -ge 1 ] || die "usage: mkos-share place OUTPUT=X,Y ..."
     mkdir -p "${ORDER_FILE%/*}"
-    local prev_shared=""
+    local prev_lines=""
     if [ -s "$ORDER_FILE.pos" ]; then
         cp -f "$ORDER_FILE.pos" "$ORDER_FILE.pos.bak"
-        prev_shared=$(grep '^SHARED=' "$ORDER_FILE.pos" 2>/dev/null | head -1 || true)
+        prev_lines=$(cat "$ORDER_FILE.pos" 2>/dev/null || true)
     fi
     local mon; mon=$(cat "$MON_FILE" 2>/dev/null || true)
-    local kv n has_shared=0; : > "$ORDER_FILE.pos"
+    local kv n seen_keys=""
+    : > "$ORDER_FILE.pos"
     for kv in "$@"; do
         n=${kv%%=*}
-        if [ "$n" = "$mon" ] || [[ "$n" == HEADLESS-* ]]; then n=SHARED; has_shared=1; fi
+        if [ "$n" = "$mon" ] || [[ "$n" == HEADLESS-* ]]; then n=SHARED; fi
         echo "$n=${kv#*=}" >> "$ORDER_FILE.pos"
+        seen_keys+="|$n|"
     done
-    [ "$has_shared" = 0 ] && [ -n "$prev_shared" ] && echo "$prev_shared" >> "$ORDER_FILE.pos"
+    # Keep saved positions for any temporarily mirrored/disabled monitors (or SHARED)
+    while IFS= read -r kv; do
+        [ -n "$kv" ] || continue
+        n=${kv%%=*}
+        case "$seen_keys" in *"|$n|"*) continue ;; esac
+        echo "$kv" >> "$ORDER_FILE.pos"
+    done <<<"$prev_lines"
     rm -f "$ORDER_FILE"
     apply_place "$@"
 }
