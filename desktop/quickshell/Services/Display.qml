@@ -11,6 +11,7 @@ Singleton {
     id: root
 
     property var panels: []          // [{name, w, h, refresh, scale, oled, vendor, model, hdr_nits}]
+    property string projectionMode: "extend"
     property bool hypridleOn: false
     property bool refreshProbed: false
 
@@ -34,14 +35,28 @@ for e in /sys/class/drm/card*-eDP-*/edid /sys/class/drm/card*-DP-*/edid /sys/cla
   # Samsung OLED panels start with ATNA; also treat SDC vendor + known prefixes
   case "$raw" in ATNA*) oled=1 ;; esac
   echo "PANEL|$conn|$vendor|$raw|$oled|$nits"
-done`]
+done
+echo "PROJ|$(hyprctl -j monitors all 2>/dev/null | tr '\n' ' ')"`]
         stdout: StdioCollector {
             onStreamFinished: {
                 const byConn = {}
+                let projJson = ""
                 for (const l of this.text.trim().split("\n")) {
+                    if (l.startsWith("PROJ|")) { projJson = l.slice(5); continue }
                     if (!l.startsWith("PANEL|")) continue
                     const [, conn, vendor, raw, oled, nits] = l.split("|")
                     byConn[conn] = { vendor, model: raw, oled: oled === "1", hdr_nits: nits }
+                }
+                if (projJson) {
+                    try {
+                        const all = JSON.parse(projJson).filter(m => !String(m.name).startsWith("HEADLESS"))
+                        const edp = all.find(m => String(m.name).startsWith("eDP"))
+                        const exts = all.filter(m => m !== edp)
+                        if (edp && edp.disabled) root.projectionMode = "second"
+                        else if (exts.some(m => !m.disabled && m.mirrorOf && m.mirrorOf !== "none")) root.projectionMode = "duplicate"
+                        else if (exts.length > 0 && exts.every(m => m.disabled)) root.projectionMode = "pc"
+                        else root.projectionMode = "extend"
+                    } catch (e) {}
                 }
                 const out = []
                 for (const m of Hyprland.monitors.values) {
@@ -275,10 +290,14 @@ done`]
     Timer { id: careLater; interval: 900; onTriggered: root.hypridleCheck() }
 
     // ── Projection (Super+P) ────────────────────────────────────────────
+    Process {
+        id: projectProc
+        onExited: root.refresh()
+    }
     function setProjection(mode) {
         // mode: "pc", "duplicate", "extend", "second"
-        Quickshell.execDetached(["mkos-display", "project", mode])
-        refreshLater.start()
+        projectProc.command = ["mkos-display", "project", mode]
+        projectProc.running = true
     }
 
     Component.onCompleted: { refresh(); refreshOledColor() }
