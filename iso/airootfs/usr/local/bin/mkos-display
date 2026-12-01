@@ -33,7 +33,10 @@ fi
 die() { echo "mkos-display: $*" >&2; exit 1; }
 mon() { hyprctl -j monitors all 2>/dev/null | jq -c --arg o "$1" '.[] | select(.name == $o)'; }
 apply() {   # output mode scale
-    hyprctl eval "hl.monitor({ output = \"$1\", mode = \"$2\", position = \"auto\", scale = $3 })" >/dev/null
+    local pos="auto"
+    [ -s "$LOCAL" ] && pos=$(grep "output = \"$1\"" "$LOCAL" 2>/dev/null | grep -oE 'position = "[^"]+"' | cut -d'"' -f2 || echo "auto")
+    [ -n "$pos" ] || pos="auto"
+    hyprctl eval "hl.monitor({ output = \"$1\", mode = \"$2\", position = \"$pos\", scale = $3 })" >/dev/null
 }
 current() { # output → "mode scale"
     local m; m=$(mon "$1"); [ -n "$m" ] || return 1
@@ -98,8 +101,10 @@ case "${1:-status}" in
         out=$(sed -n 's/^output=//p' "$PENDING"); mode=$(sed -n 's/^mode=//p' "$PENDING"); scale=$(sed -n 's/^scale=//p' "$PENDING")
         rm -f "$PENDING"
         mkdir -p "${LOCAL%/*}"; touch "$LOCAL"
+        pos=$(grep "output = \"$out\"" "$LOCAL" 2>/dev/null | grep -oE 'position = "[^"]+"' | cut -d'"' -f2 || echo "auto")
+        [ -n "$pos" ] || pos="auto"
         grep -v "output = \"$out\".*-- mkos-display" "$LOCAL" >"$LOCAL.tmp" || true
-        printf 'hl.monitor({ output = "%s", mode = "%s", position = "auto", scale = %s })  -- mkos-display\n' "$out" "$mode" "$scale" >>"$LOCAL.tmp"
+        printf 'hl.monitor({ output = "%s", mode = "%s", position = "%s", scale = %s })  -- mkos-display\n' "$out" "$mode" "$pos" "$scale" >>"$LOCAL.tmp"
         mv -f "$LOCAL.tmp" "$LOCAL"
         echo "kept $out $mode ×$scale"
         ;;
