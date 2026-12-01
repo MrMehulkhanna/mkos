@@ -160,18 +160,22 @@ case "${1:-status}" in
         hyprctl -j monitors all | jq -r '.[] | "\(.name)  \(.description)\n  now: \(.width)x\(.height)@\(.refreshRate * 100 | round / 100)  scale \(.scale)\n  modes: \(.availableModes | join(" "))"'
         ;;
     project)
-        # Every screen other than the built-in one: a monitor, and the
-        # shared screen another PC is showing. Each one keeps the mode it
-        # had (a monitor set to 120 Hz is not pushed back to its "preferred"
-        # 200 Hz), and Extend puts back the layout arranged in Settings.
-        # Before, only the first extra screen was handled and Extend always
-        # lined things up to the right with preferred modes.
+        # Every physical screen other than the built-in one keeps the mode it
+        # had, and Extend puts back the layout arranged in Settings.
+        # Virtual HEADLESS-* displays from Screen Share stay independent and are
+        # never hijacked into mirroring eDP-1 during Duplicate or Second modes.
         mode=${2:-extend}
         all_mons=$(hyprctl -j monitors all 2>/dev/null || echo "[]")
         int=$(jq -r '.[] | select(.name | startswith("eDP")) | .name' <<<"$all_mons" | head -1)
         [ -n "$int" ] || int=$(jq -r '.[0].name // empty' <<<"$all_mons")
-        mapfile -t exts < <(jq -r --arg im "$int" '.[] | select(.name != $im) | .name' <<<"$all_mons")
-        if [ ${#exts[@]} -eq 0 ]; then
+        mapfile -t phys_exts < <(jq -r --arg im "$int" '.[] | select(.name != $im and (.name | startswith("HEADLESS") | not)) | .name' <<<"$all_mons")
+        mapfile -t headless_mons < <(jq -r '.[] | select(.name | startswith("HEADLESS")) | .name' <<<"$all_mons")
+        if [ "$mode" != "extend" ] && [ ${#phys_exts[@]} -eq 0 ]; then
+            command -v notify-send >/dev/null && notify-send -a MKOS -i video-display "No external monitor detected" "Connect a display via HDMI or DisplayPort to project."
+            echo "mkos-display: no external display detected" >&2
+            exit 1
+        fi
+        if [ ${#phys_exts[@]} -eq 0 ] && [ ${#headless_mons[@]} -eq 0 ]; then
             command -v notify-send >/dev/null && notify-send -a MKOS -i video-display "No external monitor detected" "Connect a display via HDMI or DisplayPort to project."
             echo "mkos-display: no external display detected" >&2
             exit 1
@@ -189,24 +193,37 @@ case "${1:-status}" in
         int_scale=$(scale_of "$int"); [ -n "$int_scale" ] || int_scale=auto
         lua="hl.monitor({ output = \"$int\", disabled = false, mode = \"$int_mode\", position = \"0x0\", scale = $int_scale, mirror = \"\" })"
         x=$(awk "BEGIN{print int(${int_mode%%x*} / ($int_scale == \"auto\" ? 1 : $int_scale))}" 2>/dev/null || echo 1920)
-        for e in "${exts[@]}"; do
+        for e in "${phys_exts[@]}"; do
             em=$(mode_of "$e"); [ -n "$em" ] || em=preferred
             es=$(scale_of "$e"); [ -n "$es" ] || es=1
             case "$mode" in
-                pc)        [[ "$e" == HEADLESS-* ]] && continue   # sharing stays up
-                           lua+=" hl.monitor({ output = \"$e\", disabled = true })" ;;
+                pc)        lua+=" hl.monitor({ output = \"$e\", disabled = true })" ;;
                 duplicate) lua+=" hl.monitor({ output = \"$e\", disabled = false, mode = \"$em\", position = \"0x0\", scale = $es, mirror = \"$int\" })" ;;
                 *)         lua+=" hl.monitor({ output = \"$e\", disabled = false, mode = \"$em\", position = \"${x}x0\", scale = $es, mirror = \"\" })"
-                           x=$(( x + ${em%%x*} )) ;;
+                           ew=${em%%x*}; [[ "$ew" =~ ^[0-9]+$ ]] && x=$(( x + ew )) ;;
             esac
+        done
+        for h in "${headless_mons[@]}"; do
+            hm=$(mode_of "$h"); [ -n "$hm" ] || hm="1920x1080@165"
+            hs=$(scale_of "$h"); [ -n "$hs" ] || hs=1
+            if [ "$mode" = "extend" ]; then
+                lua+=" hl.monitor({ output = \"$h\", disabled = false, mode = \"$hm\", position = \"${x}x0\", scale = $hs, mirror = \"\" })"
+                hw=${hm%%x*}; [[ "$hw" =~ ^[0-9]+$ ]] && x=$(( x + hw ))
+            else
+                # Keep shared virtual screens un-mirrored alongside eDP-1 / physical displays.
+                lua+=" hl.monitor({ output = \"$h\", disabled = false, mode = \"$hm\", position = \"${x}x0\", scale = $hs, mirror = \"\" })"
+                hw=${hm%%x*}; [[ "$hw" =~ ^[0-9]+$ ]] && x=$(( x + hw ))
+            fi
         done
         [ "$mode" = second ] && lua+=" hl.monitor({ output = \"$int\", disabled = true })"
         hyprctl eval "$lua" >/dev/null
-        # Extend: the arrangement from Settings > Display, if there is one
-        if [ "$mode" = extend ] && command -v mkos-share >/dev/null; then
-            sleep 0.5; mkos-share restore-layout >/dev/null 2>&1 || true
+        # Restore custom positions from Settings > Display whenever sharing is active
+        if command -v mkos-share >/dev/null && [ -s "$HOME/.config/mkos/screen-order.pos" ]; then
+            if [ "$mode" = "extend" ] || [ ${#headless_mons[@]} -gt 0 ]; then
+                sleep 0.5; mkos-share restore-layout >/dev/null 2>&1 || true
+            fi
         fi
-        echo "projected to $mode (internal: $int, others: ${exts[*]})"
+        echo "projected to $mode (internal: $int, others: ${phys_exts[*]} ${headless_mons[*]})"
         ;;
     -h|--help|help) sed -n '3,16p' "$0" | sed 's/^# \?//' ;;
     *) die "unknown command $1 (mkos-display help)" ;;
