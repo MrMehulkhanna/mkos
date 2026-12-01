@@ -271,6 +271,18 @@ def psk_from(code: str) -> bytes:
     return hashlib.pbkdf2_hmac("sha256", code.encode(), b"mkos-share-v1", 200_000, 32)
 
 
+def tune_socket(s: socket.socket) -> None:
+    try:
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    except (AttributeError, OSError):
+        pass
+    try:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 2 * 1024 * 1024)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 2 * 1024 * 1024)
+    except OSError:
+        pass
+
+
 def pipe(a: socket.socket, b: socket.socket) -> None:
     try:
         while True:
@@ -336,6 +348,7 @@ def serve(listen_port: int, to_port: int, code: str, on_connect: str | None = No
             continue
 
         def handle(raw=raw, ip=ip):
+            tune_socket(raw)
             try:
                 tls = ctx.wrap_socket(raw, server_side=True)
             except (ssl.SSLError, OSError):
@@ -401,6 +414,7 @@ def serve(listen_port: int, to_port: int, code: str, on_connect: str | None = No
                 try:
                     # the sound has its own loopback port, next to the picture's
                     up = socket.create_connection(("127.0.0.1", to_port + (1 if audio_link else 0)), timeout=1.0)
+                    tune_socket(up)
                     break
                 except OSError:
                     time.sleep(0.2)
@@ -435,8 +449,9 @@ def client(host: str, port: int, listen_port: int, code: str, res: str | None = 
     ctx.set_psk_client_callback(lambda hint: (IDENTITY.decode(), key))
 
     try:
-        tls = ctx.wrap_socket(socket.create_connection((host, port), timeout=10),
-                              server_hostname=None)
+        raw_conn = socket.create_connection((host, port), timeout=10)
+        tune_socket(raw_conn)
+        tls = ctx.wrap_socket(raw_conn, server_hostname=None)
     except ssl.SSLError:
         print("mkos-share-gate: the code was not accepted", file=sys.stderr)
         return 4
@@ -472,6 +487,7 @@ def client(host: str, port: int, listen_port: int, code: str, res: str | None = 
 
     lsn = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     lsn.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    tune_socket(lsn)
     try:
         lsn.bind(("127.0.0.1", listen_port))
     except OSError:
@@ -480,6 +496,7 @@ def client(host: str, port: int, listen_port: int, code: str, res: str | None = 
     lsn.listen(1)
     print(f"gate: connected — play from 127.0.0.1:{actual_port}", flush=True)
     local, _ = lsn.accept()
+    tune_socket(local)
     if pending:
         local.sendall(pending)
     t1 = threading.Thread(target=pipe, args=(tls, local), daemon=True)
