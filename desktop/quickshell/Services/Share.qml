@@ -37,7 +37,7 @@ Singleton {
     // ── polling ────────────────────────────────────────────────────────
     function refresh() {
         if (!statusProc.running) statusProc.running = true
-        root.scan()
+        if (!root.serving && !root.viewing) root.scan()
     }
 
     function scan() {
@@ -49,8 +49,8 @@ Singleton {
 
     Timer {
         id: scanTimer
-        interval: 3500
-        running: true; repeat: true
+        interval: 15000
+        running: !root.serving && !root.viewing; repeat: true
         onTriggered: root.scan()
     }
 
