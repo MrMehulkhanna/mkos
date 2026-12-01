@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# mkos-dualwifi — split this laptop's connections over two Wi-Fi radios:
+# its own, and the paired PC's, reached over the direct cable.
+#
+#   sudo mkos-dualwifi on      start splitting traffic across both radios
+#   sudo mkos-dualwifi off     back to this laptop's own Wi-Fi only
+#   mkos-dualwifi status
+#
+# How: the paired PC NATs this laptop's traffic out through its own Wi-Fi
+# (IP forwarding + MASQUERADE), and this laptop adds a second, equal-weight
+# default route via the cable so the kernel's own per-connection ECMP hash
+# spreads different connections over the two paths. One connection still
+# rides one radio — only many connections at once (several downloads,
+# browser tabs, torrenting) actually get faster. If both radios reach the
+# very same Wi-Fi network/gateway, as on a shared office network, the gain
+# is small since both paths still compete for the same access point.
+set -uo pipefail
+
+# runs under sudo, where $HOME is root's — read the real invoking user's home
+REALHOME=$(getent passwd "${SUDO_USER:-$USER}" | cut -d: -f6)
+PEER_FILE="$REALHOME/.config/mkos/remote-peer"
+KEY="$REALHOME/.ssh/mkos_remote"
+TABLE=172
+ssh_opts=(-i "$KEY" -o BatchMode=yes -o ConnectTimeout=6 -o StrictHostKeyChecking=accept-new)
+
+info() { printf '\033[36m•\033[0m %s\n' "$*"; }
+ok()   { printf '\033[32m✓\033[0m %s\n' "$*"; }
+die()  { printf '\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
+
+peer() { [ -s "$PEER_FILE" ] && cat "$PEER_FILE"; }
+
+cmd_on() {
+    [ "$EUID" -eq 0 ] || die "needs root — run: sudo mkos-dualwifi on"
+    read -r p_user p_ip p_host <<<"$(peer)"
+    [ -n "${p_ip:-}" ] || die "no PC paired yet — run: mkos-remote pair"
+    local iface; iface=$(ip route get "$p_ip" 2>/dev/null | awk '/dev/{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}')
+    [ -n "$iface" ] || die "no route to $p_host ($p_ip) — is the cable plugged in?"
+
+    local wlan; wlan=$(nmcli -t -f DEVICE,TYPE device status | awk -F: '$2=="wifi"{print $1; exit}')
+    [ -n "$wlan" ] || die "no Wi-Fi adapter on this laptop"
+    local gw; gw=$(ip route show default dev "$wlan" | awk '{print $3; exit}')
+    [ -n "$gw" ] || die "$wlan has no default route right now — connect its Wi-Fi first"
+
+    ssh "${ssh_opts[@]}" "$p_user@$p_ip" "sudo -n /usr/bin/sysctl -w net.ipv4.ip_forward=1" >/dev/null 2>&1 \
+        || die "need passwordless sudo on $p_host for sysctl/iptables — run there: sudo visudo"
+    local p_wlan; p_wlan=$(ssh "${ssh_opts[@]}" "$p_user@$p_ip" \
+        "nmcli -t -f DEVICE,TYPE device status | awk -F: '\$2==\"wifi\"{print \$1; exit}'")
+    [ -n "$p_wlan" ] || die "$p_host has no Wi-Fi adapter"
+    # $p_host's OWN name for the cable interface — not this laptop's $iface,
+    # the two machines can (and did) name it differently (enp44s0 vs eno1)
+    local my_ip; my_ip=$(ip -4 -br addr show "$iface" | awk '{print $3}' | cut -d/ -f1 | cut -d/ -f1)
+    local p_iface; p_iface=$(ssh "${ssh_opts[@]}" "$p_user@$p_ip" \
+        "ip route get '$my_ip' 2>/dev/null" | awk '/dev/{for(i=1;i<=NF;i++) if($i=="dev") print $(i+1)}')
+    [ -n "$p_iface" ] || die "$p_host has no route back to this laptop"
+
+    info "turning $p_host into a second path out, via its $p_wlan"
+    ssh "${ssh_opts[@]}" "$p_user@$p_ip" "sudo sysctl -w net.ipv4.ip_forward=1 >/dev/null
+        sudo iptables -t nat -C POSTROUTING -o '$p_wlan' -j MASQUERADE 2>/dev/null \
+            || sudo iptables -t nat -A POSTROUTING -o '$p_wlan' -j MASQUERADE
+        sudo iptables -C FORWARD -i '$p_iface' -j ACCEPT 2>/dev/null \
+            || sudo iptables -I FORWARD -i '$p_iface' -j ACCEPT
+        sudo iptables -C FORWARD -o '$p_iface' -j ACCEPT 2>/dev/null \
+            || sudo iptables -I FORWARD -o '$p_iface' -j ACCEPT" \
+        || die "could not set up forwarding on $p_host"
+
+    info "adding $p_host's radio as a second, equal path on this laptop"
+    # Plain ECMP (one shared multipath route) left some new connections with
+    # the WRONG source address for the leg the kernel picked — traffic went
+    # out enp44s0 but kept wlan's source IP, so replies could never find
+    # their way back and that connection hung forever. Fixed by giving each
+    # radio its own fully self-contained table (own default route, own
+    # correct src, nothing shared or ambiguous), and splitting NEW
+    # connections between them with iptables + CONNMARK instead of ECMP —
+    # every connection, once marked, rides one real, workable path start to
+    # finish.
+    local my_ip; my_ip=$(ip -4 -br addr show "$iface" | awk '{print $3}' | cut -d/ -f1 | cut -d/ -f1)
+    local wlan_src; wlan_src=$(ip -4 -br addr show "$wlan" | awk '{print $3}' | cut -d/ -f1 | cut -d/ -f1)
+    local T_WLAN=$((TABLE+1)) T_CABLE=$((TABLE+2))
+
+    ip route flush table "$TABLE" 2>/dev/null || true
+    ip route flush table "$T_WLAN" 2>/dev/null || true
+    ip route flush table "$T_CABLE" 2>/dev/null || true
+
+    ip route replace default via "$gw" dev "$wlan" src "$wlan_src" table "$T_WLAN" \
+        || die "could not add this laptop's own Wi-Fi as a routing table"
+    ip route replace default via "$p_ip" dev "$iface" src "$my_ip" table "$T_CABLE" \
+        || die "could not add $p_host's radio as a routing table"
+
+    ip rule add fwmark 101 lookup "$T_WLAN" priority 171 2>/dev/null || true
+    ip rule add fwmark 102 lookup "$T_CABLE" priority 172 2>/dev/null || true
+
+    # new, not-yet-marked connections: alternate 50/50, then CONNMARK keeps
+    # every later packet of that same connection on the same mark/path
+    iptables -t mangle -C PREROUTING -j CONNMARK --restore-mark 2>/dev/null \
+        || iptables -t mangle -I PREROUTING -j CONNMARK --restore-mark
+    # never touch traffic already on the direct link (the desk/share stream
+    # itself included) — only traffic actually leaving for the internet
+    # should ever get split between the two radios
+    iptables -t mangle -C OUTPUT -d 169.254.0.0/16 -j RETURN 2>/dev/null \
+        || iptables -t mangle -I OUTPUT -d 169.254.0.0/16 -j RETURN
+    iptables -t mangle -C OUTPUT -d 172.16.32.0/20 -j RETURN 2>/dev/null \
+        || iptables -t mangle -I OUTPUT -d 172.16.32.0/20 -j RETURN
+    iptables -t mangle -C OUTPUT -m mark --mark 0 -m statistic --mode random --probability 0.5 -j MARK --set-mark 101 2>/dev/null \
+        || iptables -t mangle -A OUTPUT -m mark --mark 0 -m statistic --mode random --probability 0.5 -j MARK --set-mark 101
+    iptables -t mangle -C OUTPUT -m mark --mark 0 -j MARK --set-mark 102 2>/dev/null \
+        || iptables -t mangle -A OUTPUT -m mark --mark 0 -j MARK --set-mark 102
+    iptables -t mangle -C OUTPUT -j CONNMARK --save-mark 2>/dev/null \
+        || iptables -t mangle -A OUTPUT -j CONNMARK --save-mark
+    ok "both radios now in use — many connections at once will split across them"
+
+    # ── never leave it broken: prove real internet still works, or undo ──
+    info "checking real internet still works before keeping this..."
+    local site ok_count=0 total=0
+    for site in 1.1.1.1 8.8.8.8 9.9.9.9; do
+        total=$((total+1))
+        curl -s -m 4 -o /dev/null "https://$site" && ok_count=$((ok_count+1))
+    done
+    if [ "$ok_count" -eq 0 ]; then
+        cmd_off >/dev/null 2>&1
+        die "internet broke with both radios in use — reverted automatically to your own Wi-Fi only. Nothing was left broken."
+    fi
+    ok "internet confirmed working ($ok_count/$total test sites reached) — keeping it on"
+    info "undo any time with: sudo mkos-dualwifi off"
+}
+
+cmd_off() {
+    [ "$EUID" -eq 0 ] || die "needs root — run: sudo mkos-dualwifi off"
+    local T_WLAN=$((TABLE+1)) T_CABLE=$((TABLE+2))
+    ip rule del lookup "$TABLE" priority 170 2>/dev/null || true
+    ip rule del fwmark 101 lookup "$T_WLAN" priority 171 2>/dev/null || true
+    ip rule del fwmark 102 lookup "$T_CABLE" priority 172 2>/dev/null || true
+    ip route flush table "$TABLE" 2>/dev/null || true
+    ip route flush table "$T_WLAN" 2>/dev/null || true
+    ip route flush table "$T_CABLE" 2>/dev/null || true
+    iptables -t mangle -D PREROUTING -j CONNMARK --restore-mark 2>/dev/null || true
+    iptables -t mangle -D OUTPUT -m mark --mark 0 -m statistic --mode random --probability 0.5 -j MARK --set-mark 101 2>/dev/null || true
+    iptables -t mangle -D OUTPUT -m mark --mark 0 -j MARK --set-mark 102 2>/dev/null || true
+    iptables -t mangle -D OUTPUT -j CONNMARK --save-mark 2>/dev/null || true
+    read -r p_user p_ip p_host <<<"$(peer)"
+    if [ -n "${p_ip:-}" ]; then
+        ssh "${ssh_opts[@]}" "$p_user@$p_ip" "sudo sysctl -w net.ipv4.ip_forward=0 >/dev/null" 2>/dev/null || true
+    fi
+    ok "back to this laptop's own Wi-Fi only"
+}
+
+cmd_status() {
+    local T_WLAN=$((TABLE+1)) T_CABLE=$((TABLE+2))
+    if ip rule show 2>/dev/null | grep -q "lookup $T_WLAN"; then
+        ok "dual-Wi-Fi routing is on"
+        echo "this laptop's own Wi-Fi:"; ip route show table "$T_WLAN"
+        echo "via the paired PC's Wi-Fi:"; ip route show table "$T_CABLE"
+    else
+        info "dual-Wi-Fi routing is off"
+    fi
+}
+
+case "${1:-status}" in
+    on)     cmd_on ;;
+    off)    cmd_off ;;
+    status) cmd_status ;;
+    *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac
