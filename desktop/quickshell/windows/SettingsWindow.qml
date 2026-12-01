@@ -438,6 +438,12 @@ OverlayWindow {
                         text: "Drag a screen to where it sits on your desk — beside, above or below another. The pointer crosses where they touch. A PC sharing your mouse and keyboard shows dashed: drag it to the other side to move it."
                         color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
                     }
+                    Text {
+                        visible: Display.projectionMode === "duplicate"
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "A display is currently mirroring another screen (Duplicate). Switch Project below to Extend — or set its Position to Left/Right — to arrange it separately."
+                        color: Theme.accent; font.family: Theme.font; font.pixelSize: Theme.fontXs
+                    }
                     ScreenArrange {
                         width: parent.width; height: 220
                         screens: Share.screens
@@ -604,14 +610,13 @@ OverlayWindow {
             }
 
             Repeater {
-                model: Hyprland.monitors.values
+                model: Display.panels
                 Card {
                     required property var modelData
-                    readonly property var ipc: modelData.lastIpcObject || ({})
                     // each resolution once per (rounded) refresh rate, the monitor's best modes first
                     readonly property var modes: {
                         const seen = {}, out = []
-                        for (const m of (ipc.availableModes || [])) {
+                        for (const m of (modelData.modes || [])) {
                             const k = m.split("@")[0] + "@" + Math.round(parseFloat(m.split("@")[1]))
                             if (!seen[k]) { seen[k] = true; out.push(m) }
                         }
@@ -626,8 +631,12 @@ OverlayWindow {
                             spacing: 10
                             Icon { name: "monitor"; size: 18; color: modelData.focused ? Theme.accent : Theme.text2; anchors.verticalCenter: parent.verticalCenter }
                             Column {
-                                Text { text: modelData.name + (ipc.description ? "  ·  " + ipc.description : ""); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; elide: Text.ElideRight; width: mcol.width - 40 }
-                                Text { text: `${modelData.width}×${modelData.height} @ ${Math.round(ipc.refreshRate || 0)} Hz  ·  scale ${modelData.scale}  ·  position ${modelData.x},${modelData.y}`; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs }
+                                Text { text: modelData.name + (modelData.description ? "  ·  " + modelData.description : ""); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; elide: Text.ElideRight; width: mcol.width - 40 }
+                                Text {
+                                    text: `${modelData.w}×${modelData.h} @ ${modelData.refresh} Hz  ·  scale ${modelData.scale}`
+                                        + (modelData.mirrorName ? `  ·  mirroring ${modelData.mirrorName}` : `  ·  position ${modelData.x},${modelData.y}`)
+                                    color: modelData.mirrorName ? Theme.accent : Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
+                                }
                             }
                         }
                         Text { text: "MODE"; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.DemiBold; topPadding: 4 }
@@ -637,8 +646,8 @@ OverlayWindow {
                                 model: modes
                                 Btn {
                                     required property var modelData
-                                    readonly property bool cur: modelData.split("@")[0] === `${mcol.parent.modelData.width}x${mcol.parent.modelData.height}`
-                                                                && Math.abs(parseFloat(modelData.split("@")[1]) - (ipc.refreshRate || 0)) < 0.6
+                                    readonly property bool cur: modelData.split("@")[0] === `${mcol.parent.modelData.w}x${mcol.parent.modelData.h}`
+                                                                && Math.abs(parseFloat(modelData.split("@")[1]) - (mcol.parent.modelData.refreshExact || 0)) < 0.6
                                     label: modelData.replace(".00Hz", "Hz").replace(/\.\d+Hz/, "Hz"); active: cur
                                     onClicked: Display.setMode(mcol.parent.modelData.name, modelData.replace("Hz", ""))
                                 }
@@ -647,22 +656,22 @@ OverlayWindow {
                         Text { text: "SCALE"; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.DemiBold; topPadding: 4 }
                         Segmented {
                             options: [{ value: 1, label: "1×" }, { value: 1.25, label: "1.25×" }, { value: 1.5, label: "1.5×" }, { value: 2, label: "2×" }]
-                            value: modelData.scale
+                            value: Math.round(modelData.scale * 4) / 4
                             // mode = PHYSICAL resolution (never × scale); scale is a separate arg
-                            onSelected: v => Display.setMode(modelData.name, `${modelData.width}x${modelData.height}@${Math.round((ipc.refreshRate || 60) * 100) / 100}`, v)
+                            onSelected: v => Display.setMode(modelData.name, `${modelData.w}x${modelData.h}@${modelData.refreshExact || 60}`, v)
                         }
-                        Text { text: "POSITION"; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.DemiBold; topPadding: 4 }
+                        Text { visible: !modelData.isPrimary && Display.panels.length > 1; text: "POSITION"; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.DemiBold; topPadding: 4 }
                         Segmented {
+                            visible: !modelData.isPrimary && Display.panels.length > 1
                             options: [
                                 { value: "auto-left", label: "Left" },
                                 { value: "auto-right", label: "Right" },
                                 { value: "auto-up", label: "Up" },
                                 { value: "auto-down", label: "Down" },
-                                { value: "0x0", label: "Mirror" }
+                                { value: "mirror", label: "Mirror" }
                             ]
-                            // Simple heuristic for current value:
-                            value: modelData.x === 0 && modelData.y === 0 ? "0x0" : (modelData.x < 0 ? "auto-left" : (modelData.y < 0 ? "auto-up" : "auto-right"))
-                            onSelected: v => HyprOpts.monitor(modelData.name, `${modelData.width}x${modelData.height}@${Math.round(ipc.refreshRate || 60)}`, v, modelData.scale)
+                            value: Display.relPositionOf(modelData)
+                            onSelected: v => Display.setPosition(modelData.name, v)
                         }
                     }
                 }

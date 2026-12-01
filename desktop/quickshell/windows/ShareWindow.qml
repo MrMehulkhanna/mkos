@@ -273,6 +273,17 @@ OverlayWindow {
                     }
                 }
                 SettingRow {
+                    visible: Share.mode === "mirror" && Display.panels.filter(p => !String(p.name).startsWith("HEADLESS")).length > 1
+                    label: "Screen to mirror"
+                    description: "Pick which connected display is copied to the other PC."
+                    Segmented {
+                        readonly property var physOpts: Display.panels.filter(p => !String(p.name).startsWith("HEADLESS"))
+                        options: physOpts.map(p => ({ value: p.name, label: p.model || p.name }))
+                        value: Share.mirrorOf || (physOpts.length ? physOpts[0].name : "")
+                        onSelected: v => Share.mirrorOf = v
+                    }
+                }
+                SettingRow {
                     label: "Sound"
                     description: "Travels in the same stream as the picture, so it cannot drift out of sync."
                     Toggle { checked: Share.withAudio; onToggled: v => Share.withAudio = v }

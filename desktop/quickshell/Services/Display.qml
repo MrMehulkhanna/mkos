@@ -47,42 +47,47 @@ echo "PROJ|$(hyprctl -j monitors all 2>/dev/null | tr '\n' ' ')"`]
                     const [, conn, vendor, raw, oled, nits] = l.split("|")
                     byConn[conn] = { vendor, model: raw, oled: oled === "1", hdr_nits: nits }
                 }
-                if (projJson) {
-                    try {
-                        const all = JSON.parse(projJson).filter(m => !String(m.name).startsWith("HEADLESS"))
-                        const edp = all.find(m => String(m.name).startsWith("eDP"))
-                        const exts = all.filter(m => m !== edp)
-                        if (edp && edp.disabled) root.projectionMode = "second"
-                        else if (exts.some(m => !m.disabled && m.mirrorOf && m.mirrorOf !== "none")) root.projectionMode = "duplicate"
-                        else if (exts.length > 0 && exts.every(m => m.disabled)) root.projectionMode = "pc"
-                        else root.projectionMode = "extend"
-                    } catch (e) {}
-                }
-                const out = []
-                for (const m of Hyprland.monitors.values) {
-                    const ipc = m.lastIpcObject || {}
-                    const e = byConn[m.name] || {}
-                    // A readable name: the model Hyprland reports ("KG271 X1"),
-                    // unless that is only a hex code ("0x4180"); then the first
-                    // text in the EDID ("ATNA56AC02-1"), if it is real text —
-                    // for some monitors that is binary noise like <"x*)% —
-                    // and otherwise the connector.
-                    const hypr = String(ipc.model || "")
+                try {
+                    const allMons = projJson ? JSON.parse(projJson) : []
+                    const phys = allMons.filter(m => !String(m.name).startsWith("HEADLESS"))
+                    const edp = phys.find(m => String(m.name).startsWith("eDP"))
+                    const exts = phys.filter(m => m !== edp)
+                    if (edp && edp.disabled) root.projectionMode = "second"
+                    else if (exts.some(m => !m.disabled && m.mirrorOf && m.mirrorOf !== "none")) root.projectionMode = "duplicate"
+                    else if (exts.length > 0 && exts.every(m => m.disabled)) root.projectionMode = "pc"
+                    else root.projectionMode = "extend"
+
+                    const byId = {}
+                    for (const m of allMons) byId[String(m.id)] = m.name
+                    const anchor = (edp && !edp.disabled) ? edp : (allMons.find(m => !m.disabled) || null)
+                    const out = []
                     const sane = t => /^[A-Za-z0-9][A-Za-z0-9 ._+-]{2,}$/.test(t)
-                    const label = (sane(hypr) && !/^0x[0-9a-f]+$/i.test(hypr)) ? hypr
-                        : (sane(e.model || "") ? e.model : m.name)
-                    out.push({ name: m.name, w: m.width, h: m.height, refresh: Math.round(ipc.refreshRate || 0),
-                               scale: m.scale, x: m.x, y: m.y, modes: ipc.availableModes || [],
-                               oled: !!e.oled, vendor: e.vendor || "", model: label, hdr_nits: e.hdr_nits || "" })
+                    for (const ipc of allMons) {
+                        if (ipc.disabled) continue
+                        const e = byConn[ipc.name] || {}
+                        const hypr = String(ipc.model || "")
+                        const label = (sane(hypr) && !/^0x[0-9a-f]+$/i.test(hypr)) ? hypr
+                            : (sane(e.model || "") ? e.model : ipc.name)
+                        const mOf = (ipc.mirrorOf && ipc.mirrorOf !== "none") ? String(ipc.mirrorOf) : ""
+                        out.push({
+                            id: ipc.id, name: ipc.name, w: ipc.width, h: ipc.height,
+                            refresh: Math.round(ipc.refreshRate || 0),
+                            refreshExact: Math.round((ipc.refreshRate || 60) * 100) / 100,
+                            scale: ipc.scale, x: ipc.x, y: ipc.y,
+                            modes: ipc.availableModes || [],
+                            focused: !!ipc.focused, description: ipc.description || "",
+                            mirrorOf: mOf || "none", mirrorName: mOf ? (byId[mOf] || mOf) : "",
+                            isPrimary: !!(anchor && ipc.name === anchor.name),
+                            oled: !!e.oled, vendor: e.vendor || "", model: label, hdr_nits: e.hdr_nits || ""
+                        })
+                    }
+                    root.probedOled = Object.keys(byConn).some(k => byConn[k].oled)
+                    root.panels = out
+                    root.refreshProbed = true
+                } catch (err) {
+                    root.probedOled = Object.keys(byConn).some(k => byConn[k].oled)
+                    root.refreshProbed = true
                 }
-                // Record the EDID verdict on its own. panels is a join
-                // against Hyprland.monitors, and if that list has not arrived
-                // when the probe returns, the join is empty and hasOled was
-                // stuck false for the session — hiding the OLED rows and
-                // dropping the brightness floor to 1 % on a panel that needs 10.
-                root.probedOled = Object.keys(byConn).some(k => byConn[k].oled)
-                root.panels = out
-                root.refreshProbed = true
             }
         }
     }
@@ -289,15 +294,42 @@ echo "PROJ|$(hyprctl -j monitors all 2>/dev/null | tr '\n' ' ')"`]
     }
     Timer { id: careLater; interval: 900; onTriggered: root.hypridleCheck() }
 
-    // ── Projection (Super+P) ────────────────────────────────────────────
+    // ── Projection & relative positioning ───────────────────────────────
+    function relPositionOf(p) {
+        if (!p) return "auto-right"
+        if (p.mirrorOf && p.mirrorOf !== "none") return "mirror"
+        const anchor = panels.find(m => m.isPrimary) || panels[0]
+        if (!anchor || anchor.name === p.name) return "auto-right"
+        const ah = Math.round(anchor.h / (anchor.scale || 1))
+        if (p.x < anchor.x) return "auto-left"
+        if (p.y < anchor.y) return "auto-up"
+        if (p.y >= anchor.y + ah) return "auto-down"
+        return "auto-right"
+    }
+    Process {
+        id: placeProc
+        onExited: { root.refresh(); Share.refreshScreens() }
+    }
+    function setPosition(name, dir) {
+        placeProc.command = ["mkos-display", "place-rel", name, dir]
+        placeProc.running = true
+    }
     Process {
         id: projectProc
-        onExited: root.refresh()
+        onExited: { root.refresh(); Share.refreshScreens() }
     }
     function setProjection(mode) {
         // mode: "pc", "duplicate", "extend", "second"
         projectProc.command = ["mkos-display", "project", mode]
         projectProc.running = true
+    }
+    Connections {
+        target: Hyprland
+        function onRawEvent(ev) {
+            if (ev.name === "monitoradded" || ev.name === "monitorremoved"
+                || ev.name === "monitoraddedv2" || ev.name === "monitorremovedv2"
+                || ev.name === "configreloaded") root.refresh()
+        }
     }
 
     Component.onCompleted: { refresh(); refreshOledColor() }
