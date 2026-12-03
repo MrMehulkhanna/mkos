@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  
-  <!-- Primary Meta Tags -->
+
   <title>MKOS Linux (AIOS) — The Sovereign AI Operating System | Zero Telemetry, Zero Freezes</title>
   <meta name="title" content="MKOS Linux (AIOS) — The Sovereign AI Operating System | Zero Telemetry, Zero Freezes">
   <meta name="description" content="MKOS Linux is an offline-first, private operating system powered by local AI, a buttery 120Hz Wayland glass desktop, and non-destructive alongside-Windows dual-boot. Zero telemetry, zero cloud tracking, zero freezes.">
@@ -12,36 +11,29 @@
   <meta name="author" content="Mehul Khanna">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://mrmehulkhanna.github.io/mkos/">
-  <meta name="theme-color" content="#080a0f">
+  <meta name="theme-color" content="#050505">
 
-  <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mrmehulkhanna.github.io/mkos/">
   <meta property="og:title" content="MKOS Linux (AIOS) — The Sovereign AI Operating System">
   <meta property="og:description" content="A private Linux desktop with an AI that lives inside it. 100% offline, zero telemetry, buttery 120Hz Wayland motion, and safe alongside-Windows dual-boot.">
   <meta property="og:image" content="https://raw.githubusercontent.com/MrMehulkhanna/mkos/main/website/assets/screenshots/settings-shortcuts.png">
 
-  <!-- Twitter -->
   <meta property="twitter:card" content="summary_large_image">
   <meta property="twitter:url" content="https://mrmehulkhanna.github.io/mkos/">
   <meta property="twitter:title" content="MKOS Linux (AIOS) — The Sovereign AI Operating System">
   <meta property="twitter:description" content="A private Linux desktop with an AI that lives inside it. Zero telemetry, zero cloud tracking, zero freezes.">
   <meta property="twitter:image" content="https://raw.githubusercontent.com/MrMehulkhanna/mkos/main/website/assets/screenshots/settings-shortcuts.png">
 
-  <!-- Favicon -->
   <link rel="icon" type="image/svg+xml" href="assets/mkos.svg">
   <link rel="apple-touch-icon" href="assets/mkos-logo.png">
 
-  <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-  <!-- Stylesheet -->
   <link rel="stylesheet" href="css/style.css">
-  <link rel="stylesheet" href="css/simulator.css">
 
-  <!-- Schema.org JSON-LD Structured Data for Google Search Engine Optimization -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -52,17 +44,8 @@
     "description": "An offline-first, private operating system powered by local AI, a buttery 120Hz Wayland glass desktop, and non-destructive alongside-Windows dual-boot. Zero telemetry, zero cloud tracking, zero freezes.",
     "softwareVersion": "2026.10.29",
     "license": "https://opensource.org/licenses/MIT",
-    "offers": {
-      "@type": "Offer",
-      "price": "0.00",
-      "priceCurrency": "USD"
-    },
-    "author": {
-      "@type": "Person",
-      "name": "Mehul Khanna",
-      "email": "mehulkhanna277@gmail.com",
-      "url": "https://github.com/MrMehulkhanna"
-    },
+    "offers": { "@type": "Offer", "price": "0.00", "priceCurrency": "USD" },
+    "author": { "@type": "Person", "name": "Mehul Khanna", "email": "mehulkhanna277@gmail.com", "url": "https://github.com/MrMehulkhanna" },
     "downloadUrl": "https://github.com/MrMehulkhanna/mkos/releases",
     "fileSize": "1940MB",
     "keywords": "Linux, AIOS, Local AI, Whisper, llama.cpp, Hyprland, Wayland, Privacy, Zero Telemetry"
@@ -71,1820 +54,207 @@
 </head>
 <body>
 
-  <!-- Background Lighting Mesh -->
-  <div class="bg-mesh" aria-hidden="true"></div>
+  <div class="hud-frame">
+    <span class="hud-corner tl"></span><span class="hud-corner tr"></span>
+    <span class="hud-corner bl"></span><span class="hud-corner br"></span>
+    <span class="hud-readout left"><span class="dot"></span>ONLINE · 0 TELEMETRY</span>
+    <span class="hud-readout right" id="clockReadout">BOOT 00:00:00</span>
+  </div>
 
-  <!-- Header & Navigation -->
   <header class="site-header">
-    <div class="container nav-wrap"><a href="#" class="brand">
+    <div class="container nav-wrap">
+      <a href="#" class="brand">
         <img src="assets/mkos.svg" alt="MKOS Logo" class="brand-icon" decoding="async">
         <span class="brand-name">MKOS</span>
         <span class="brand-badge">AIOS</span>
       </a>
-
-      <!-- Ten top-level links wrapped onto two rows below ~1100 px and made
-           the header ragged. Four is what the page is actually about; the
-           rest are still reachable from the sections and the footer. -->
       <nav>
         <ul class="nav-links">
+          <li><a href="#why" class="nav-link">Why</a></li>
           <li><a href="#features" class="nav-link">Features</a></li>
-          <li><a href="#simulator" class="nav-link">Try it</a></li>
-          <li><a href="#desktop" class="nav-link">Desktop</a></li>
+          <li><a href="#compare" class="nav-link">Compare</a></li>
           <li><a href="#download" class="nav-link">Download</a></li>
         </ul>
       </nav>
-
-      <div class="nav-actions"><a href="#simulator" class="btn-try-sim">
-          <span class="pulse-dot"></span>
-          <span>Try the simulator</span>
-        </a>
-        <a href="https://github.com/MrMehulkhanna/mkos" target="_blank" rel="noopener noreferrer" class="btn-github">
-          <svg height="18" width="18" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
-          </svg>
-          <span>Star on GitHub</span>
-        </a>
-        <button class="mobile-menu-btn" aria-label="Toggle navigation">
-          <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
-          </svg>
-        </button>
-      </div>
+      <a href="#download" class="btn-nav">Get MKOS →</a>
     </div>
   </header>
 
-  <!-- Hero Section with Interactive 3D WebGL Canvas -->
-  <section class="hero-section">
-    <div class="container hero-grid"><div class="hero-content"><h1 class="hero-title">The Sovereign AI<br>Operating System
-        </h1>
+  <main>
+    <section class="hero container">
+      <div class="hero-tag"><b>v2026.10.29</b> · offline-first · dual-boot safe</div>
+      <h1>The Sovereign<br>AI <em>Operating</em> System</h1>
+      <p class="hero-sub">
+        A private Linux desktop with an AI that lives inside it. 100% offline inference,
+        zero cloud tracking, a 120Hz Wayland glass compositor, and a dual-boot installer
+        that never touches your existing Windows.
+      </p>
+      <div class="hero-cta">
+        <a href="#download" class="btn btn-primary">Download ISO →</a>
+        <a href="https://github.com/MrMehulkhanna/mkos" class="btn btn-ghost">View source</a>
+      </div>
+      <div class="hero-stats">
+        <div class="hero-stat"><div class="num">0</div><div class="lbl">Telemetry events</div></div>
+        <div class="hero-stat"><div class="num">120</div><div class="lbl">Hz compositor</div></div>
+        <div class="hero-stat"><div class="num">100%</div><div class="lbl">Offline AI</div></div>
+        <div class="hero-stat"><div class="num">0</div><div class="lbl">Windows files touched</div></div>
+      </div>
+    </section>
 
-        <p class="hero-subtitle">
-          A high-refresh Linux desktop with an AI that lives natively inside it. Zero telemetry.
-          Zero reboots. Zero freezes. Fast on an ordinary laptop, offline-first, and safe to
-          dual-boot next to Windows.
-        </p>
-
-        <!-- Specs as an editorial list, not a row of badges. Rows with a
-             hairline rule read as considered; pills with checkmarks read as
-             a template, and every landing page generated this year has them. -->
-        <dl class="hero-specs">
-          <div><dt>Base</dt><dd>Arch Linux</dd></div>
-          <div><dt>Display</dt><dd>120 Hz Wayland, native</dd></div>
-          <div><dt>AI</dt><dd>Local, runs offline</dd></div>
-          <div><dt>Telemetry</dt><dd>None</dd></div>
-        </dl>
-
-        <div class="hero-ctas"><a href="#simulator" class="btn-sim-hero" id="hero-try-sim-btn">
-            <span>Try the live simulation</span>
-          </a>
-          <a href="#download" class="btn-primary">
-            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
-            </svg>
-            <span>Download MKOS ISO (1.9 GB)</span>
-          </a>
-          <a href="#comparison" class="btn-secondary">
-            <span>Why Switch</span>
-            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
-            </svg>
-          </a>
+    <section id="why" class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-num">01 / WHY</div>
+          <h2>Why it was built</h2>
+        </div>
+        <p class="section-desc">Escaping the Windows bloat-and-freeze trap, built by one person who was done waiting on it.</p>
+      </div>
+      <div class="pillars">
+        <div class="pillar">
+          <div class="tag">· NO SPYWARE</div>
+          <h3>AI as a primitive</h3>
+          <p>The model runs on your own hardware, under your own account, with no account, no cloud round-trip, and nothing phoned home. It is a system call, not a subscription.</p>
+        </div>
+        <div class="pillar">
+          <div class="tag">· NO BLOAT</div>
+          <h3>Craftsmanship, no compromise</h3>
+          <p>Every daemon on this system is accounted for. No background telemetry service, no forced updates, no ads in the start menu. What you don't need isn't installed.</p>
+        </div>
+        <div class="pillar">
+          <div class="tag">· NO RISK</div>
+          <h3>Safe beside Windows</h3>
+          <p>The installer shrinks your existing partition, never reformats it, and writes GRUB entries it can cleanly remove. Dual-boot without the usual dread.</p>
         </div>
       </div>
+    </section>
 
-      <!-- 3D Interactive WebGL Display -->
-      <div class="hero-3d-box"><div class="canvas-controls-bar"><button class="view-ctrl-btn active" data-view="front">Front View</button>
-          <button class="view-ctrl-btn" data-view="iso">Isometric</button>
-          <button class="view-ctrl-btn" data-view="tilt">Keyboard Tilt</button>
-          <button class="view-ctrl-btn" data-view="spin">Auto-spin</button>
+    <section id="features" class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-num">02 / SYSTEM</div>
+          <h2>How it's built</h2>
         </div>
-        <div id="canvas-container"></div>
-        <div class="viewport-overlay"><button class="viewport-sim-launch" onclick="document.getElementById('simulator').scrollIntoView({behavior:'smooth'})">
-            ▶ Test Drive OS on this Laptop
-          </button>
-          <span class="interactive-hint"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5M7.188 2.239l.777 2.897M5.136 7.965l-2.898-.777M13.95 4.05l-2.122 2.122m-5.657 5.656l-2.12 2.122"/>
-            </svg>
-            Drag to Rotate &amp; Tilt
-          </span>
-        </div>
+        <p class="section-desc">Hyprland with real spring physics, local inference, and a handful of details most distros skip.</p>
       </div>
-    </div>
-  </section>
-
-  <!-- Tigranz-Inspired Kinetic Hardware & Capability Marquee -->
-  <div class="kinetic-marquee" aria-label="System Specifications Ticker"><div class="kinetic-track"><span>MKOS 2026.10</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>100% OFFLINE LOCAL AI</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>120HZ WAYLAND HYPRLAND</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>INTEL · AMD · NVIDIA · VIRTIO READY</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>UEFI NVRAM HEALER</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>ZERO TELEMETRY</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>WINDOWS DUAL-BOOT SAFE</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>BTRFS ATOMIC SNAPSHOTS</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>MKOS 2026.10</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>100% OFFLINE LOCAL AI</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>120HZ WAYLAND HYPRLAND</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>INTEL · AMD · NVIDIA · VIRTIO READY</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>UEFI NVRAM HEALER</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>ZERO TELEMETRY</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>WINDOWS DUAL-BOOT SAFE</span><span class="kinetic-sep" aria-hidden="true"></span>
-      <span>BTRFS ATOMIC SNAPSHOTS</span><span class="kinetic-sep" aria-hidden="true"></span>
-    </div>
-  </div>
-
-  <!-- Creator's Intent & Philosophy (The Manifesto) -->
-  <section id="philosophy">
-    <div class="container"><div class="section-head"><h2 class="section-title">Why Mehul Khanna Built MKOS</h2>
-        <p class="section-desc">
-          Three things that were wrong with the laptop I had, and what I did about each.
-        </p>
-      </div>
-
-      <!-- Rows with a rule between them, not cards with an icon tile. The
-           card grid is the single most recognisable shape of a generated
-           landing page; an editorial list reads as something a person laid
-           out, and it holds the same words. -->
-      <div class="intent-rows"><div class="intent-row"><span class="intent-n">01</span>
-          <div class="intent-body"><h3>Escaping the Windows Bloat &amp; Freeze Trap</h3>
-            <p>Windows 11 treats your laptop as an ad terminal. Forced cloud accounts, silent telemetry pipelines, unrequested reboots mid-work, and debilitating sleep/wake freezes have ruined everyday computing. MKOS proves that an OS should boot in seconds and never freeze under memory pressure.</p>
-          </div>
+      <div class="feature-grid">
+        <div class="feature">
+          <div class="kbd">OS-NATIVE</div>
+          <h4>Operating System Intelligence</h4>
+          <p>llama.cpp and Whisper run as first-class system services — not browser tabs — reachable from any app via a local socket.</p>
         </div>
-        <div class="intent-row"><span class="intent-n">02</span>
-          <div class="intent-body"><h3>AI as a Private Primitive, Not Spyware</h3>
-            <p>Corporate AI products stream your keystrokes, screen contents, and microphone audio to distant datacenters. MKOS runs LLMs and Whisper directly on your machine's GPU or CPU. Your voice, your documents, and your code remain 100% on your SSD.</p>
-          </div>
+        <div class="feature">
+          <div class="kbd">STABILITY</div>
+          <h4>Memory Thrashing & Freeze Shield</h4>
+          <p>A userspace OOM watchdog kills the runaway process before the whole desktop locks up — the exact failure mode that sends people back to Windows.</p>
         </div>
-        <div class="intent-row"><span class="intent-n">03</span>
-          <div class="intent-body"><h3>Craftsmanship Without Compromise</h3>
-            <p>No broken Bluetooth agents. No Wi-Fi dropouts. No clunky desktop papercuts. Tested in automated QEMU loops with synthetic Windows installations to ensure that dual-booting next to Windows never harms a single byte of your data.</p>
-          </div>
+        <div class="feature">
+          <div class="kbd">HARDWARE</div>
+          <h4>Universal ACPI & Boot Resiliency</h4>
+          <p>Storage drivers are detected and baked into every boot image, and a repair mode runs from the live USB when firmware forgets its boot entries.</p>
+        </div>
+        <div class="feature">
+          <div class="kbd">SUPER + ↑/↓/←/→</div>
+          <h4>Instant Window Snapping & Thirds</h4>
+          <p>Real spring-physics tiling — halves, thirds, and freeform — with no compositor stutter at 120Hz.</p>
+        </div>
+        <div class="feature">
+          <div class="kbd">SUPER (HOLD)</div>
+          <h4>System-Wide Push-to-Talk</h4>
+          <p>Hold one key anywhere in the OS to dictate via the local Whisper model. No network request leaves the machine.</p>
+        </div>
+        <div class="feature">
+          <div class="kbd">SUPER + G</div>
+          <h4>One-Tap Game Mode</h4>
+          <p>Pins the GPU to performance state and suspends background indexing for the session — one keystroke, no settings dive.</p>
+        </div>
+        <div class="feature">
+          <div class="kbd">30s SCAN</div>
+          <h4>Live Wi-Fi Scanner</h4>
+          <p>A persistent signal-strength readout instead of a static bars icon — see the network actually change in real time.</p>
+        </div>
+        <div class="feature">
+          <div class="kbd">BLUETOOTH</div>
+          <h4>PIN & Passkey Pairing</h4>
+          <p>A proper pairing agent with PIN/passkey prompts built into the shell — not a crashing third-party applet.</p>
+        </div>
+        <div class="feature">
+          <div class="kbd">SUPER + SHIFT + O</div>
+          <h4>Screen OCR Assistant</h4>
+          <p>Select any region of the screen and extract its text locally — no screenshot ever leaves the machine to do it.</p>
         </div>
       </div>
+    </section>
 
-      <div class="quote-highlight"><blockquote>
-          "Your computer already knows a lot about you — your files, your notes, your work. It should act on that knowledge: answer your questions, type what you say, fix itself, and get out of your way. Without sending your life to someone else's server."
-        </blockquote>
-        <cite>— Mehul Khanna, Creator of MKOS</cite>
+    <section id="compare" class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-num">03 / COMPARE</div>
+          <h2>MKOS vs Windows 11</h2>
+        </div>
       </div>
-    </div>
-  </section>
-
-  <!-- Side-by-Side Comparison: Windows 11 vs MKOS Linux -->
-  <section id="comparison" class="rise-scene">
-    <div class="container rise"><div class="section-head"><h2 class="section-title">Windows 11 vs MKOS Linux</h2>
-        <p class="section-desc">
-          Compare the engineering architecture of Windows 11 with the sovereign principles of MKOS.
-        </p>
-      </div>
-
-      <div class="table-wrap"><table class="comp-table">
+      <div class="compare-scroll">
+        <table class="compare">
           <thead>
-            <tr>
-              <th class="col-feature">Dimension</th>
-              <th class="col-windows">Windows 11</th>
-              <th class="col-mkos">MKOS Linux (AIOS)</th>
-            </tr>
+            <tr><th>—</th><th>Windows 11</th><th>MKOS Linux</th></tr>
           </thead>
           <tbody>
-            <tr>
-              <td class="col-feature">Telemetry &amp; Tracking</td>
-              <td class="col-windows">
-                <span class="badge-tag-bad">Pervasive</span><br>
-                Diagnostic data, app usage, and keystroke samples uploaded continuously.
-              </td>
-              <td class="col-mkos">
-                <span class="badge-tag-good">Zero Telemetry</span><br>
-                No tracking code, no background telemetry daemons, 100% private.
-              </td>
-            </tr>
-            <tr>
-              <td class="col-feature">AI Architecture</td>
-              <td class="col-windows">
-                <span class="badge-tag-bad">Cloud Tethered</span><br>
-                Copilot &amp; Recall capture screen history and upload queries to Azure.
-              </td>
-              <td class="col-mkos">
-                <span class="badge-tag-good">Fully Local (llama.cpp)</span><br>
-                Runs models locally on your GPU/CPU. Cloud models are strictly opt-in.
-              </td>
-            </tr>
-            <tr>
-              <td class="col-feature">Voice Dictation</td>
-              <td class="col-windows">
-                <span class="badge-tag-bad">Cloud-streamed speech</span><br>
-                Latency, requires network connection, audio analyzed externally.
-              </td>
-              <td class="col-mkos">
-                <span class="badge-tag-good">Local Whisper (Super+H)</span><br>
-                Instant voice typing into any app with zero internet required.
-              </td>
-            </tr>
-            <tr>
-              <td class="col-feature">Freeze &amp; Memory Resilience</td>
-              <td class="col-windows">
-                <span class="badge-tag-bad">Severe Disk Thrashing</span><br>
-                Pagefile thrashing freezes cursor and locks UI under heavy workloads.
-              </td>
-              <td class="col-mkos">
-                <span class="badge-tag-good">ZRAM + PSI Protection</span><br>
-                RAM-compressed swap (zstd) + kernel PSI guard halts background tasks first.
-              </td>
-            </tr>
-            <tr>
-              <td class="col-feature">Dual-Boot Installation</td>
-              <td class="col-windows">
-                <span class="badge-tag-bad">Overwrites Bootloader</span><br>
-                Windows updates frequently wipe or demote external EFI entries.
-              </td>
-              <td class="col-mkos">
-                <span class="badge-tag-good">Non-Destructive Auto-Shrink</span><br>
-                Safe NTFS shrink with byte-for-byte verification and EFI fallback backup.
-              </td>
-            </tr>
-            <tr>
-              <td class="col-feature">System Updates</td>
-              <td class="col-windows">
-                <span class="badge-tag-bad">Mandatory Reboots</span><br>
-                Forces restart while you work; update screens can lock PC for 30+ minutes.
-              </td>
-              <td class="col-mkos">
-                <span class="badge-tag-good">1-Click Zero-Downtime</span><br>
-                Pulls fixes via Git or package manager without password nags or forced reboot.
-              </td>
-            </tr>
-            <tr>
-              <td class="col-feature">Motion &amp; Fluidity</td>
-              <td class="col-windows">
-                <span class="badge-tag-bad">Inconsistent UI Tech</span><br>
-                Mix of Win32, UWP, and WebViews; dropped frames during window moves.
-              </td>
-              <td class="col-mkos">
-                <span class="badge-tag-good">120Hz Spring Physics</span><br>
-                Pure Wayland compositor with sub-pixel snapping and 1:1 trackpad gestures.
-              </td>
-            </tr>
+            <tr><td>Telemetry sent off-device</td><td class="no">Continuous</td><td class="yes">None</td></tr>
+            <tr><td>AI assistant location</td><td class="no">Cloud (Copilot)</td><td class="yes">Local inference</td></tr>
+            <tr><td>Forced background updates</td><td class="no">Yes</td><td class="yes">Never, your call</td></tr>
+            <tr><td>Compositor</td><td class="no">DWM</td><td class="yes">Wayland, 120Hz, spring physics</td></tr>
+            <tr><td>Ads in system UI</td><td class="no">Start menu, lock screen</td><td class="yes">None, anywhere</td></tr>
+            <tr><td>Dual-boot install risk</td><td class="no">—</td><td class="yes">Non-destructive, reversible</td></tr>
           </tbody>
         </table>
       </div>
+    </section>
+
+    <section id="download" class="download container">
+      <div class="hero-tag" style="margin-left:auto;margin-right:auto;width:fit-content;">THE SAFEST DUAL-BOOT INSTALLER BUILT</div>
+      <h2>Boot it today</h2>
+      <p>One ISO, one USB, one existing Windows install left untouched. The installer checks disk space, shrinks safely, and writes nothing until you confirm the exact drive.</p>
+      <div class="hero-cta">
+        <a href="https://github.com/MrMehulkhanna/mkos/releases" class="btn btn-primary">Download latest ISO →</a>
+        <a href="https://github.com/MrMehulkhanna/mkos" class="btn btn-ghost">Read the docs</a>
+      </div>
+      <div class="foot-note">MIT licensed · built and maintained by Mehul Khanna</div>
+    </section>
+  </main>
+
+  <footer class="site-footer container">
+    <div class="ruler" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span>
+      <span></span><span></span><span></span><span></span><span></span>
+      <span></span><span></span><span></span><span></span><span></span>
+      <span></span><span></span><span></span><span></span><span></span>
     </div>
-  </section>
-
-  <!-- Interactive Terminal & Local AI Suite -->
-  <section id="features" class="rise-scene">
-    <div class="container rise"><div class="section-head"><h2 class="section-title">The <code>ai</code> command</h2>
-        <p class="section-desc">
-          MKOS doesn't bolt a chat window onto your screen. The AI is a deep system service accessible from your keyboard, voice, and terminal.
-        </p>
+    <div class="footer-grid" style="margin-top:20px;">
+      <div>
+        <div class="brand" style="margin-bottom:10px;">
+          <img src="assets/mkos.svg" alt="" class="brand-icon">
+          <span class="brand-name">MKOS</span>
+        </div>
+        <div class="footer-meta">Private Linux, built from scratch. © 2026 Mehul Khanna.</div>
       </div>
-
-      <div class="terminal-wrapper"><div class="terminal-header"><div class="terminal-dots"><span class="t-dot red"></span>
-            <span class="t-dot yellow"></span>
-            <span class="t-dot green"></span>
-          </div>
-          <span class="terminal-title">mkos@sovereign: ~ (aios local service active)</span>
-          <span style="font-size: 0.75rem; color: #10b981;">● CUDA OFFLOAD</span>
-        </div>
-
-        <div class="terminal-tabs"><button class="tab-btn active" data-tab="diagnostics">1. System Diagnostics</button>
-          <button class="tab-btn" data-tab="voice">2. Voice Dictation (Super+H)</button>
-          <button class="tab-btn" data-tab="doctor">3. Self-Healing (mkos doctor)</button>
-          <button class="tab-btn" data-tab="rag">4. Private Document RAG</button>
-        </div>
-
-        <div class="terminal-body"><p><span class="t-prompt">mkos@machine:~$</span> <span class="t-cmd" id="terminal-cmd-text">ai "why is my laptop hot?"</span></p>
-          <pre class="t-output" id="terminal-output-text"></pre>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Deep Architecture & Subsystems Explorer -->
-  <section id="architecture" class="rise-scene">
-    <div class="container rise"><div class="section-head"><h2 class="section-title">How it is built</h2>
-        <p class="section-desc">
-          Explore how the Wayland shell, local AI daemon, zero-freeze kernel, and hardware ACPI layer work together seamlessly.
-        </p>
-      </div>
-
-      <div class="arch-wrapper"><div class="arch-tabs-nav"><button class="arch-tab-btn active" data-arch-target="arch-compositor">
-            <span>Wayland &amp; Shell</span>
-            <small style="font-size: 0.72rem; color: #94a3b8;">Hyprland + Quickshell 120Hz</small>
-          </button>
-          <button class="arch-tab-btn" data-arch-target="arch-ai">
-            <span>Local AI</span>
-            <small style="font-size: 0.72rem; color: #94a3b8;">llama.cpp + Whisper + FTS5</small>
-          </button>
-          <button class="arch-tab-btn" data-arch-target="arch-kernel">
-            <span>Kernel tuning</span>
-            <small style="font-size: 0.72rem; color: #94a3b8;">ZRAM zstd + PSI Protection</small>
-          </button>
-          <button class="arch-tab-btn" data-arch-target="arch-hardware">
-            <span>Hardware and boot</span>
-            <small style="font-size: 0.72rem; color: #94a3b8;">Auto Backlight &amp; D-Bus Agent</small>
-          </button>
-        </div>
-
-        <div class="arch-panels-container"><!-- Panel 1: Wayland & Shell -->
-          <div id="arch-compositor" class="arch-panel active"><div class="arch-info"><h3>Wayland, with real spring physics</h3>
-              <p>
-                MKOS abandons legacy X11 wrappers and slow Electron UI shells. The desktop is built natively on Hyprland's Wayland compositor paired with Quickshell's declarative QML engine. Window motions follow physical spring equations, and multi-touch gestures map 1:1 with your fingers.
-              </p>
-              <ul class="arch-spec-list">
-                <li class="arch-spec-pill">120Hz / 144Hz High-Refresh Native</li>
-                <li class="arch-spec-pill">Sub-Pixel Window Snapping &amp; Thirds</li>
-                <li class="arch-spec-pill">dockWindowGap: 16px Aesthetic Spacing</li>
-                <li class="arch-spec-pill">1-Tap Game Mode (Super+G)</li>
-              </ul>
-            </div>
-            <div class="arch-card-box"><h4 style="color: #ffffff; font-size: 1rem; margin-bottom: 8px;">Window Lifecycle Pipeline</h4>
-              <div class="arch-diagram-flow"><div class="flow-step"><span class="step-number">1</span>
-                  <span class="step-text">Trackpad event processed with zero input latency</span>
-                </div>
-                <div class="flow-step"><span class="step-number">2</span>
-                  <span class="step-text">Spring dynamics interpolate smooth easing at display refresh rate</span>
-                </div>
-                <div class="flow-step"><span class="step-number">3</span>
-                  <span class="step-text">Quickshell dock auto-hides with reserved 16px gap against active windows</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Panel 2: Local AI -->
-          <div id="arch-ai" class="arch-panel"><div class="arch-info"><h3>Operating System Native Intelligence</h3>
-              <p>
-                MKOS doesn't bolt an isolated chat app onto your screen. The local AI runs as a system daemon (<code>aios.service</code>) via llama.cpp with direct CUDA, Vulkan, and CPU offloading. Push-to-talk voice dictation (<code>Super+H</code>) streams directly into your focused cursor via an offline Whisper pipeline.
-              </p>
-              <ul class="arch-spec-list">
-                <li class="arch-spec-pill">100% Offline Local Model Inference</li>
-                <li class="arch-spec-pill">SQLite FTS5 + Hybrid Vector Retrieval</li>
-                <li class="arch-spec-pill">Zero Cloud Leakage / Zero Telemetry</li>
-                <li class="arch-spec-pill">Default-Deny Command Permission Gate</li>
-              </ul>
-            </div>
-            <div class="arch-card-box"><h4 style="color: #ffffff; font-size: 1rem; margin-bottom: 8px;">Privacy &amp; Inference Gate</h4>
-              <div class="arch-diagram-flow"><div class="flow-step"><span class="step-number">1</span>
-                  <span class="step-text">Voice or shortcut captured natively (Super+H / Super+I)</span>
-                </div>
-                <div class="flow-step"><span class="step-number">2</span>
-                  <span class="step-text">Diagnostic telemetry queried locally from hwmon / systemd</span>
-                </div>
-                <div class="flow-step"><span class="step-number">3</span>
-                  <span class="step-text">Tokens generated locally on GPU VRAM with zero network egress</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Panel 3: Kernel tuning -->
-          <div id="arch-kernel" class="arch-panel"><div class="arch-info"><h3>Memory Thrashing &amp; Freeze Shield</h3>
-              <p>
-                Typical desktops freeze under heavy multitasking when the disk swap begins thrashing. MKOS solves this by pairing compressed in-RAM swap (ZRAM using high-throughput zstd) with Linux Kernel Pressure Stall Information (PSI). Heavy background indexing throttles early, guaranteeing your cursor never stutters.
-              </p>
-              <ul class="arch-spec-list">
-                <li class="arch-spec-pill">ZRAM zstd Compressed RAM Swap</li>
-                <li class="arch-spec-pill">Linux PSI (Pressure Stall Information) Guard</li>
-                <li class="arch-spec-pill">cgroups v2 Compositor Protection</li>
-                <li class="arch-spec-pill">OOM Killer Sacrifices AI Jobs Before Desktop</li>
-              </ul>
-            </div>
-            <div class="arch-card-box"><h4 style="color: #ffffff; font-size: 1rem; margin-bottom: 8px;">Freeze Prevention Shield</h4>
-              <div class="arch-diagram-flow"><div class="flow-step"><span class="step-number">1</span>
-                  <span class="step-text">Kernel monitors PSI pressure metrics (cpu, memory, io)</span>
-                </div>
-                <div class="flow-step"><span class="step-number">2</span>
-                  <span class="step-text">ZRAM compresses inactive pages in RAM at 3.5 GB/s</span>
-                </div>
-                <div class="flow-step"><span class="step-number">3</span>
-                  <span class="step-text">Desktop shell &amp; compositor retain 100% priority headroom</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Panel 4: Hardware & Boot -->
-          <div id="arch-hardware" class="arch-panel"><div class="arch-info"><h3>Universal Laptop ACPI &amp; Boot Resiliency</h3>
-              <p>
-                From dual-backlight OLED quirks to HP Omen RTX 4060 hybrid GPU modesetting, MKOS incorporates battle-tested hardware safeguards. The automated D-Bus agent eliminates Bluetooth pairing drops, while the NVRAM guardian keeps Windows from overwriting your bootloader.
-              </p>
-              <ul class="arch-spec-list">
-                <li class="arch-spec-pill">acpi_backlight=native + OLED PWM Clamp</li>
-                <li class="arch-spec-pill">Automated BlueZ D-Bus PIN Agent</li>
-                <li class="arch-spec-pill">30-Second Live Multi-Band Wi-Fi Scan</li>
-                <li class="arch-spec-pill">HP/Acer NVRAM Fallback EFI Guardian</li>
-              </ul>
-            </div>
-            <div class="arch-card-box"><h4 style="color: #ffffff; font-size: 1rem; margin-bottom: 8px;">Hardware Safeguard Loop</h4>
-              <div class="arch-diagram-flow"><div class="flow-step"><span class="step-number">1</span>
-                  <span class="step-text">PCI ID probing binds optimal driver (NVIDIA / AMD / Intel)</span>
-                </div>
-                <div class="flow-step"><span class="step-number">2</span>
-                  <span class="step-text">mkos-bluetooth registers authentication agent on system bus</span>
-                </div>
-                <div class="flow-step"><span class="step-number">3</span>
-                  <span class="step-text">BOOTX64.EFI fallback prevents aggressive vendor firmware resets</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Desktop Experience & Features Grid -->
-  <section id="desktop" class="rise-scene">
-    <div class="container rise"><div class="section-head"><h2 class="section-title">The desktop</h2>
-        <p class="section-desc">
-          Powered by Hyprland and Quickshell, MKOS delivers buttery animations, 1:1 trackpad gestures, and intuitive window snapping.
-        </p>
-      </div>
-
-      <div class="intent-rows"><div class="intent-row"><span class="intent-n">01</span>
-            <div class="intent-body"><h3>Instant Window Snapping &amp; Thirds</h3>
-              <p><code>Super+ / </code> snaps windows to exact halves. <code>Super+Alt+1/2/3</code> splits wide screens into clean thirds with zero overlap.</p>
-            </div>
-          </div>
-
-        <div class="intent-row"><span class="intent-n">02</span>
-            <div class="intent-body"><h3>System-Wide Push-to-Talk</h3>
-              <p>Press <code>Super+H</code>, speak, and your words appear at your text cursor in any browser, code editor, or terminal. Processed locally via Whisper.</p>
-            </div>
-          </div>
-
-        <div class="intent-row"><span class="intent-n">03</span>
-            <div class="intent-body"><h3>One-Tap Game Mode (Super+G)</h3>
-              <p>Temporarily unloads local AI from GPU memory, pauses live wallpapers, halts desktop blur, and gives 100% of GPU compute to your game.</p>
-            </div>
-          </div>
-
-        <div class="intent-row"><span class="intent-n">04</span>
-            <div class="intent-body"><h3>Live 30-Second Wi-Fi Scanner</h3>
-              <p>Never suffer from truncated Wi-Fi scans or broken PSK joins. Live countdown timer, automatic rescan, and clean password visibility toggle.</p>
-            </div>
-          </div>
-
-        <div class="intent-row"><span class="intent-n">05</span>
-            <div class="intent-body"><h3>Bluetooth PIN &amp; Passkey Pairing</h3>
-              <p>Native BlueZ D-Bus authentication agent for mice, wireless keyboards, and headsets with automatic PipeWire audio routing.</p>
-            </div>
-          </div>
-
-        <div class="intent-row"><span class="intent-n">06</span>
-            <div class="intent-body"><h3>Screen OCR Assistant (Super+Shift+O)</h3>
-              <p>Instantly copy text from video streams, protected web elements, screenshots, or error logs directly into your clipboard.</p>
-            </div>
-          </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Interactive WebBrowser OS Simulator -->
-  <section id="simulator">
-    <div class="container"><div class="section-head"><h2 class="section-title">Try it in your browser</h2>
-        <p class="section-desc">
-          Test the buttery 120Hz Wayland glass shell, run offline AI diagnostics, and customize wallpapers directly online with zero installation.
-        </p>
-      </div>
-
-      <div class="simulator-toolbar"><div class="sim-status-badge"><span class="sim-pulse-dot"></span>
-          <span>Wayland Engine Active • 120Hz Springs • ZRAM Compressed</span>
-        </div>
-        <button id="sim-fullscreen-toggle" class="btn-fullscreen-toggle">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
-          </svg>
-          <span>Fullscreen Simulator</span>
-        </button>
-      </div>
-
-      <div id="simulator-wrapper"><div id="sim-desktop"><!-- Topbar -->
-          <div class="sim-topbar"><div class="sim-topbar-left"><img src="assets/mkos.svg" alt="MKOS Logo" class="sim-top-logo" id="sim-app-drawer-toggle" title="Application Launcher (Super)" decoding="async" loading="lazy">
-              <div class="sim-workspaces"><button class="sim-ws-btn active" data-ws="1">1: AI</button>
-                <button class="sim-ws-btn" data-ws="2">2: Code</button>
-                <button class="sim-ws-btn" data-ws="3">3: Web</button>
-                <button class="sim-ws-btn" data-ws="4">4: Media</button>
-              </div>
-              <span id="sim-active-app-title" class="sim-app-title-tag">aios-assistant ~ kitty</span>
-            </div>
-
-            <div class="sim-topbar-center" id="sim-top-clock">Oct 31  15:52:00
-            </div>
-
-            <div class="sim-topbar-right"><div class="sim-meter"><span>CPU:</span> <span id="sim-cpu-val">14%</span></div>
-              <div class="sim-meter"><span>VRAM:</span> <span id="sim-vram-val">2.3/8.0 GB</span></div>
-              <div class="sim-meter"><span>RAM:</span> <span id="sim-ram-val">4.1/32 GB</span></div>
-              <div class="sim-meter"><span>NET:</span> <span id="sim-net-val">12.8 MB/s</span></div>
-              <div class="sim-profile-pill-wrap"><span id="sim-profile-pill" class="sim-profile-pill">Normal</span>
-                <div id="sim-profile-dropdown" class="sim-profile-dropdown"><div class="sim-profile-option" data-profile="Normal">Normal (Balanced)</div>
-                  <div class="sim-profile-option" data-profile="Game Mode">Game Mode (120Hz)</div>
-                  <div class="sim-profile-option" data-profile="Battery Saver">Battery Saver (OLED)</div>
-                  <div class="sim-profile-option" data-profile="AI Mode">AI Mode (GPU Yield)</div>
-                </div>
-              </div>
-              <button id="sim-sound-toggle" class="sim-btn-standby" title="Toggle Tactile UI Sounds"> Sound ON</button>
-              <button id="sim-dock-toggle-btn" class="sim-dock-toggle-btn" title="Toggle Auto-Dock (Auto-hide dock when not hovered)"> Auto-Dock: ON</button>
-              <button id="sim-show-desktop-btn" class="sim-show-desktop-btn" title="Show Desktop / Peek (Win+D)">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
-                <span>Win+D</span>
-              </button>
-              <button id="sim-standby-toggle" class="sim-btn-standby" title="Toggle StandBy Widget Board (Super+B)">⊞ Widgets</button>
-            </div>
-          </div>
-
-          <!-- Toast Notification -->
-          <div id="sim-toast">System Toast</div>
-
-          <!-- Desktop Context Menu (Right Click) -->
-          <div id="sim-context-menu" class="sim-context-menu"><div class="sim-ctx-item" onclick="toggleAppWindow('ai')"><span class="sim-ctx-icon"></span> Launch AI Copilot (Super+Space)</div>
-            <div class="sim-ctx-item" onclick="toggleAppWindow('terminal')"><span class="sim-ctx-icon">>_</span> Open Kitty Terminal (Super+I)</div>
-            <div class="sim-ctx-item" onclick="toggleAppWindow('files')"><span class="sim-ctx-icon"></span> Open File Manager (Super+E)</div>
-            <div class="sim-ctx-item" onclick="toggleAppWindow('browser')"><span class="sim-ctx-icon"></span> Launch Chromium Web (Super+B)</div>
-            <div class="sim-ctx-divider"></div>
-            <div class="sim-ctx-item" onclick="toggleAppWindow('wallpapers')"><span class="sim-ctx-icon"></span> Change Desktop Wallpaper...</div>
-            <div class="sim-ctx-item" onclick="toggleAppWindow('control')"><span class="sim-ctx-icon"></span> MKOS Settings &amp; Glass...</div>
-            <div class="sim-ctx-divider"></div>
-            <div class="sim-ctx-item" onclick="toggleAppWindow('installer')"><span class="sim-ctx-icon"></span> Install MKOS...</div>
-            <div class="sim-ctx-item" onclick="document.getElementById('sim-fullscreen-toggle').click()"><span class="sim-ctx-icon"></span> Fullscreen Experience (F)</div>
-          </div>
-
-          <!-- Desktop Application Shortcuts -->
-          <div class="sim-desktop-icons"><div class="sim-desk-icon" onclick="toggleAppWindow('ai')"><div class="desk-icon-glyph ai-glyph"></div>
-              <span class="desk-icon-label">AI Copilot</span>
-            </div>
-            <div class="sim-desk-icon" onclick="toggleAppWindow('terminal')"><div class="desk-icon-glyph term-glyph">>_</div>
-              <span class="desk-icon-label">Kitty Terminal</span>
-            </div>
-            <div class="sim-desk-icon" onclick="toggleAppWindow('files')"><div class="desk-icon-glyph files-glyph"></div>
-              <span class="desk-icon-label">File Manager</span>
-            </div>
-            <div class="sim-desk-icon" onclick="toggleAppWindow('browser')"><div class="desk-icon-glyph web-glyph"></div>
-              <span class="desk-icon-label">Chromium</span>
-            </div>
-            <div class="sim-desk-icon" onclick="toggleAppWindow('wallpapers')"><div class="desk-icon-glyph wp-glyph"></div>
-              <span class="desk-icon-label">Wallpapers</span>
-            </div>
-            <div class="sim-desk-icon" onclick="toggleAppWindow('control')"><div class="desk-icon-glyph settings-glyph"></div>
-              <span class="desk-icon-label">Control Center</span>
-            </div>
-            <div class="sim-desk-icon" onclick="toggleAppWindow('code')"><div class="desk-icon-glyph code-glyph">{ }</div>
-              <span class="desk-icon-label">Code Editor</span>
-            </div>
-            <div class="sim-desk-icon" onclick="toggleAppWindow('installer')"><div class="desk-icon-glyph install-glyph"></div>
-              <span class="desk-icon-label">Install OS</span>
-            </div>
-          </div>
-
-          <!-- Welcome Guided Tour Banner -->
-          <div id="sim-welcome-card" class="sim-welcome-card"><div class="sim-welcome-header"><span style="font-weight: 700; color: #7dcfff; display: flex; align-items: center; gap: 8px;"><span class="sim-pulse-dot"></span> Live MKOS Desktop Environment (Wayland 120Hz)
-              </span>
-              <button id="sim-welcome-close" class="sim-welcome-close" title="Dismiss"></button>
-            </div>
-            <p style="font-size: 0.82rem; color: #cbd5e1; margin: 8px 0 12px; line-height: 1.5;">
-              You are experiencing an in-person, interactive session of MKOS Linux. All software is fully operational — drag glass windows, chat with the offline AI, browse NVMe files, and test dual-boot:
-            </p>
-            <div class="sim-welcome-actions"><button class="sim-welcome-btn primary-action" onclick="toggleAppWindow('ai')"> Launch AI Copilot</button>
-              <button class="sim-welcome-btn" onclick="toggleAppWindow('terminal')">>_ Terminal (Super+I)</button>
-              <button class="sim-welcome-btn" onclick="toggleAppWindow('files')"> File Manager</button>
-              <button class="sim-welcome-btn" onclick="toggleAppWindow('browser')"> Web Browser</button>
-              <button class="sim-welcome-btn" onclick="toggleAppWindow('wallpapers')"> 12 Wallpapers</button>
-              <button class="sim-welcome-btn" onclick="toggleAppWindow('control')"> Glass Tuner</button>
-              <button class="sim-welcome-btn" onclick="toggleAppWindow('installer')"> Dual-Boot Installer</button>
-            </div>
-          </div>
-
-          <!-- Window 0: Dedicated GUI AI Copilot -->
-          <div id="sim-win-ai" class="sim-window"><div class="sim-win-titlebar"><div class="sim-win-controls"><button class="sim-win-btn close" title="Close Window"></button>
-                <button class="sim-win-btn min" title="Minimize Window"></button>
-                <button class="sim-win-btn max" title="Maximize Window"></button>
-              </div>
-              <span class="sim-win-title">MKOS AI Copilot — Qwen 2.5 Coder 7B (Offline CUDA)</span>
-              <div class="sim-win-snap-tools"><span class="sim-ai-pill">Zero Cloud Telemetry</span>
-              </div>
-            </div>
-            <div class="sim-ai-body"><div class="sim-ai-header"><div class="sim-ai-model-tag"><span class="sim-pulse-dot"></span>
-                  <span>Daemon: <strong>llama.cpp CUDA</strong> (46.2 tok/s • 32 GPU Layers)</span>
-                </div>
-                <div class="sim-ai-telemetry-badge"><span>100% Offline • 0 KB Cloud Outbound</span>
-                </div>
-              </div>
-              <div class="sim-ai-chat-log" id="sim-ai-chat-log"><div class="ai-chat-msg assistant"><div class="ai-avatar"></div>
-                  <div class="ai-bubble"><strong>MKOS Local Intelligence:</strong>
-                    <p>Welcome to MKOS Linux! I run 100% natively on your machine via llama.cpp CUDA offload. Keystrokes, audio, and code never leave your laptop. Click any question below or type your own to test my responses live:</p>
-                  </div>
-                </div>
-              </div>
-              <div class="sim-ai-suggestions"><button class="sim-ai-chip" onclick="window.askAiPrompt('How does ZRAM prevent memory freeze?')"> Why 0% freeze with ZRAM?</button>
-                <button class="sim-ai-chip" onclick="window.askAiPrompt('How do I pair a Bluetooth keyboard?')">⌨ Pair Bluetooth Keyboard</button>
-                <button class="sim-ai-chip" onclick="window.askAiPrompt('How does alongside-Windows dual boot work?')"> Windows Dual-Boot safety</button>
-                <button class="sim-ai-chip" onclick="window.askAiPrompt('Check CPU and RTX 4060 GPU thermals')"> Sensor Thermals</button>
-              </div>
-              <div class="sim-ai-input-wrap"><input type="text" id="sim-ai-input" placeholder="Ask local AI anything about MKOS Linux, coding, or hardware..." autocomplete="off">
-                <button id="sim-ai-mic-btn" class="sim-ai-mic-btn" title="Simulate Whisper Push-to-Talk (Super+H)"> Whisper</button>
-                <button id="sim-ai-send-btn" class="sim-ai-send-btn" title="Send Query"></button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Window 7: Calamares-Style Dual Boot Installer -->
-          <div id="sim-win-installer" class="sim-window closed"><div class="sim-win-titlebar"><div class="sim-win-controls"><button class="sim-win-btn close" title="Close Window"></button>
-                <button class="sim-win-btn min" title="Minimize Window"></button>
-                <button class="sim-win-btn max" title="Maximize Window"></button>
-              </div>
-              <span class="sim-win-title">MKOS Linux 2026 — Install Alongside Windows</span>
-              <div style="width: 40px;"></div>
-            </div>
-            <div class="sim-installer-body"><div class="sim-installer-steps"><div class="install-step active" id="step-1">1. Non-Destructive Plan</div>
-                <div class="install-step" id="step-2">2. Safe Partitioning</div>
-                <div class="install-step" id="step-3">3. ZRAM Engine</div>
-                <div class="install-step" id="step-4">4. Dual-Boot Ready</div>
-              </div>
-              <div class="sim-installer-card"><h3 style="color: #7dcfff; margin-bottom: 6px;">Safe Dual-Boot Alongside Windows 10/11</h3>
-                <p style="font-size: 0.8rem; color: #cbd5e1; margin-bottom: 14px;">
-                  MKOS automates safe NTFS partition resizing and creates an isolated Btrfs subvolume. Your Windows installation, personal files, and BitLocker keys remain 100% untouched.
-                </p>
-                <div class="sim-partition-viz"><div class="part-box win"><span class="part-title">Windows 11 (C:)</span>
-                    <span class="part-size">432 GB (NTFS Intact)</span>
-                  </div>
-                  <div class="part-box mkos"><span class="part-title">MKOS Linux (/)</span>
-                    <span class="part-size">80 GB (Btrfs + ZRAM)</span>
-                  </div>
-                  <div class="part-box efi"><span class="part-title">EFI System</span>
-                    <span class="part-size">512 MB</span>
-                  </div>
-                </div>
-                <div class="sim-installer-safety"><div>BitLocker encryption keys preserved in TPM</div>
-                  <div>Windows Boot Manager safely preserved in NVMe NVRAM</div>
-                  <div>Automated GRUB boot menu provides 1-key Windows / MKOS choice</div>
-                </div>
-                <div class="sim-installer-actions"><button class="sim-btn-try-os" onclick="toggleAppWindow('installer'); notifySim('Live Session Mode: All software environment is active!')">Keep Exploring Live Session</button>
-                  <button class="sim-btn-start-install" id="sim-btn-run-install" onclick="window.simulateInstallProgress()">Run Safe Dual-Boot Simulation</button>
-                </div>
-                <div id="sim-install-progress-bar" class="sim-progress-bar" style="display: none;"><div id="sim-progress-fill" class="sim-progress-fill"></div>
-                  <span id="sim-progress-label">Preparing btrfs subvolumes...</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Window 1: Interactive AI Assistant Terminal (Super+I) -->
-          <div id="sim-win-terminal" class="sim-window active"><div class="sim-win-titlebar"><div class="sim-win-controls"><button class="sim-win-btn close" title="Close Window"></button>
-                <button class="sim-win-btn min" title="Minimize Window"></button>
-                <button class="sim-win-btn max" title="Maximize Window"></button>
-              </div>
-              <span class="sim-win-title">aios-assistant — kitty (Super+I)</span>
-              <div style="width: 40px;"></div>
-            </div>
-            <div class="sim-win-body"><div class="sim-quick-cmds"><span style="font-size: 0.74rem; color: #9ca8b8; align-self: center;">Quick Run:</span>
-                <button class="sim-quick-cmd" data-cmd="neofetch">neofetch</button>
-                <button class="sim-quick-cmd" data-cmd="aios status">aios status</button>
-                <button class="sim-quick-cmd" data-cmd="sensors">sensors</button>
-                <button class="sim-quick-cmd" data-cmd="bt-scan">bt-scan</button>
-                <button class="sim-quick-cmd" data-cmd="wifi-scan">wifi-scan</button>
-                <button class="sim-quick-cmd" data-cmd="help">help</button>
-              </div>
-              <div id="sim-term-log"><div class="term-line output"><pre class="term-pre"><span style="color: #7dcfff; font-weight: bold;">Welcome to MKOS Linux AIOS (Wayland / Hyprland).</span>
-Local LLM Daemon: <span style="color: #8bd5a1;">Online (llama.cpp CUDA)</span> • Whisper Audio: <span style="color: #8bd5a1;">Ready</span>
-Type '<span style="color: #bb9af7;">help</span>' or '<span style="color: #bb9af7;">neofetch</span>' to begin, or ask a question directly.</pre>
-                </div>
-              </div>
-              <div class="sim-term-input-row"><span class="term-prompt">mk@mkos:~$</span>
-                <input type="text" id="sim-term-input" placeholder="Type command (e.g. neofetch, aios chat why is my laptop hot)..." autocomplete="off" spellcheck="false">
-              </div>
-            </div>
-          </div>
-
-          <!-- Window 2: Wallpaper & Appearance Switcher -->
-          <div id="sim-win-wallpapers" class="sim-window"><div class="sim-win-titlebar"><div class="sim-win-controls"><button class="sim-win-btn close" title="Close Window"></button>
-                <button class="sim-win-btn min" title="Minimize Window"></button>
-                <button class="sim-win-btn max" title="Maximize Window"></button>
-              </div>
-              <span class="sim-win-title">Settings › Appearance &amp; Wallpapers</span>
-              <div style="width: 40px;"></div>
-            </div>
-            <div class="sim-win-body"><p style="font-size: 0.8rem; color: #9ca8b8; margin-bottom: 12px;">
-                Click any curated wallpaper to instantly preview it on the simulated desktop:
-              </p>
-              <div class="sim-wp-grid"><div class="sim-wp-thumb active" data-wp="assets/wallpapers/deep-purple.png" data-title="Deep Purple (MKOS Velvet)"><img src="assets/wallpapers/deep-purple.png" alt="Deep Purple" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">Deep Purple</span>
-                </div>
-                <div class="sim-wp-thumb" data-wp="assets/wallpapers/cosmic-nebula.jpg" data-title="Cosmic Nebula (Interstellar Violet)"><img src="assets/wallpapers/cosmic-nebula.jpg" alt="Cosmic Nebula" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">Cosmic Nebula</span>
-                </div>
-                <div class="sim-wp-thumb" data-wp="assets/wallpapers/electric-aurora.jpg" data-title="Electric Aurora (Arctic Cyan)"><img src="assets/wallpapers/electric-aurora.jpg" alt="Electric Aurora" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">Electric Aurora</span>
-                </div>
-                <div class="sim-wp-thumb" data-wp="assets/wallpapers/cyber-matrix.jpg" data-title="Cyber Matrix (Neural Vector)"><img src="assets/wallpapers/cyber-matrix.jpg" alt="Cyber Matrix" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">Cyber Matrix</span>
-                </div>
-                <div class="sim-wp-thumb" data-wp="assets/wallpapers/midnight-waves.jpg" data-title="Midnight Waves (Oceanic Silk)"><img src="assets/wallpapers/midnight-waves.jpg" alt="Midnight Waves" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">Midnight Waves</span>
-                </div>
-                <div class="sim-wp-thumb" data-wp="assets/wallpapers/abyssal-violet.jpg" data-title="Abyssal Violet (Liquid Silk)"><img src="assets/wallpapers/abyssal-violet.jpg" alt="Abyssal Violet" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">Abyssal Violet</span>
-                </div>
-                <div class="sim-wp-thumb" data-wp="assets/wallpapers/charcoal-blue.png" data-title="Charcoal Blue (Tokyo Night)"><img src="assets/wallpapers/charcoal-blue.png" alt="Charcoal Blue" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">Charcoal Blue</span>
-                </div>
-                <div class="sim-wp-thumb" data-wp="assets/wallpapers/prism-glass.jpg" data-title="Prism Glass (Frosted Facets)"><img src="assets/wallpapers/prism-glass.jpg" alt="Prism Glass" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">Prism Glass</span>
-                </div>
-                <div class="sim-wp-thumb" data-wp="assets/wallpapers/forest-night.png" data-title="Forest Night (Obsidian Pine)"><img src="assets/wallpapers/forest-night.png" alt="Forest Night" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">Forest Night</span>
-                </div>
-                <div class="sim-wp-thumb" data-wp="assets/wallpapers/contours.jpg" data-title="Contours (Minimalist Topo)"><img src="assets/wallpapers/contours.jpg" alt="Contours" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">Contours</span>
-                </div>
-                <div class="sim-wp-thumb" data-wp="assets/wallpapers/midnight-horizon.jpg" data-title="Midnight Horizon (Electric Twilight)"><img src="assets/wallpapers/midnight-horizon.jpg" alt="Midnight Horizon" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">Midnight Horizon</span>
-                </div>
-                <div class="sim-wp-thumb" data-wp="assets/wallpapers/oled-black.jpg" data-title="OLED Black (Pure Dark)"><img src="assets/wallpapers/oled-black.jpg" alt="OLED Black" decoding="async" loading="lazy">
-                  <span class="sim-wp-label">OLED Black</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Window 3: Control Center / Glass Tuner -->
-          <div id="sim-win-control" class="sim-window closed"><div class="sim-win-titlebar"><div class="sim-win-controls"><button class="sim-win-btn close" title="Close Window"></button>
-                <button class="sim-win-btn min" title="Minimize Window"></button>
-                <button class="sim-win-btn max" title="Maximize Window"></button>
-              </div>
-              <span class="sim-win-title">MKOS Control Center — Quickshell Glass</span>
-              <div style="width: 40px;"></div>
-            </div>
-            <div class="sim-win-body"><div class="sim-slider-row"><div class="sim-slider-header"><span>Frosted Glass Transparency</span>
-                  <span id="val-glass-alpha" class="val">52%</span>
-                </div>
-                <input type="range" id="slider-glass-alpha" min="0.1" max="0.9" step="0.05" value="0.52">
-              </div>
-
-              <div class="sim-slider-row"><div class="sim-slider-header"><span>Corner Radius</span>
-                  <span id="val-radius" class="val">16px</span>
-                </div>
-                <input type="range" id="slider-radius" min="8" max="24" step="2" value="16">
-              </div>
-
-              <div class="sim-toggle-row"><span>Compositor Backdrop Blur</span>
-                <input type="checkbox" id="toggle-blur" checked style="accent-color: var(--sim-teal); cursor: pointer;">
-              </div>
-
-              <div class="sim-toggle-row"><span>Dock Auto-Hide (16px Window Gap)</span>
-                <span style="color: #8bd5a1; font-weight: bold;">Enforced</span>
-              </div>
-
-              <!-- Touchpad & Pointer Sensitivity Controls -->
-              <div style="margin: 16px 0 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.08); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--sim-teal); font-weight: 600;">Touchpad &amp; Pointer Speed
-              </div>
-
-              <div class="sim-slider-row"><div class="sim-slider-header"><span>Touchpad Sensitivity</span>
-                  <span id="val-touchpad-sens" class="val">0% (Normal)</span>
-                </div>
-                <input type="range" id="slider-touchpad-sens" min="-1" max="1" step="0.05" value="0">
-              </div>
-
-              <div class="sim-slider-row"><div class="sim-slider-header"><span>Scroll Speed Factor</span>
-                  <span id="val-scroll-factor" class="val">1.0x</span>
-                </div>
-                <input type="range" id="slider-scroll-factor" min="0.2" max="2.0" step="0.1" value="1.0">
-              </div>
-
-              <div class="sim-toggle-row"><span>Natural Scrolling</span>
-                <input type="checkbox" id="toggle-natural-scroll" style="accent-color: var(--sim-teal); cursor: pointer;">
-              </div>
-
-              <div class="sim-toggle-row"><span>Tap to Click</span>
-                <input type="checkbox" id="toggle-tap-to-click" checked style="accent-color: var(--sim-teal); cursor: pointer;">
-              </div>
-
-              <div class="sim-toggle-row"><span>Multi-Finger Swipes (3 &amp; 4 Fingers)</span>
-                <input type="checkbox" id="toggle-touch-gestures" checked style="accent-color: var(--sim-teal); cursor: pointer;">
-              </div>
-
-              <div style="margin-top: 12px; padding: 8px 10px; background: rgba(0, 240, 255, 0.05); border: 1px solid rgba(0, 240, 255, 0.15); border-radius: 8px; font-size: 0.72rem; color: #a0aec0;"><div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;"><span style="font-weight: 600; color: #e2e8f0;">Detected Touchpads:</span>
-                  <span style="color: var(--sim-teal); font-size: 0.68rem; font-family: var(--font-mono);">hyprctl devices</span>
-                </div>
-                <div style="font-family: var(--font-mono); font-size: 0.68rem; color: #94a3b8; line-height: 1.5;">• ASUS Precision Touchpad (Active · 0.00)<br>
-                  • Synaptics / Generic Touchpad (Active · 0.00)
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Window 4: Code Editor (Theme.qml) -->
-          <div id="sim-win-code" class="sim-window closed"><div class="sim-win-titlebar"><div class="sim-win-controls"><button class="sim-win-btn close" title="Close Window"></button>
-                <button class="sim-win-btn min" title="Minimize Window"></button>
-                <button class="sim-win-btn max" title="Maximize Window"></button>
-              </div>
-              <span class="sim-win-title">Theme.qml — Quickshell Visual Token Singleton</span>
-              <div style="width: 40px;"></div>
-            </div>
-            <div class="sim-win-body" style="background: #080a0f; font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.6;"><pre style="margin: 0; color: #edf2f7;"><span style="color: #bb9af7;">pragma</span> Singleton
-<span style="color: #7dcfff;">import</span> QtQuick
-<span style="color: #7dcfff;">import</span> Quickshell
-
-Singleton {
-    <span style="color: #7aa2f7;">readonly property color</span> bg:       <span style="color: #8bd5a1;">"#0b0d12"</span>
-    <span style="color: #7aa2f7;">readonly property color</span> surface:  <span style="color: #8bd5a1;">"#12161e"</span>
-    <span style="color: #7aa2f7;">readonly property color</span> blue:     <span style="color: #8bd5a1;">"#7aa2f7"</span>
-    <span style="color: #7aa2f7;">readonly property color</span> purple:   <span style="color: #8bd5a1;">"#bb9af7"</span>
-    <span style="color: #7aa2f7;">readonly property color</span> green:    <span style="color: #8bd5a1;">"#8bd5a1"</span>
-    <span style="color: #7aa2f7;">readonly property color</span> teal:     <span style="color: #8bd5a1;">"#7dcfff"</span>
-
-    <span style="color: #7aa2f7;">readonly property int</span>   dockWindowGap: <span style="color: #e8c77b;">16</span>
-}</pre>
-            </div>
-          </div>
-
-          <!-- Window 5: Thunar File Manager -->
-          <div id="sim-win-files" class="sim-window closed"><div class="sim-win-titlebar"><div class="sim-win-controls"><button class="sim-win-btn close" title="Close Window"></button>
-                <button class="sim-win-btn min" title="Minimize Window"></button>
-                <button class="sim-win-btn max" title="Maximize Window"></button>
-              </div>
-              <span class="sim-win-title">Thunar File Manager — /home/mk</span>
-              <div style="width: 40px;"></div>
-            </div>
-            <div class="sim-files-body"><div class="sim-files-sidebar"><div class="sim-sidebar-title">PLACES</div>
-                <div class="sim-sidebar-item active" data-folder="home">Home (~/)</div>
-                <div class="sim-sidebar-item" data-folder="wallpapers">Wallpapers</div>
-                <div class="sim-sidebar-item" data-folder="projects">Projects (~/aios)</div>
-                <div class="sim-sidebar-item" data-folder="docs">Documents</div>
-                <div class="sim-sidebar-title" style="margin-top: 14px;">DEVICES</div>
-                <div class="sim-sidebar-item" data-folder="system">Root NVMe (/dev/nvme0n1)</div>
-                <div class="sim-sidebar-item" data-folder="iso">ISO Partition (16 GB)</div>
-              </div>
-              <div class="sim-files-content"><div class="sim-files-breadcrumb"><span class="crumb-btn">home</span> /
-                  <span class="crumb-btn">mk</span> /
-                  <span id="sim-current-folder" style="color: #7dcfff;">wallpapers</span>
-                </div>
-                <div class="sim-files-grid" id="sim-files-grid"><div class="sim-file-item" onclick="window.previewWallpaperInSimulator('assets/wallpapers/deep-purple.png', 'Deep Purple')"><span class="sim-file-icon"></span>
-                    <span class="sim-file-name">deep-purple.png</span>
-                    <span class="sim-file-meta">4.2 MB • Wallpaper</span>
-                  </div>
-                  <div class="sim-file-item" onclick="window.previewWallpaperInSimulator('assets/wallpapers/cosmic-nebula.jpg', 'Cosmic Nebula')"><span class="sim-file-icon"></span>
-                    <span class="sim-file-name">cosmic-nebula.jpg</span>
-                    <span class="sim-file-meta">5.1 MB • Wallpaper</span>
-                  </div>
-                  <div class="sim-file-item" onclick="window.previewWallpaperInSimulator('assets/wallpapers/electric-aurora.jpg', 'Electric Aurora')"><span class="sim-file-icon"></span>
-                    <span class="sim-file-name">electric-aurora.jpg</span>
-                    <span class="sim-file-meta">3.8 MB • Wallpaper</span>
-                  </div>
-                  <div class="sim-file-item" onclick="window.previewWallpaperInSimulator('assets/wallpapers/cyber-matrix.jpg', 'Cyber Matrix')"><span class="sim-file-icon"></span>
-                    <span class="sim-file-name">cyber-matrix.jpg</span>
-                    <span class="sim-file-meta">4.7 MB • Wallpaper</span>
-                  </div>
-                  <div class="sim-file-item" onclick="window.simOpenFile('hyprland.conf')"><span class="sim-file-icon"></span>
-                    <span class="sim-file-name">hyprland.conf</span>
-                    <span class="sim-file-meta">8.4 KB • Config</span>
-                  </div>
-                  <div class="sim-file-item" onclick="window.simOpenFile('aios-daemon.py')"><span class="sim-file-icon"></span>
-                    <span class="sim-file-name">aios-daemon.py</span>
-                    <span class="sim-file-meta">14.2 KB • Python</span>
-                  </div>
-                  <div class="sim-file-item" onclick="window.simOpenFile('mkos-2026.iso')"><span class="sim-file-icon"></span>
-                    <span class="sim-file-name">mkos-2026.iso</span>
-                    <span class="sim-file-meta">2.4 GB • Bootable ISO</span>
-                  </div>
-                  <div class="sim-file-item" onclick="window.simOpenFile('README.md')"><span class="sim-file-icon"></span>
-                    <span class="sim-file-name">README.md</span>
-                    <span class="sim-file-meta">5.9 KB • Markdown</span>
-                  </div>
-                </div>
-                <div class="sim-files-statusbar"><span id="sim-files-count">8 items</span>
-                  <span>Free space: 412.8 GB / 1.0 TB</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Window 6: Web Browser (Chromium) -->
-          <div id="sim-win-browser" class="sim-window closed"><div class="sim-win-titlebar"><div class="sim-win-controls"><button class="sim-win-btn close" title="Close Window"></button>
-                <button class="sim-win-btn min" title="Minimize Window"></button>
-                <button class="sim-win-btn max" title="Maximize Window"></button>
-              </div>
-              <span class="sim-win-title">Chromium — MKOS Hub &amp; Live Docs</span>
-              <div style="width: 40px;"></div>
-            </div>
-            <div class="sim-browser-chrome"><div class="sim-browser-nav"><button class="sim-browser-navbtn" title="Back">‹</button>
-                <button class="sim-browser-navbtn" title="Forward">›</button>
-                <button class="sim-browser-navbtn" title="Reload"></button>
-                <div class="sim-browser-urlbar"><span class="sim-ssl-badge"></span>
-                  <input type="text" id="sim-browser-url" value="https://mkos-os.org/docs" readonly>
-                </div>
-              </div>
-              <div class="sim-browser-bookmarks"><span class="sim-bookmark" onclick="window.loadBrowserPage('docs')">Architecture Docs</span>
-                <span class="sim-bookmark" onclick="window.loadBrowserPage('github')">GitHub Repository</span>
-                <span class="sim-bookmark" onclick="window.loadBrowserPage('ai')">Local llama.cpp Engine</span>
-                <span class="sim-bookmark" onclick="window.loadBrowserPage('iso')">Download ISO</span>
-              </div>
-            </div>
-            <div class="sim-browser-viewport" id="sim-browser-content"><div class="sim-browser-page"><div class="sim-b-hero"><div class="sim-b-tag">OFFLINE-FIRST HYBRID LINUX DISTRO</div>
-                  <h3>MKOS Linux Knowledge Base</h3>
-                  <p>Welcome to the built-in offline documentation running locally inside MKOS. Explore architecture guides, AI pipeline specs, and Wayland compositor tuning.</p>
-                </div>
-                <div class="sim-b-grid"><div class="sim-b-card"><h4>Local AI Intelligence</h4>
-                    <p>32-layer GGUF quantization offloaded directly onto RTX 4060 VRAM. Never sends your keystrokes or audio to the cloud.</p>
-                  </div>
-                  <div class="sim-b-card"><h4>Hyprland 120Hz Springs</h4>
-                    <p>Fluid physics gestures, dynamic dual-monitor hotplugging, and zero-tearing direct scanout Wayland compositor.</p>
-                  </div>
-                  <div class="sim-b-card"><h4>Audio &amp; Bluetooth Guard</h4>
-                    <p>Automated BlueZ D-Bus agent pairing, instant PipeWire profile switching, and zero crackle low-latency audio.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Application Drawer (Launcher Popup: Super or Click Logo) -->
-          <div id="sim-app-drawer" class="sim-app-drawer"><div class="sim-drawer-search"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-              <input type="text" id="sim-drawer-input" placeholder="Type to search apps, files, settings (Super)...">
-            </div>
-            <div class="sim-drawer-category">APPLICATIONS &amp; TOOLS</div>
-            <div class="sim-drawer-grid"><div class="sim-drawer-item" data-open="ai"><div class="sim-drawer-icon" style="color: #7dcfff;"></div>
-                <div class="sim-drawer-info"><span class="sim-drawer-name">MKOS AI Copilot</span>
-                  <span class="sim-drawer-sub">Offline llama.cpp CUDA (Super+Space)</span>
-                </div>
-              </div>
-              <div class="sim-drawer-item" data-open="terminal"><div class="sim-drawer-icon" style="color: #7dcfff;">>_</div>
-                <div class="sim-drawer-info"><span class="sim-drawer-name">Kitty Terminal</span>
-                  <span class="sim-drawer-sub">Local AI Shell (Super+I)</span>
-                </div>
-              </div>
-              <div class="sim-drawer-item" data-open="files"><div class="sim-drawer-icon" style="color: #e8c77b;"></div>
-                <div class="sim-drawer-info"><span class="sim-drawer-name">Thunar Files</span>
-                  <span class="sim-drawer-sub">Explore NVMe storage</span>
-                </div>
-              </div>
-              <div class="sim-drawer-item" data-open="browser"><div class="sim-drawer-icon" style="color: #7aa2f7;"></div>
-                <div class="sim-drawer-info"><span class="sim-drawer-name">Chromium Browser</span>
-                  <span class="sim-drawer-sub">Hardware-accelerated web</span>
-                </div>
-              </div>
-              <div class="sim-drawer-item" data-open="wallpapers"><div class="sim-drawer-icon" style="color: #bb9af7;"></div>
-                <div class="sim-drawer-info"><span class="sim-drawer-name">Appearance &amp; Wallpapers</span>
-                  <span class="sim-drawer-sub">12 Harmonized 4K themes</span>
-                </div>
-              </div>
-              <div class="sim-drawer-item" data-open="control"><div class="sim-drawer-icon" style="color: #8bd5a1;"></div>
-                <div class="sim-drawer-info"><span class="sim-drawer-name">MKOS Control Center</span>
-                  <span class="sim-drawer-sub">Glass &amp; compositor tuning</span>
-                </div>
-              </div>
-              <div class="sim-drawer-item" data-open="code"><div class="sim-drawer-icon" style="color: #f7768e;">{ }</div>
-                <div class="sim-drawer-info"><span class="sim-drawer-name">Theme.qml Editor</span>
-                  <span class="sim-drawer-sub">Inspect visual design tokens</span>
-                </div>
-              </div>
-              <div class="sim-drawer-item" data-open="installer"><div class="sim-drawer-icon" style="color: #7dcfff;"></div>
-                <div class="sim-drawer-info"><span class="sim-drawer-name">Install Alongside Windows</span>
-                  <span class="sim-drawer-sub">Safe non-destructive dual boot</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- StandBy Widget Panel (Slides in from right) -->
-          <div id="sim-standby-panel"><div class="sim-widget-card"><h4>System Clock &amp; Weather</h4>
-              <div class="sim-clock-widget">15:52</div>
-              <div style="text-align: center; color: #9ca8b8; font-size: 0.8rem; margin-top: 4px;">21°C • Clear Sky • New Delhi</div>
-            </div>
-
-            <div class="sim-widget-card"><h4>Local LLM Token Engine</h4>
-              <div class="sim-ai-stat">Daemon: <strong>llama.cpp CUDA</strong></div>
-              <div class="sim-ai-stat">Speed: <strong>46.2 tok/sec</strong></div>
-              <div class="sim-ai-stat">Cloud Outbound: <strong style="color: #7dcfff;">0 Bytes (100% Offline)</strong></div>
-            </div>
-
-            <div class="sim-widget-card"><h4>Fast Theme Toggles</h4>
-              <div style="display: flex; gap: 6px; flex-wrap: wrap;"><button class="sim-quick-cmd" onclick="window.previewWallpaperInSimulator('assets/wallpapers/cosmic-nebula.jpg', 'Cosmic Nebula')">Nebula</button>
-                <button class="sim-quick-cmd" onclick="window.previewWallpaperInSimulator('assets/wallpapers/electric-aurora.jpg', 'Electric Aurora')">Aurora</button>
-                <button class="sim-quick-cmd" onclick="window.previewWallpaperInSimulator('assets/wallpapers/cyber-matrix.jpg', 'Cyber Matrix')">Matrix</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Snap Preview Outline for Windows 11 Snapping -->
-          <div id="sim-snap-preview" class="sim-snap-preview"></div>
-
-          <!-- Bottom trigger strip for auto-dock hover reveal -->
-          <div id="sim-dock-reveal-zone" class="sim-dock-reveal-zone"></div>
-
-          <!-- Quickshell Bottom Dock -->
-          <div class="sim-dock" id="sim-dock"><div class="sim-dock-icon running" data-app="terminal" title="Kitty Terminal / AI Shell (Super+I)"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-            </div>
-            <div class="sim-dock-icon running focused" data-app="ai" title="MKOS AI Copilot — Qwen 2.5 Coder (Super+Space)"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/></svg>
-            </div>
-            <div class="sim-dock-icon" data-app="files" title="Thunar File Manager (Super+E)"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
-            </div>
-            <div class="sim-dock-icon" data-app="browser" title="Chromium Web Browser (Super+B)"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><line x1="21.17" y1="8" x2="12" y2="8"/><line x1="3.95" y1="6.06" x2="8.54" y2="14"/><line x1="10.88" y1="21.94" x2="15.46" y2="14"/></svg>
-            </div>
-            <div class="sim-dock-icon running" data-app="wallpapers" title="Appearance &amp; Wallpaper Switcher"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-            </div>
-            <div class="sim-dock-icon" data-app="control" title="MKOS Control Center (Super+C)"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
-            </div>
-            <div class="sim-dock-icon" data-app="code" title="Theme.qml Code Editor"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg>
-            </div>
-            <div class="sim-dock-icon" data-app="installer" title="Install Alongside Windows"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Wallpapers & Aesthetics Showcase -->
-  <section id="wallpapers" class="rise-scene">
-    <div class="container rise"><div class="section-head"><h2 class="section-title">Wallpapers</h2>
-        <p class="section-desc">
-          Twelve curated, theme-consistent dark glassmorphic wallpapers precision-tuned to MKOS Linux's Tokyo Night obsidian palette (<code style="color: #7dcfff;">#0b0d12</code>, <code style="color: #bb9af7;">#bb9af7</code>, <code style="color: #7aa2f7;">#7aa2f7</code>). Click any card to preview full-screen or test live in the simulator above.
-        </p>
-      </div>
-
-      <div class="wallpaper-grid"><div class="wallpaper-card" data-full-img="assets/wallpapers/deep-purple.png" data-wallpaper-title="Deep Purple (MKOS Signature Velvet)"><img src="assets/wallpapers/deep-purple.png" alt="Deep Purple" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">Signature Theme</span>
-            <span class="wallpaper-name">Deep Purple</span>
-          </div>
-        </div>
-
-        <div class="wallpaper-card" data-full-img="assets/wallpapers/cosmic-nebula.jpg" data-wallpaper-title="Cosmic Nebula (Interstellar Violet)"><img src="assets/wallpapers/cosmic-nebula.jpg" alt="Cosmic Nebula" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">Live Native 4K</span>
-            <span class="wallpaper-name">Cosmic Nebula</span>
-          </div>
-        </div>
-
-        <div class="wallpaper-card" data-full-img="assets/wallpapers/electric-aurora.jpg" data-wallpaper-title="Electric Aurora (Arctic Cyan Ribbons)"><img src="assets/wallpapers/electric-aurora.jpg" alt="Electric Aurora" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">Neon Polar Night</span>
-            <span class="wallpaper-name">Electric Aurora</span>
-          </div>
-        </div>
-
-        <div class="wallpaper-card" data-full-img="assets/wallpapers/cyber-matrix.jpg" data-wallpaper-title="Cyber Matrix (AIOS Neural Vectors)"><img src="assets/wallpapers/cyber-matrix.jpg" alt="Cyber Matrix" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">Cybernetic Grid</span>
-            <span class="wallpaper-name">Cyber Matrix</span>
-          </div>
-        </div>
-
-        <div class="wallpaper-card" data-full-img="assets/wallpapers/midnight-waves.jpg" data-wallpaper-title="Midnight Waves (Oceanic Silk)"><img src="assets/wallpapers/midnight-waves.jpg" alt="Midnight Waves" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">Deep Cobalt</span>
-            <span class="wallpaper-name">Midnight Waves</span>
-          </div>
-        </div>
-
-        <div class="wallpaper-card" data-full-img="assets/wallpapers/abyssal-violet.jpg" data-wallpaper-title="Abyssal Violet (Liquid Silk)"><img src="assets/wallpapers/abyssal-violet.jpg" alt="Abyssal Violet" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">Liquid Glass</span>
-            <span class="wallpaper-name">Abyssal Violet</span>
-          </div>
-        </div>
-
-        <div class="wallpaper-card" data-full-img="assets/wallpapers/charcoal-blue.png" data-wallpaper-title="Charcoal Blue (Tokyo Night Minimalist)"><img src="assets/wallpapers/charcoal-blue.png" alt="Charcoal Blue" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">Minimalist Slate</span>
-            <span class="wallpaper-name">Charcoal Blue</span>
-          </div>
-        </div>
-
-        <div class="wallpaper-card" data-full-img="assets/wallpapers/prism-glass.jpg" data-wallpaper-title="Prism Glass (Frosted Facets)"><img src="assets/wallpapers/prism-glass.jpg" alt="Prism Glass" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">Architectural Refraction</span>
-            <span class="wallpaper-name">Prism Glass</span>
-          </div>
-        </div>
-
-        <div class="wallpaper-card" data-full-img="assets/wallpapers/forest-night.png" data-wallpaper-title="Forest Night (Obsidian Pine)"><img src="assets/wallpapers/forest-night.png" alt="Forest Night" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">Nordic Cyber Lab</span>
-            <span class="wallpaper-name">Forest Night</span>
-          </div>
-        </div>
-
-        <div class="wallpaper-card" data-full-img="assets/wallpapers/contours.jpg" data-wallpaper-title="Contours (Topographic Charcoal)"><img src="assets/wallpapers/contours.jpg" alt="Contours" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">Topographic Slate</span>
-            <span class="wallpaper-name">Contours</span>
-          </div>
-        </div>
-
-        <div class="wallpaper-card" data-full-img="assets/wallpapers/midnight-horizon.jpg" data-wallpaper-title="Midnight Horizon (Electric Twilight)"><img src="assets/wallpapers/midnight-horizon.jpg" alt="Midnight Horizon" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">Distant Twilight</span>
-            <span class="wallpaper-name">Midnight Horizon</span>
-          </div>
-        </div>
-
-        <div class="wallpaper-card" data-full-img="assets/wallpapers/oled-black.jpg" data-wallpaper-title="OLED Black (Pure Dark 0W)"><img src="assets/wallpapers/oled-black.jpg" alt="OLED Black" class="wallpaper-thumb" loading="lazy" decoding="async">
-          <div class="wallpaper-overlay"><span class="wallpaper-tag">True Black OLED</span>
-            <span class="wallpaper-name">OLED Black</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Keyboard Shortcuts & Gestures Interactive Directory -->
-  <section id="shortcuts" class="rise-scene">
-    <div class="container rise"><div class="section-head"><h2 class="section-title">Keyboard shortcuts</h2>
-        <p class="section-desc">
-          Read live from your session. Search or filter by group.
-        </p>
-      </div>
-
-      <div class="shortcuts-box"><div class="shortcut-filter-bar"><div class="shortcut-search-box"><svg class="search-icon-svg" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
-            </svg>
-            <input type="text" id="shortcut-search-input" placeholder="Search shortcuts... e.g. voice, snap, lock">
-          </div>
-
-          <div class="shortcut-cat-chips"><button class="shortcut-cat-btn active" data-cat="all">All</button>
-            <button class="shortcut-cat-btn" data-cat="everyday">Everyday</button>
-            <button class="shortcut-cat-btn" data-cat="windows">Windows &amp; Snapping</button>
-            <button class="shortcut-cat-btn" data-cat="ai">AI &amp; Voice</button>
-            <button class="shortcut-cat-btn" data-cat="tools">Tools</button>
-            <button class="shortcut-cat-btn" data-cat="gestures">Gestures</button>
-          </div>
-        </div>
-
-        <div class="shortcut-grid-table"><!-- Everyday -->
-          <div class="shortcut-row" data-category="everyday"><div class="key-combo"><span class="kbd-badge">Tap Super</span></div>
-            <div class="shortcut-desc-col">Open Application Search &amp; Command Palette</div>
-            <div class="shortcut-cat-tag">Everyday</div>
-          </div>
-          <div class="shortcut-row" data-category="everyday"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">Q</span></div>
-            <div class="shortcut-desc-col">Launch GPU-accelerated Terminal (Foot)</div>
-            <div class="shortcut-cat-tag">Everyday</div>
-          </div>
-          <div class="shortcut-row" data-category="everyday"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">O</span></div>
-            <div class="shortcut-desc-col">Toggle Glass Control Center (Wi-Fi, Bluetooth, Audio, Displays)</div>
-            <div class="shortcut-cat-tag">Everyday</div>
-          </div>
-          <div class="shortcut-row" data-category="everyday"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">L</span></div>
-            <div class="shortcut-desc-col">Lock session with biometric / password protection</div>
-            <div class="shortcut-cat-tag">Everyday</div>
-          </div>
-          <div class="shortcut-row" data-category="everyday"><div class="key-combo"><span class="kbd-badge">Ctrl</span> + <span class="kbd-badge">Shift</span> + <span class="kbd-badge">Esc</span></div>
-            <div class="shortcut-desc-col">Open Task Manager with live GPU VRAM &amp; AI task stop</div>
-            <div class="shortcut-cat-tag">Everyday</div>
-          </div>
-
-          <!-- Windows & Snapping -->
-          <div class="shortcut-row" data-category="windows"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge"></span> / <span class="kbd-badge"></span></div>
-            <div class="shortcut-desc-col">Snap window to left / right half with exact 16px dock gap</div>
-            <div class="shortcut-cat-tag">Windows</div>
-          </div>
-          <div class="shortcut-row" data-category="windows"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge"></span> / <span class="kbd-badge"></span></div>
-            <div class="shortcut-desc-col">Maximise window / restore to floating geometry</div>
-            <div class="shortcut-cat-tag">Windows</div>
-          </div>
-          <div class="shortcut-row" data-category="windows"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">Alt</span> + <span class="kbd-badge">1 / 2 / 3</span></div>
-            <div class="shortcut-desc-col">Snap window into ultra-wide thirds (left, center, right column)</div>
-            <div class="shortcut-cat-tag">Windows</div>
-          </div>
-          <div class="shortcut-row" data-category="windows"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">Alt</span> + <span class="kbd-badge">M</span></div>
-            <div class="shortcut-desc-col">Cycle desktop layout (Tiles  Master + Stack  3 Columns)</div>
-            <div class="shortcut-cat-tag">Windows</div>
-          </div>
-          <div class="shortcut-row" data-category="windows"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">Shift</span> + <span class="kbd-badge"></span> / <span class="kbd-badge"></span></div>
-            <div class="shortcut-desc-col">Instantly throw active window to secondary monitor</div>
-            <div class="shortcut-cat-tag">Windows</div>
-          </div>
-          <div class="shortcut-row" data-category="windows"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">1 … 9</span></div>
-            <div class="shortcut-desc-col">Switch workspace with 120Hz smooth spring interpolation</div>
-            <div class="shortcut-cat-tag">Windows</div>
-          </div>
-
-          <!-- AI & Voice -->
-          <div class="shortcut-row" data-category="ai"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">H</span></div>
-            <div class="shortcut-desc-col">Push-to-talk voice typing with local Whisper (zero cloud latency)</div>
-            <div class="shortcut-cat-tag">AI &amp; Voice</div>
-          </div>
-          <div class="shortcut-row" data-category="ai"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">Shift</span> + <span class="kbd-badge">H</span></div>
-            <div class="shortcut-desc-col">Speak to generate terminal command (types into shell, never runs unconfirmed)</div>
-            <div class="shortcut-cat-tag">AI &amp; Voice</div>
-          </div>
-          <div class="shortcut-row" data-category="ai"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">I</span></div>
-            <div class="shortcut-desc-col">Open Sovereign AI Assistant (queries live hardware diagnostics)</div>
-            <div class="shortcut-cat-tag">AI &amp; Voice</div>
-          </div>
-          <div class="shortcut-row" data-category="ai"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">G</span></div>
-            <div class="shortcut-desc-col">Toggle Game Mode (frees 100% GPU VRAM, disables blur &amp; live wallpapers)</div>
-            <div class="shortcut-cat-tag">AI &amp; Voice</div>
-          </div>
-
-          <!-- Tools -->
-          <div class="shortcut-row" data-category="tools"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">Shift</span> + <span class="kbd-badge">O</span></div>
-            <div class="shortcut-desc-col">Screen OCR: Copy unselectable text from any video, image, or dialog</div>
-            <div class="shortcut-cat-tag">Tools</div>
-          </div>
-          <div class="shortcut-row" data-category="tools"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">Shift</span> + <span class="kbd-badge">V</span></div>
-            <div class="shortcut-desc-col">Clipboard history manager with instant search &amp; paste</div>
-            <div class="shortcut-cat-tag">Tools</div>
-          </div>
-          <div class="shortcut-row" data-category="tools"><div class="key-combo"><span class="kbd-badge">Super</span> + <span class="kbd-badge">Shift</span> + <span class="kbd-badge">C</span></div>
-            <div class="shortcut-desc-col">Sub-pixel screen color picker (copies HEX / RGB to clipboard)</div>
-            <div class="shortcut-cat-tag">Tools</div>
-          </div>
-          <div class="shortcut-row" data-category="tools"><div class="key-combo"><span class="kbd-badge">Print</span></div>
-            <div class="shortcut-desc-col">Interactive region / full desktop screenshot</div>
-            <div class="shortcut-cat-tag">Tools</div>
-          </div>
-
-          <!-- Gestures -->
-          <div class="shortcut-row" data-category="gestures"><div class="key-combo"><span class="kbd-badge">3 Fingers  / </span></div>
-            <div class="shortcut-desc-col">Switch workspaces 1:1 with direct hand motion tracking</div>
-            <div class="shortcut-cat-tag">Gestures</div>
-          </div>
-          <div class="shortcut-row" data-category="gestures"><div class="key-combo"><span class="kbd-badge">3 Fingers </span></div>
-            <div class="shortcut-desc-col">Open multi-monitor workspace overview</div>
-            <div class="shortcut-cat-tag">Gestures</div>
-          </div>
-          <div class="shortcut-row" data-category="gestures"><div class="key-combo"><span class="kbd-badge">4 Fingers </span></div>
-            <div class="shortcut-desc-col">Trigger instant voice typing without touching keyboard</div>
-            <div class="shortcut-cat-tag">Gestures</div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Hardware Compatibility & Dual Boot Safety -->
-  <section id="hardware" class="rise-scene">
-    <div class="container rise"><div class="dual-boot-banner"><div class="dual-boot-info"><h3>The Safest Dual-Boot Installer Built</h3>
-          <p>
-            Installing Linux alongside Windows shouldn't feel like gambling with your personal files. MKOS includes an intelligent installer that validates NTFS integrity, performs non-destructive shrinking, and preserves your Windows setup with byte-for-byte verification.
-          </p>
-          <ul class="safety-checklist">
-            <li>
-              <svg width="18" height="18" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
-              <span>Automated partition table backup prior to disk changes</span>
-            </li>
-            <li>
-              <svg width="18" height="18" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
-              <span>BitLocker &amp; Fast Startup safety detection with clear guidance</span>
-            </li>
-            <li>
-              <svg width="18" height="18" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
-              <span>HP &amp; Acer NVRAM boot priority enforcement with fallback loader</span>
-            </li>
-            <li>
-              <svg width="18" height="18" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
-              <span>Btrfs bootable snapshot before every system update</span>
-            </li>
-          </ul>
-        </div>
-
-        <div class="hardware-badges-card"><h4 style="color: #ffffff; margin-bottom: 16px; font-size: 1.1rem;">Verified Hardware Targets</h4>
-          <div class="hw-grid"><div class="hw-item"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
-              <span>NVIDIA RTX 4060 / 30 Series</span>
-            </div>
-            <div class="hw-item"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
-              <span>Intel 14th Gen / AMD Ryzen</span>
-            </div>
-            <div class="hw-item"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
-              <span>OLED / High-DPI Displays</span>
-            </div>
-            <div class="hw-item"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0"/></svg>
-              <span>Wi-Fi 6E &amp; Bluetooth 5.3</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Releases & Version Archive Section -->
-  <section id="releases" class="rise-scene">
-    <div id="download" class="rise-scene"></div>
-    <div class="container"><div class="section-head"><h2 class="section-title">Releases</h2>
-        <p class="section-desc">Download production-ready ISOs, verify SHA-256 checksums, explore release notes, or inspect historical builds.</p>
-      </div>
-
-      <!-- Release Version Filters -->
-      <div class="release-filter-bar"><button class="release-filter-btn active" data-filter="all">All Builds (5)</button>
-        <button class="release-filter-btn" data-filter="stable">Production Stable (v2026.11.13)</button>
-        <button class="release-filter-btn" data-filter="rc">Release Candidates</button>
-        <button class="release-filter-btn" data-filter="archived">Archived Builds</button>
-      </div>
-
-      <div class="releases-hub">
-        <!-- Version 2026.11.13 (Production Stable - Wi-Fi Screen Share & Touchpad) -->
-        <div class="release-card featured" data-type="stable">
-          <div class="release-card-head">
-            <div class="release-title-group">
-              <h3>
-                <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color: var(--accent-cyan);"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span>MKOS Linux v2026.11.13 "Beacon"</span>
-              </h3>
-              <div class="release-date">Released: November 13, 2026 · Git Branch: main · Zero-IP Wi-Fi Screen Share &amp; Touchpad Precision</div>
-            </div>
-            <div class="release-badges">
-              <span class="rel-badge stable">Stable Production</span>
-              <span class="rel-badge recommended">Latest &amp; Recommended</span>
-              <span class="rel-badge">UEFI 64-Bit</span>
-            </div>
-          </div>
-
-          <div class="spec-list" style="margin-bottom: 20px;">
-            <span class="spec-tag">ISO Build: 2026.11.13</span>
-            <span class="spec-tag">Kernel: Linux 6.11-cachyos-bore</span>
-            <span class="spec-tag">Screen Share: Wi-Fi UDP Beacon &amp; TLS-PSK</span>
-            <span class="spec-tag">Touchpad: Precision Engine</span>
-            <span class="spec-tag">Compositor: Hyprland 0.44.1</span>
-            <span class="spec-tag">UI: Quickshell Glass</span>
-          </div>
-
-          <div class="release-grid-body">
-            <div>
-              <p style="color: #cbd5e1; font-size: 0.95rem; margin-bottom: 14px;">
-                The latest production release of MKOS AIOS featuring zero-configuration local display sharing with automated Wi-Fi device discovery, dedicated host IP clipboard badge, fullscreen presentation mode (Alt+Enter), and complete Touchpad &amp; Mouse sensitivity controls.
-              </p>
-              <ul class="release-feature-list">
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span><strong>Zero-IP Wi-Fi Screen Share:</strong> When sharing on the same Wi-Fi, nearby computers appear automatically with a 1-click Select button. No manual IP typing required.</span>
-                </li>
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span><strong>Prominent Host IP &amp; 1-Click Copy:</strong> Active sharing session displays the exact IP address and 6-digit TLS pairing code with one-click clipboard copying.</span>
-                </li>
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span><strong>Fullscreen Presentation Mode:</strong> Expand the screen sharing interface to edge-to-edge fullscreen with <code>Alt+Enter</code> or the header toggle button.</span>
-                </li>
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span><strong>Precision Touchpad &amp; Mouse Settings:</strong> Control pointer sensitivity, scroll speed calibration, natural scrolling, tap-to-click, and per-device overrides.</span>
-                </li>
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span><strong>Hardware Fallback Pipelines:</strong> Resilient video and audio sinks with automatic Wayland, X11, and PulseAudio/PipeWire fallback negotiation.</span>
-                </li>
-              </ul>
-
-              <div class="release-buttons">
-                <a href="https://github.com/MrMehulkhanna/mkos/releases" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display: inline-flex;">
-                  <svg height="18" width="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-                  <span>View All Releases on GitHub</span>
-                </a>
-                <a href="https://github.com/MrMehulkhanna/mkos/archive/refs/heads/main.zip" class="btn-secondary-dl" title="Download Desktop Environment &amp; Source (.zip)">
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                  <span>Download Latest Source (.zip)</span>
-                </a>
-                <a href="https://github.com/MrMehulkhanna/mkos" target="_blank" rel="noopener noreferrer" class="btn-secondary-dl" title="Explore Repository">
-                  <span>Explore Repository</span>
-                </a>
-              </div>
-            </div>
-
-            <div class="dl-action-box">
-              <div class="hash-box">
-                <div>
-                  <div class="hash-label">Latest Git Commit (main)</div>
-                  <div class="hash-value" style="font-family: monospace;">PRX-NET-066 · Wi-Fi auto-discovery &amp; screen share gate</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Version 2026.10.29 (Production Stable - Genesis) -->
-        <div class="release-card" data-type="stable"><div class="release-card-head"><div class="release-title-group"><h3><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color: var(--accent-cyan);"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <span>MKOS Linux v2026.10.29 "Genesis"</span>
-              </h3>
-              <div class="release-date">Released: October 29, 2026 · Git Tag: v2026.10.29 / v2026.10 · Direct Scanout Architecture</div>
-            </div>
-            <div class="release-badges"><span class="rel-badge stable">Stable Production</span>
-              <span class="rel-badge">UEFI 64-Bit</span>
-            </div>
-          </div>
-
-          <div class="spec-list" style="margin-bottom: 20px;"><span class="spec-tag">ISO File: mkos-2026.10.29-x86_64.iso</span>
-            <span class="spec-tag">Size: 1.9 GB</span>
-            <span class="spec-tag">Kernel: Linux 6.11-cachyos-bore</span>
-            <span class="spec-tag">NVIDIA: 560+ CUDA 12.6</span>
-            <span class="spec-tag">Compositor: Hyprland 0.44.1</span>
-            <span class="spec-tag">UI: Quickshell Glass</span>
-          </div>
-
-          <div class="release-grid-body"><div><p style="color: #cbd5e1; font-size: 0.95rem; margin-bottom: 14px;">
-                The signature production release of MKOS AIOS. Boots directly into an ultra-smooth Wayland desktop with local offline AI, Windows 11 precision touchpad gesture engine, and out-of-the-box non-destructive dual boot alongside Windows.
-              </p>
-              <ul class="release-feature-list">
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span><strong>Windows 11 Precision Gestures:</strong> 3-finger swipe up (Task View / Win+Tab), 3-finger swipe down (Show Desktop / Win+D), 4-finger Action Center.</span>
-                </li>
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span><strong>Responsive Auto-Dock:</strong> Remade with full-width 12px bottom edge hotzone, 35ms reveal dwell, and clean auto-hide debounce.</span>
-                </li>
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span><strong>12 Harmonized Wallpapers:</strong> Featuring signature <code>deep-purple.png</code> as out-of-the-box default across live session and installer.</span>
-                </li>
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span><strong>Interactive Web Simulator:</strong> Tactile sound fx, window snap assist, auto-dock, and AI copilot live on the web.</span>
-                </li>
-              </ul>
-
-              <div class="release-buttons"><a href="https://github.com/MrMehulkhanna/mkos/releases/tag/v2026.10.29" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display: inline-flex;">
-                  <svg height="18" width="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-                  <span>View Release &amp; Assets on GitHub</span>
-                </a>
-                <a href="https://github.com/MrMehulkhanna/mkos/archive/refs/tags/v2026.10.29.zip" class="btn-secondary-dl" title="Download Desktop Environment &amp; Source (.zip)">
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                  <span>Download Source (.zip)</span>
-                </a>
-                <a href="magnet:?xt=urn:btih:0095d7abdac9700ce7e3346c7931bea6664f6397&dn=mkos-2026.10.29-x86_64.iso" class="btn-secondary-dl" title="Download via BitTorrent">
-                  <span>Torrent</span>
-                </a>
-              </div>
-            </div>
-
-            <div class="dl-action-box"><div class="hash-box"><div><div class="hash-label">SHA-256 Checksum (mkos-2026.10.29-x86_64.iso)</div>
-                  <div class="hash-value">0095d7abdac9700ce7e3346c7931bea6664f6397deae46757e01a15285866659</div>
-                </div>
-                <button class="btn-copy" data-copy="0095d7abdac9700ce7e3346c7931bea6664f6397deae46757e01a15285866659" title="Copy Checksum" aria-label="Copy SHA-256 Checksum">
-                  <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                </button>
-              </div>
-
-              <div class="quick-cmd-box"><span>bash iso/flash.sh mkos-2026.10.29-x86_64.iso /dev/sdX</span>
-                <button class="btn-copy" data-copy="bash iso/flash.sh mkos-2026.10.29-x86_64.iso /dev/sdX" title="Copy Flash Command" aria-label="Copy Flash Command">
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                </button>
-              </div>
-
-              <p style="font-size: 0.8rem; color: #64748b;">
-                 To build fresh ISO locally: <code>bash iso/build.sh</code> · Output stored in <code>~/.cache/mkos-iso/out/</code>.
-              </p>
-            </div>
-          </div>
-
-          <!-- Changelog Accordion -->
-          <div class="release-notes-toggle"><button class="release-notes-btn">
-              <span>View Complete v2026.10.29 Changelog &amp; Commit History</span>
-              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-            </button>
-            <div class="release-notes-content"><ul>
-                <li><strong>Gesture Engine:</strong> Windows 11 3-finger swipe down Show Desktop (Win+D) and 3-finger swipe up Task View (Win+Tab) with 1:1 physics tracking in <code>hyprland.lua</code>.</li>
-                <li><strong>Auto-Dock:</strong> Remade with monitor-wide 12px bottom hover strip, zero dead zones, and smooth off-screen slide transition.</li>
-                <li><strong>Default Wallpaper:</strong> <code>deep-purple.png</code> signature aesthetic set as primary default across live session and user accounts.</li>
-                <li><strong>Browser Simulator:</strong> Windows edge snap zones, tactile audio, profile switcher, and interactive auto-dock simulation.</li>
-                <li><strong>Hardware Driver Stack:</strong> Linux 6.11-cachyos-bore kernel, NVIDIA 560 proprietary drivers, BlueZ automated D-Bus pairing agent.</li>
-                <li><strong>Local Copilot:</strong> Quantized GGUF llama.cpp backend offloaded to RTX 4060 VRAM, zero telemetry.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <!-- Version 2026.10.21 (Release Candidate 2) -->
-        <div class="release-card" data-type="rc"><div class="release-card-head"><div class="release-title-group"><h3><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color: #f59e0b;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                <span>MKOS Linux v2026.10.21 (Release Candidate 2)</span>
-              </h3>
-              <div class="release-date">Released: October 21, 2026 · Git Tag: v2026.10.21 · Pre-Release Validation</div>
-            </div>
-            <div class="release-badges"><span class="rel-badge rc">Release Candidate 2</span>
-              <span class="rel-badge">Pre-Release</span>
-              <span class="rel-badge">UEFI 64-Bit</span>
-            </div>
-          </div>
-
-          <div class="spec-list" style="margin-bottom: 20px;"><span class="spec-tag">ISO File: mkos-2026.10.21-x86_64.iso</span>
-            <span class="spec-tag">Size: 1.9 GB</span>
-            <span class="spec-tag">Kernel: Linux 6.11.2-arch1</span>
-            <span class="spec-tag">Driver: NVIDIA 560 Open</span>
-            <span class="spec-tag">Notification: SwayNC</span>
-          </div>
-
-          <div class="release-grid-body"><div><p style="color: #cbd5e1; font-size: 0.95rem; margin-bottom: 14px;">
-                Pre-release validation milestone focusing on live USB sandboxing, hybrid headless test harness (<code>test-live.sh</code>), and battery power optimizations for hybrid GPU laptops.
-              </p>
-              <ul class="release-feature-list">
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span>Automated BlueZ D-Bus Bluetooth keyboard agent for seamless PIN pairing during boot.</span>
-                </li>
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span>SwayNC software-drawn notification server to prevent unnecessary NVIDIA GPU wakeups.</span>
-                </li>
-                <li>
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-                  <span>Initial Quickshell glass shader integration with dynamic blur fallbacks.</span>
-                </li>
-              </ul>
-
-              <div class="release-buttons"><a href="https://github.com/MrMehulkhanna/mkos/releases/tag/v2026.10.21" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display: inline-flex;">
-                  <span>View Release on GitHub</span>
-                </a>
-                <a href="https://github.com/MrMehulkhanna/mkos/archive/refs/tags/v2026.10.21.zip" class="btn-secondary-dl">
-                  <span>Download Source (.zip)</span>
-                </a>
-              </div>
-            </div>
-
-            <div class="dl-action-box"><div class="hash-box"><div><div class="hash-label">SHA-256 Checksum (mkos-2026.10.21-x86_64.iso)</div>
-                  <div class="hash-value">fb44b0a29904de5e7e833fe31992ff00fb61b510e6ef9efcf4905ffd3ad65710</div>
-                </div>
-                <button class="btn-copy" data-copy="fb44b0a29904de5e7e833fe31992ff00fb61b510e6ef9efcf4905ffd3ad65710" title="Copy Checksum" aria-label="Copy SHA-256 Checksum">
-                  <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="release-notes-toggle"><button class="release-notes-btn">
-              <span>View v2026.10.21 Changelog</span>
-              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-            </button>
-            <div class="release-notes-content"><ul>
-                <li>Added automated BlueZ keyboard authentication agent (<code>/usr/local/bin/mkos-bt-agent</code>).</li>
-                <li>Fixed NVIDIA suspend/resume corruption with unified systemd sleep hooks.</li>
-                <li>Updated pipewire and wireplumber routing rules for crackle-free audio.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <!-- Version 2026.10.19 (First Live ISO Build) -->
-        <div class="release-card" data-type="rc"><div class="release-card-head"><div class="release-title-group"><h3><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color: #38bdf8;"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-                <span>MKOS Linux v2026.10.19 (First Live ISO Build)</span>
-              </h3>
-              <div class="release-date">Released: October 19, 2026 · Git Tag: v2026.10.19 · Pioneer Test Build</div>
-            </div>
-            <div class="release-badges"><span class="rel-badge rc">Live Build 1</span>
-              <span class="rel-badge">Pre-Release</span>
-              <span class="rel-badge">UEFI 64-Bit</span>
-            </div>
-          </div>
-
-          <div class="spec-list" style="margin-bottom: 20px;"><span class="spec-tag">ISO File: mkos-2026.10.19-x86_64.iso</span>
-            <span class="spec-tag">Size: 1.9 GB</span>
-            <span class="spec-tag">Kernel: Linux 6.11.0</span>
-          </div>
-
-          <div class="release-grid-body"><div><p style="color: #cbd5e1; font-size: 0.95rem; margin-bottom: 14px;">
-                The very first successful end-to-end bootable live ISO image. Validated automated user creation, live Calamares installer staging, and initial Hyprland configuration.
-              </p>
-
-              <div class="release-buttons"><a href="https://github.com/MrMehulkhanna/mkos/releases/tag/v2026.10.19" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display: inline-flex;">
-                  <span>View Release on GitHub</span>
-                </a>
-                <a href="https://github.com/MrMehulkhanna/mkos/archive/refs/tags/v2026.10.19.zip" class="btn-secondary-dl">
-                  <span>Download Source (.zip)</span>
-                </a>
-              </div>
-            </div>
-
-            <div class="dl-action-box"><div class="hash-box"><div><div class="hash-label">SHA-256 Checksum (mkos-2026.10.19-x86_64.iso)</div>
-                  <div class="hash-value">0a44b1aa1f2ba59bd29279e04872abf1a4e3a2b680e3c5937242c3689e86e693</div>
-                </div>
-                <button class="btn-copy" data-copy="0a44b1aa1f2ba59bd29279e04872abf1a4e3a2b680e3c5937242c3689e86e693" title="Copy Checksum" aria-label="Copy SHA-256 Checksum">
-                  <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="release-notes-toggle"><button class="release-notes-btn">
-              <span>View v2026.10.19 Changelog</span>
-              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-            </button>
-            <div class="release-notes-content"><ul>
-                <li>First complete build using <code>iso/build.sh</code> and Archiso toolchain.</li>
-                <li>Live session desktop configuration and automated login.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <!-- Version 2026.09 (Developer Preview) -->
-        <div class="release-card" data-type="archived"><div class="release-card-head"><div class="release-title-group"><h3><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color: #94a3b8;"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
-                <span>MKOS Linux v2026.09 "Developer Preview"</span>
-              </h3>
-              <div class="release-date">Released: September 28, 2026 · Git Tag: v2026.09 · Architectural Genesis</div>
-            </div>
-            <div class="release-badges"><span class="rel-badge archived">Archived Build</span>
-              <span class="rel-badge">Developer Preview</span>
-              <span class="rel-badge">UEFI 64-Bit</span>
-            </div>
-          </div>
-
-          <div class="spec-list" style="margin-bottom: 20px;"><span class="spec-tag">ISO Size: 1.82 GB</span>
-            <span class="spec-tag">Kernel: Linux 6.10.10-arch1</span>
-            <span class="spec-tag">Arch Base: 2026.09</span>
-          </div>
-
-          <div class="release-grid-body"><div><p style="color: #cbd5e1; font-size: 0.95rem; margin-bottom: 14px;">
-                The very first bootable developer preview of the MKOS desktop system. Introduced the standalone Arch Linux bootstrap recipe, initial Hyprland window tiling, and early shell concepts.
-              </p>
-
-              <div class="release-buttons"><a href="https://github.com/MrMehulkhanna/mkos/releases/tag/v2026.09" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display: inline-flex;">
-                  <span>View Release on GitHub</span>
-                </a>
-                <a href="https://github.com/MrMehulkhanna/mkos/archive/refs/tags/v2026.09.zip" class="btn-secondary-dl">
-                  <span>Download Source (.zip)</span>
-                </a>
-              </div>
-            </div>
-
-            <div class="dl-action-box"><div class="hash-box"><div><div class="hash-label">SHA-256 Checksum</div>
-                  <div class="hash-value">a829140fb35905d4b85c189b65741b8a531cf547901511c58c06e12e12634e23</div>
-                </div>
-                <button class="btn-copy" data-copy="a829140fb35905d4b85c189b65741b8a531cf547901511c58c06e12e12634e23" title="Copy Checksum" aria-label="Copy SHA-256 Checksum">
-                  <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="release-notes-toggle"><button class="release-notes-btn">
-              <span>View v2026.09 Changelog</span>
-              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-            </button>
-            <div class="release-notes-content"><ul>
-                <li>Initial Arch Linux live ISO profile with automated Calamares/cli installer bootstrap.</li>
-                <li>Base Hyprland Wayland configuration with keyboard shortcuts.</li>
-                <li>Bundled essential development toolchains (git, rust, python, gcc).</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </div>
-
-        <!-- Version 2026.09 (Developer Preview) -->
-        <div class="release-card" data-type="archived"><div class="release-card-head"><div class="release-title-group"><h3><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color: #94a3b8;"><path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
-                <span>MKOS Linux v2026.09 "Developer Preview"</span>
-              </h3>
-              <div class="release-date">Released: September 28, 2026 · Git Tag: v2026.09 · Architectural Genesis</div>
-            </div>
-            <div class="release-badges"><span class="rel-badge archived">Archived Build</span>
-              <span class="rel-badge">Developer Preview</span>
-              <span class="rel-badge">UEFI 64-Bit</span>
-            </div>
-          </div>
-
-          <div class="spec-list" style="margin-bottom: 20px;"><span class="spec-tag">ISO Size: 1.82 GB</span>
-            <span class="spec-tag">Kernel: Linux 6.10.10-arch1</span>
-            <span class="spec-tag">Arch Base: 2026.09</span>
-          </div>
-
-          <div class="release-grid-body"><div><p style="color: #cbd5e1; font-size: 0.95rem; margin-bottom: 14px;">
-                The very first bootable developer preview of the MKOS desktop system. Introduced the standalone Arch Linux bootstrap recipe, initial Hyprland window tiling, and early shell concepts.
-              </p>
-
-              <div class="release-buttons"><a href="https://github.com/MrMehulkhanna/mkos/releases/download/v2026.09/mkos-2026.09-x86_64.iso" class="btn-secondary-dl">
-                  <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                  <span>Download Preview ISO (1.82 GB)</span>
-                </a>
-                <a href="https://github.com/MrMehulkhanna/mkos/releases/tag/v2026.09" target="_blank" rel="noopener noreferrer" class="btn-secondary-dl">
-                  <span>View GitHub Release</span>
-                </a>
-              </div>
-            </div>
-
-            <div class="dl-action-box"><div class="hash-box"><div><div class="hash-label">SHA-256 Checksum</div>
-                  <div class="hash-value">a829140fb35905d4b85c189b65741b8a531cf547901511c58c06e12e12634e23</div>
-                </div>
-                <button class="btn-copy" data-copy="a829140fb35905d4b85c189b65741b8a531cf547901511c58c06e12e12634e23" title="Copy Checksum" aria-label="Copy SHA-256 Checksum">
-                  <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="release-notes-toggle"><button class="release-notes-btn">
-              <span>View v2026.09 Changelog</span>
-              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
-            </button>
-            <div class="release-notes-content"><ul>
-                <li>Initial Arch Linux live ISO profile with automated Calamares/cli installer bootstrap.</li>
-                <li>Base Hyprland Wayland configuration with keyboard shortcuts.</li>
-                <li>Bundled essential development toolchains (git, rust, python, gcc).</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Google SEO Search FAQ Section -->
-  <section id="faq" class="rise-scene">
-    <div class="container rise"><div class="section-head"><h2 class="section-title">Questions</h2>
-        <p class="section-desc">Clear answers to help you evaluate and install MKOS Linux safely.</p>
-      </div>
-
-      <div class="faq-wrap"><div class="faq-item active"><button class="faq-question">
-            <span>Can I dual-boot MKOS next to Windows without losing my personal files?</span>
-            <svg class="faq-icon" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
-            </svg>
-          </button>
-          <div class="faq-answer"><p>
-              Yes, absolutely. The MKOS installer features an automatic "Alongside Windows" mode that inspects your NTFS drive, tests shrinking without applying changes first, creates partition table backups, and safely allocates space. Your Windows installation and files remain 100% intact, and you can switch between Windows and MKOS at boot time.
-            </p>
-          </div>
-        </div>
-
-        <div class="faq-item"><button class="faq-question">
-            <span>Does MKOS send any prompts, keystrokes, or data to cloud servers?</span>
-            <svg class="faq-icon" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
-            </svg>
-          </button>
-          <div class="faq-answer"><p>
-              Zero. Everything is local by design. Local LLMs run via llama.cpp directly on your CPU or GPU (CUDA / Vulkan), and voice dictation runs on an embedded Whisper model. Cloud providers (like OpenAI or Groq) are strictly opt-in and blocked by a hard architectural gate unless you explicitly provide your own API key.
-            </p>
-          </div>
-        </div>
-
-        <div class="faq-item"><button class="faq-question">
-            <span>What hardware do I need to run MKOS with local AI?</span>
-            <svg class="faq-icon" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
-            </svg>
-          </button>
-          <div class="faq-answer"><p>
-              MKOS was engineered on an ordinary 16 GB laptop with a 6 GB GPU (such as an RTX 4060 or 3060). However, it runs gracefully on any 64-bit x86 machine with at least 4 GB RAM. The <code>mkos-models recommend</code> command automatically inspects your GPU's free VRAM and suggests quantized models that run fluidly without slowing down the desktop.
-            </p>
-          </div>
-        </div>
-
-        <div class="faq-item"><button class="faq-question">
-            <span>How does MKOS eliminate the freezing issues found on Windows and other Linux distros?</span>
-            <svg class="faq-icon" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
-            </svg>
-          </button>
-          <div class="faq-answer"><p>
-              MKOS pairs RAM-compressed ZRAM swap (using the fast zstd algorithm) with Linux Kernel Pressure Stall Information (PSI). If memory pressure approaches saturation, background token generation or file indexing is throttled automatically, protecting your desktop compositor and active applications from ever dropping a frame.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Footer -->
-  <footer class="site-footer">
-    <div class="container"><div class="footer-grid"><div class="footer-brand"><div style="display: flex; align-items: center; gap: 10px;"><img src="assets/mkos.svg" alt="MKOS Logo" style="width: 28px; height: 28px;" decoding="async" loading="lazy">
-            <span style="font-weight: 700; color: #ffffff; font-size: 1.1rem;">MKOS Linux</span>
-          </div>
-          <p>
-            Knowledge, put into action. An independent, sovereign operating system designed for human privacy and uncompromising performance.
-          </p>
-          <div style="font-size: 0.82rem; color: #64748b;">Hosted globally with zero maintenance on <a href="https://pages.github.com" target="_blank" rel="noopener" style="color: var(--accent-cyan);">GitHub Pages</a>.
-          </div>
-        </div>
-
-        <div class="footer-col"><h5>Product</h5>
-          <ul class="footer-links">
-            <li><a href="#features">Features</a></li>
-            <li><a href="#comparison">Windows Comparison</a></li>
-            <li><a href="#desktop">Desktop &amp; Hyprland</a></li>
-            <li><a href="#releases">All Releases &amp; ISOs</a></li>
-            <li><a href="#download">Download ISO</a></li>
-          </ul>
-        </div>
-
-        <div class="footer-col"><h5>Documentation</h5>
-          <ul class="footer-links">
-            <li><a href="https://github.com/MrMehulkhanna/mkos/blob/main/docs/INSTALLATION.md" target="_blank" rel="noopener">Installation Guide</a></li>
-            <li><a href="https://github.com/MrMehulkhanna/mkos/blob/main/README.md" target="_blank" rel="noopener">Architecture &amp; Shortcuts</a></li>
-            <li><a href="https://github.com/MrMehulkhanna/mkos/issues" target="_blank" rel="noopener">Issue Tracker</a></li>
-            <li><a href="https://github.com/MrMehulkhanna/mkos/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a></li>
-          </ul>
-        </div>
-
-        <div class="footer-col"><h5>Community</h5>
-          <ul class="footer-links">
-            <li><a href="https://github.com/MrMehulkhanna/mkos" target="_blank" rel="noopener">GitHub Repository</a></li>
-            <li><a href="https://github.com/MrMehulkhanna" target="_blank" rel="noopener">Mehul Khanna (Author)</a></li>
-            <li><a href="mailto:mehulkhanna277@gmail.com">Contact Creator</a></li>
-          </ul>
-        </div>
-      </div>
-
-      <div class="footer-bottom"><div>© 2026 MKOS Linux. Crafted with precision by <a href="https://github.com/MrMehulkhanna" target="_blank" rel="noopener">Mehul Khanna</a>. MIT Licensed.
-        </div>
-        <div>Free from telemetry. Free from cloud tethering. Free forever.
-        </div>
+      <div class="footer-links">
+        <a href="https://github.com/MrMehulkhanna/mkos">GitHub</a>
+        <a href="https://github.com/MrMehulkhanna/mkos/releases">Releases</a>
+        <a href="https://github.com/MrMehulkhanna/mkos/issues">Issues</a>
+        <a href="mailto:mehulkhanna277@gmail.com">Contact</a>
       </div>
     </div>
   </footer>
 
-  <!-- Wallpaper Lightbox Modal -->
-  <div id="wallpaper-modal" class="wallpaper-modal" role="dialog" aria-modal="true" aria-label="Wallpaper Preview"><div class="modal-content-wrap"><div class="modal-info-bar"><h4 id="modal-wallpaper-title" style="font-size: 1.25rem; font-weight: 700;">Wallpaper Preview</h4>
-        <button id="modal-close-btn" class="modal-close-btn"> Close</button>
-      </div>
-      <img id="modal-wallpaper-img" class="modal-img" src="" alt="Full Wallpaper Preview" decoding="async" loading="lazy">
-    </div>
-  </div>
-
-  <!-- Three.js Library (Local Bundle with high-speed CDN fallback) -->
-  <script src="js/vendor/three.min.js" defer></script>
-  <!-- Interactive 3D WebGL Scene -->
-  <script src="js/three-scene.js" defer></script>
-  <!-- Client Interactivity & UI Scripts -->
-  <script src="js/main.js" defer></script>
-  <!-- Live WebBrowser OS Desktop Simulator -->
-  <script src="js/simulator.js" defer></script>
+  <script>
+    const clockEl = document.getElementById('clockReadout');
+    const t0 = Date.now();
+    setInterval(() => {
+      const s = Math.floor((Date.now() - t0) / 1000);
+      const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+      const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      clockEl.textContent = `UPTIME ${hh}:${mm}:${ss}`;
+    }, 1000);
+  </script>
 </body>
 </html>
