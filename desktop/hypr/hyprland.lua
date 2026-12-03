@@ -428,9 +428,15 @@ hl.bind(mainMod .. " + J", hl.dsp.layout("togglesplit"), { description = "Window
 hl.bind("ALT + RETURN", hl.dsp.window.fullscreen(), { description = "Windows: Full screen" })
 -- Screenshots (interactive menu on PRINT)
 hl.bind("PRINT",                hl.dsp.exec_cmd("~/.config/hypr/scripts/screenshot.sh"), { description = "Screenshots: Screenshot" })
-hl.bind("SHIFT + PRINT",        hl.dsp.exec_cmd("mkdir -p ~/Pictures && grim -g \"$(slurp)\" - | tee ~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png | wl-copy && notify-send 'Screenshot saved & copied'"), { description = "Screenshots: Screenshot of an area" })
+-- slurp exits non-zero (and prints nothing) when the selection is cancelled
+-- with Esc; chaining on "&&" after it, instead of command-substituting it
+-- straight into grim's -g, means a cancelled selection stops the whole
+-- pipeline instead of grim still running, tee still creating a 0-byte PNG,
+-- and wl-copy + notify-send still reporting a fake "Screenshot saved" success
+local areaShot = "mkdir -p ~/Pictures && g=\"$(slurp)\" && grim -g \"$g\" - | tee ~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png | wl-copy && notify-send 'Screenshot saved & copied'"
+hl.bind("SHIFT + PRINT",        hl.dsp.exec_cmd(areaShot), { description = "Screenshots: Screenshot of an area" })
 hl.bind("CTRL + PRINT",         hl.dsp.exec_cmd("mkdir -p ~/Pictures && grim - | tee ~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png | wl-copy && notify-send 'Screenshot saved & copied'"), { description = "Screenshots: Screenshot of the whole screen" })
-hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("mkdir -p ~/Pictures && grim -g \"$(slurp)\" - | tee ~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png | wl-copy && notify-send 'Screenshot saved & copied'"), { description = "Screenshots: Screenshot of an area" })
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd(areaShot), { description = "Screenshots: Screenshot of an area" })
 
 -- Window: minimize (move to special:minimized workspace)
 hl.bind(mainMod .. " + Z", hl.dsp.window.move({ workspace = "special:minimized" }), { description = "Windows: Minimise window" })
