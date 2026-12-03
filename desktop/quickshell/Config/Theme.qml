@@ -23,6 +23,7 @@ Singleton {
     readonly property color yellow:    "#e8c77b"
     readonly property color red:       "#ef8f9d"
     readonly property color teal:      "#7dcfff"
+    readonly property color orange:    "#ff5a1f"  // matches the website/branding accent
 
     // accent follows the active profile unless the user pinned one in Settings
     readonly property color accent: {

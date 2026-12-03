@@ -317,7 +317,7 @@ OverlayWindow {
                         MouseArea { anchors.fill: parent; onClicked: Settings.accent = "auto" }
                     }
                     Repeater {
-                        model: [Theme.blue, Theme.purple, Theme.green, Theme.teal, Theme.yellow, Theme.red]
+                        model: [Theme.blue, Theme.purple, Theme.green, Theme.teal, Theme.yellow, Theme.red, Theme.orange]
                         Swatch { c: modelData; on: Settings.accent === String(modelData); onClicked: Settings.accent = String(modelData) }
                     }
                 }
