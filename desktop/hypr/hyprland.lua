@@ -433,11 +433,12 @@ hl.bind("PRINT",                hl.dsp.exec_cmd("~/.config/hypr/scripts/screensh
 -- straight into grim's -g, means a cancelled selection stops the whole
 -- pipeline instead of grim still running, tee still creating a 0-byte PNG,
 -- and wl-copy + notify-send still reporting a fake "Screenshot saved" success.
--- The notification also names the file and shows it as the notification's
--- own icon, so "where did it save to" has an answer right there, not just
--- a generic "saved" toast.
-local areaShot = "mkdir -p ~/Pictures && g=\"$(slurp)\" && f=~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png && grim -g \"$g\" \"$f\" && wl-copy < \"$f\" && notify-send -i \"$f\" 'Screenshot saved & copied' \"$f\""
-local fullShot = "mkdir -p ~/Pictures && f=~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png && grim \"$f\" && wl-copy < \"$f\" && notify-send -i \"$f\" 'Screenshot saved & copied' \"$f\""
+-- The notification also names the file, shows it as the notification's own
+-- icon, and offers a "Show in Thunar" button that opens its folder there —
+-- "where did it save to" has a real answer, not just a generic "saved" toast.
+local openInFm = "a=\"$(notify-send -A open='Show in Thunar' -i \"$f\" 'Screenshot saved & copied' \"$f\")\"; [ \"$a\" = open ] && " .. fileManager .. " \"$(dirname \"$f\")\""
+local areaShot = "mkdir -p ~/Pictures && g=\"$(slurp)\" && f=~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png && grim -g \"$g\" \"$f\" && wl-copy < \"$f\" && " .. openInFm
+local fullShot = "mkdir -p ~/Pictures && f=~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png && grim \"$f\" && wl-copy < \"$f\" && " .. openInFm
 hl.bind("SHIFT + PRINT",        hl.dsp.exec_cmd(areaShot), { description = "Screenshots: Screenshot of an area" })
 hl.bind("CTRL + PRINT",         hl.dsp.exec_cmd(fullShot), { description = "Screenshots: Screenshot of the whole screen" })
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd(areaShot), { description = "Screenshots: Screenshot of an area" })
