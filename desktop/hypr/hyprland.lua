@@ -432,10 +432,14 @@ hl.bind("PRINT",                hl.dsp.exec_cmd("~/.config/hypr/scripts/screensh
 -- with Esc; chaining on "&&" after it, instead of command-substituting it
 -- straight into grim's -g, means a cancelled selection stops the whole
 -- pipeline instead of grim still running, tee still creating a 0-byte PNG,
--- and wl-copy + notify-send still reporting a fake "Screenshot saved" success
-local areaShot = "mkdir -p ~/Pictures && g=\"$(slurp)\" && grim -g \"$g\" - | tee ~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png | wl-copy && notify-send 'Screenshot saved & copied'"
+-- and wl-copy + notify-send still reporting a fake "Screenshot saved" success.
+-- The notification also names the file and shows it as the notification's
+-- own icon, so "where did it save to" has an answer right there, not just
+-- a generic "saved" toast.
+local areaShot = "mkdir -p ~/Pictures && g=\"$(slurp)\" && f=~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png && grim -g \"$g\" \"$f\" && wl-copy < \"$f\" && notify-send -i \"$f\" 'Screenshot saved & copied' \"$f\""
+local fullShot = "mkdir -p ~/Pictures && f=~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png && grim \"$f\" && wl-copy < \"$f\" && notify-send -i \"$f\" 'Screenshot saved & copied' \"$f\""
 hl.bind("SHIFT + PRINT",        hl.dsp.exec_cmd(areaShot), { description = "Screenshots: Screenshot of an area" })
-hl.bind("CTRL + PRINT",         hl.dsp.exec_cmd("mkdir -p ~/Pictures && grim - | tee ~/Pictures/screenshot-$(date +%Y-%m-%d_%H-%M-%S).png | wl-copy && notify-send 'Screenshot saved & copied'"), { description = "Screenshots: Screenshot of the whole screen" })
+hl.bind("CTRL + PRINT",         hl.dsp.exec_cmd(fullShot), { description = "Screenshots: Screenshot of the whole screen" })
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd(areaShot), { description = "Screenshots: Screenshot of an area" })
 
 -- Window: minimize (move to special:minimized workspace)
