@@ -497,7 +497,7 @@ echo '%wheel ALL=(ALL:ALL) ALL' >/etc/sudoers.d/10-wheel
 chmod 440 /etc/sudoers.d/10-wheel
 cat << 'EOF' > /etc/sudoers.d/mkos-nopasswd
 # Allow passwordless execution of MKOS system updates and time synchronization
-%wheel ALL=(ALL:ALL) NOPASSWD: /usr/local/bin/mkos-update, /usr/bin/mkos-update, /usr/local/bin/mkos-time, /usr/bin/timedatectl, /usr/bin/hwclock, /usr/local/bin/mkos-restart-shell
+%wheel ALL=(ALL:ALL) NOPASSWD: /usr/local/bin/mkos-update, /usr/bin/mkos-update, /usr/local/bin/mkos-time, /usr/bin/timedatectl, /usr/bin/hwclock, /usr/local/bin/mkos-restart-shell, /usr/bin/systemctl enable --now sshd
 EOF
 chmod 0440 /etc/sudoers.d/mkos-nopasswd
 cp -aT /etc/skel "/home/$USERNAME"
