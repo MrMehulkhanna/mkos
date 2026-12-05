@@ -776,18 +776,6 @@ cmd_connect() {
         fi
         rm -f "$STATE_DIR/viewer.pids"
     fi
-    # power-saver caps the CPU this viewer needs to keep up with 165 Hz (it
-    # measured ~125% CPU and visibly dropped frames there, ~50% when not
-    # throttled). On mains power, lift it while watching and put it back after.
-    if command -v powerprofilesctl >/dev/null && [ "$(powerprofilesctl get 2>/dev/null)" = power-saver ] \
-       && grep -qx 1 /sys/class/power_supply/{AC,ADP,ACAD}*/online 2>/dev/null; then
-        if powerprofilesctl set performance 2>/dev/null || powerprofilesctl set balanced 2>/dev/null; then
-            info "power-saver paused while the picture is open (plugged in)"
-            local me=$$
-            setsid bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 2; done; powerprofilesctl set power-saver' \
-                _ "$me" >/dev/null 2>&1 < /dev/null &
-        fi
-    fi
     info "connecting to $host:$port"
     # this screen's real pixels and refresh, so the host builds a matching
     # display; capped at 165 Hz
