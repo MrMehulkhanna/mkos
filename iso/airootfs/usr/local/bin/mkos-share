@@ -1036,23 +1036,6 @@ if m: print("%dx%d@%d" % (m["width"], m["height"], round(m["refreshRate"])))
     local port; port=$(cat "$PORT_FILE" 2>/dev/null || echo "$DEFAULT_PORT")
     ssh "${ssh_opts[@]}" "$p_user@$p_ip"         "$env_snip mkos-share disconnect >/dev/null 2>&1; (setsid mkos-share connect $my_ip:$port > /tmp/mkos-desk-view.out 2>&1 </dev/null &)"         || { cmd_stop >/dev/null 2>&1; die "could not start the picture on $p_host"; }
 
-    # ── the viewer opens tiled; force it to really fill the screen ──
-    local addr i2
-    for i2 in $(seq 1 40); do
-        addr=$(ssh "${ssh_opts[@]}" "$p_user@$p_ip" \
-            "$env_snip hyprctl clients -j" 2>/dev/null | python3 -c '
-import json, sys
-for w in json.load(sys.stdin):
-    if w["class"] == "gst-launch-1.0": print(w["address"]); break
-' 2>/dev/null)
-        [ -n "$addr" ] && break
-        sleep 0.25
-    done
-    if [ -n "${addr:-}" ]; then
-        ssh "${ssh_opts[@]}" "$p_user@$p_ip" \
-            "$env_snip hyprctl dispatch \"hl.dsp.window.fullscreen({ fullscreen_mode = 1, window = 'address:$addr' })\"" >/dev/null 2>&1
-    fi
-
     # ── wait for the extra display to actually appear ──
     local new="" i
     for i in $(seq 1 40); do
@@ -1101,6 +1084,40 @@ print(round(np.asarray(Image.open(io.BytesIO(sys.stdin.buffer.read())).convert("
         warn "could not screenshot $p_host to confirm the picture arrived"
     fi
     ok "mouse and keyboard active on $p_host at 165Hz"
+
+    # ── the viewer opens tiled; force it to really fill the screen. Done
+    # here, last, once the stream has actually settled — dispatching this
+    # right after launch (before the pipeline finished negotiating its real
+    # size) got silently undone a moment later, leaving the window tiled ──
+    local addr i2
+    for i2 in $(seq 1 20); do
+        addr=$(ssh "${ssh_opts[@]}" "$p_user@$p_ip" \
+            "$env_snip hyprctl clients -j" 2>/dev/null | python3 -c '
+import json, sys
+for w in json.load(sys.stdin):
+    if w["class"] == "gst-launch-1.0": print(w["address"]); break
+' 2>/dev/null)
+        [ -n "$addr" ] && break
+        sleep 0.25
+    done
+    if [ -n "${addr:-}" ]; then
+        # the window can report "queryable" a moment before its size has
+        # actually settled — dispatching fullscreen right then has silently
+        # gotten overridden a beat later. Verify it actually stuck, retrying
+        # instead of trusting a single fire-and-forget dispatch.
+        local fs i3
+        for i3 in 1 2 3 4 5; do
+            ssh "${ssh_opts[@]}" "$p_user@$p_ip" \
+                "$env_snip hyprctl dispatch \"hl.dsp.window.fullscreen({ fullscreen_mode = 1, window = 'address:$addr' })\"" >/dev/null 2>&1
+            sleep 0.6
+            fs=$(ssh "${ssh_opts[@]}" "$p_user@$p_ip" "$env_snip hyprctl clients -j" 2>/dev/null | python3 -c '
+import json, sys
+for w in json.load(sys.stdin):
+    if w["class"] == "gst-launch-1.0": print(w.get("fullscreen", 0)); break
+' 2>/dev/null)
+            [ "${fs:-0}" != "0" ] && break
+        done
+    fi
 }
 
 cmd_place() {
