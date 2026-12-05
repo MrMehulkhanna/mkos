@@ -30,6 +30,14 @@ if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
     [ -n "$sig" ] && export HYPRLAND_INSTANCE_SIGNATURE="$sig"
 fi
 
+# How the screens are projected right now (Extend / Duplicate / PC / Second,
+# plus single screens mirrored from Settings › Position). A config reload
+# re-reads mkos-local.lua, which only ever holds the Extend layout;
+# mkos-share restore-layout reads this to put the projection back. Kept per
+# Hyprland instance in the runtime dir, so a fresh session never comes up in
+# "second" with the built-in screen switched off.
+PROJ=$RUN/projection.${HYPRLAND_INSTANCE_SIGNATURE:-none}
+
 die() { echo "mkos-display: $*" >&2; exit 1; }
 mon() { hyprctl -j monitors all 2>/dev/null | jq -c --arg o "$1" '.[] | select(.name == $o)'; }
 apply() {   # output mode scale [mirror]
@@ -172,10 +180,41 @@ case "${1:-status}" in
         ;;
     place-rel)
         out=${2:?output}; dir=${3:?direction}
-        python3 - "$out" "$dir" "$LOCAL" "$HOME/.config/mkos/screen-order.pos" <<'PY'
+        python3 - "$out" "$dir" "$LOCAL" "$HOME/.config/mkos/screen-order.pos" "$PROJ" <<'PY'
 import json, os, re, subprocess, sys
 
-out, direction, local_conf, order_pos = sys.argv[1:5]
+out, direction, local_conf, order_pos, proj = sys.argv[1:6]
+
+def note_projection():
+    """Remember a single-screen mirror (or that it ended) for restore-layout."""
+    try:
+        with open(proj) as f:
+            lines = [l.strip() for l in f if l.strip()]
+    except OSError:
+        lines = []
+    lines = [l for l in lines if not l.startswith("project ") and l != f"mirror {out}"]
+    if direction == "mirror":
+        lines.append(f"mirror {out}")
+    os.makedirs(os.path.dirname(proj), exist_ok=True)
+    with open(proj + ".tmp", "w") as f:
+        f.write("".join(l + "\n" for l in lines))
+    os.replace(proj + ".tmp", proj)
+
+def replace_keeping_owner(path, write):
+    """Write path via .tmp + rename, keeping the original's owner: run under
+    sudo, a bare rename left mkos-local.lua and screen-order.pos root-owned."""
+    st = os.stat(path)
+    write(path + ".tmp")
+    try:
+        os.chown(path + ".tmp", st.st_uid, st.st_gid)
+    except OSError:
+        pass
+    os.replace(path + ".tmp", path)
+
+def lsize(m):
+    """Logical size; a disabled output can report scale 0."""
+    sc = m.get("scale") or 1
+    return round(m["width"] / sc), round(m["height"] / sc)
 all_mons = json.loads(subprocess.check_output(["hyprctl", "-j", "monitors", "all"], text=True))
 by_name = {m["name"]: m for m in all_mons}
 target = by_name.get(out)
@@ -186,6 +225,10 @@ if not target:
 anchor = next((m for m in all_mons if m["name"] != out and m["name"].startswith("eDP") and not m.get("disabled")), None)
 if not anchor:
     anchor = next((m for m in all_mons if m["name"] != out and not m["name"].startswith("HEADLESS") and not m.get("disabled")), None)
+# never mirror a real screen onto a virtual one shared to another PC (in
+# "second" the built-in screen is off, and HEADLESS-1 would be all that's left)
+if not anchor and direction == "mirror":
+    sys.exit("mkos-display: no other physical screen to mirror")
 if not anchor:
     anchor = next((m for m in all_mons if m["name"] != out and not m.get("disabled")), None)
 if not anchor:
@@ -200,20 +243,19 @@ def best_mode(m):
     return f"{w}x{h}@{r:.2f}"
 
 t_mode = best_mode(target)
-t_scale = target.get("scale", 1)
+t_scale = target.get("scale") or 1
 
 if direction == "mirror":
     subprocess.run([
         "hyprctl", "eval",
         f'hl.monitor({{ output = "{out}", disabled = false, mode = "{t_mode}", position = "0x0", scale = {t_scale}, mirror = "{anchor["name"]}" }})'
     ], stdout=subprocess.DEVNULL, check=True)
+    note_projection()
     sys.exit(0)
 
 ax, ay = anchor["x"], anchor["y"]
-aw = round(anchor["width"] / anchor["scale"])
-ah = round(anchor["height"] / anchor["scale"])
-tw = round(target["width"] / t_scale)
-th = round(target["height"] / t_scale)
+aw, ah = lsize(anchor)
+tw, th = lsize(target)
 
 if direction == "auto-left":
     nx, ny = ax - tw, ay
@@ -225,7 +267,7 @@ else:
     nx, ny = ax + aw, ay
 
 others = [
-    (m["x"], m["y"], round(m["width"] / m["scale"]), round(m["height"] / m["scale"]))
+    (m["x"], m["y"]) + lsize(m)
     for m in all_mons
     if not m.get("disabled") and m["name"] != out and m["name"] != anchor["name"] and m.get("mirrorOf", "none") in ("none", "", None)
 ]
@@ -247,10 +289,12 @@ while True:
 # Active non-mirrored layout normalized so top-left starts at (0, 0)
 positions = {}
 for m in all_mons:
-    if m.get("disabled"):
-        continue
+    # the target first: placing a screen that "PC screen only" switched off
+    # is how it comes back, so its disabled flag must not skip it
     if m["name"] == out:
         positions[out] = (nx, ny)
+    elif m.get("disabled"):
+        continue
     elif m.get("mirrorOf", "none") in ("none", "", None):
         positions[m["name"]] = (m["x"], m["y"])
 
@@ -261,8 +305,9 @@ norm = {n: (x - min_x, y - min_y) for n, (x, y) in positions.items()}
 lua = []
 for n, (px, py) in norm.items():
     m = by_name[n]
-    lua.append(f'hl.monitor({{ output = "{n}", disabled = false, mode = "{best_mode(m)}", position = "{px}x{py}", scale = {m["scale"]}, mirror = "" }})')
+    lua.append(f'hl.monitor({{ output = "{n}", disabled = false, mode = "{best_mode(m)}", position = "{px}x{py}", scale = {m.get("scale") or 1}, mirror = "" }})')
 subprocess.run(["hyprctl", "eval", " ".join(lua)], stdout=subprocess.DEVNULL, check=True)
+note_projection()
 
 if os.path.exists(order_pos):
     with open(order_pos) as f:
@@ -271,10 +316,11 @@ if os.path.exists(order_pos):
     for n, (px, py) in norm.items():
         key = "SHARED" if n.startswith("HEADLESS") else n
         saved[key] = f"{px},{py}"
-    with open(order_pos + ".tmp", "w") as f:
-        for k, v in saved.items():
-            f.write(f"{k}={v}\n")
-    os.replace(order_pos + ".tmp", order_pos)
+    def write_order(tmp):
+        with open(tmp, "w") as f:
+            for k, v in saved.items():
+                f.write(f"{k}={v}\n")
+    replace_keeping_owner(order_pos, write_order)
 
 if os.path.exists(local_conf):
     with open(local_conf) as f:
@@ -287,9 +333,10 @@ if os.path.exists(local_conf):
             line = re.sub(r'position\s*=\s*"[^"]*"', f'position = "{px}x{py}"', line)
         new_lines.append(line)
     if new_lines != lines:
-        with open(local_conf + ".tmp", "w") as f:
-            f.writelines(new_lines)
-        os.replace(local_conf + ".tmp", local_conf)
+        def write_local(tmp):
+            with open(tmp, "w") as f:
+                f.writelines(new_lines)
+        replace_keeping_owner(local_conf, write_local)
 PY
         ;;
     project)
@@ -298,6 +345,11 @@ PY
         # Virtual HEADLESS-* displays from Screen Share stay independent and are
         # never hijacked into mirroring eDP-1 during Duplicate or Second modes.
         mode=${2:-extend}
+        # one projection change at a time: a config reload's restore-layout
+        # replaying the previous mode must not land after this one
+        if [ -z "${MKOS_PROJ_LOCKED:-}" ]; then
+            exec 9>"$PROJ.lock"; flock -w 10 9 || true; export MKOS_PROJ_LOCKED=1
+        fi
         all_mons=$(hyprctl -j monitors all 2>/dev/null || echo "[]")
         int=$(jq -r '.[] | select(.name | startswith("eDP")) | .name' <<<"$all_mons" | head -1)
         [ -n "$int" ] || int=$(jq -r '.[0].name // empty' <<<"$all_mons")
@@ -354,10 +406,11 @@ PY
             x=$(( x + hlw ))
         done
         [ "$mode" = second ] && lua+=" hl.monitor({ output = \"$int\", disabled = true })"
-        hyprctl eval "$lua" >/dev/null
+        hyprctl eval "$lua" >/dev/null || die "could not apply $mode"
+        echo "project $mode" > "$PROJ"
         # Restore full saved desk layout only in Extend mode (so pc/duplicate/second aren't overwritten)
         if [ "$mode" = "extend" ] && command -v mkos-share >/dev/null && [ -s "$HOME/.config/mkos/screen-order.pos" ]; then
-            sleep 0.5; mkos-share restore-layout >/dev/null 2>&1 || true
+            sleep 0.5; mkos-share restore-layout >/dev/null 2>&1 9>&- || true
         fi
         echo "projected to $mode (internal: $int, others: ${phys_exts[*]} ${headless_mons[*]})"
         ;;

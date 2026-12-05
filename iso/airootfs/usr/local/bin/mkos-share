@@ -1342,12 +1342,28 @@ case "${1:-}" in
         fi
         ok "this PC's speakers wait $2 ms for the viewer's" ;;
     restore-layout)
+        # A config reload puts back mkos-local.lua, which only holds the
+        # Extend layout. Duplicate / PC screen only / Second screen only (and
+        # screens mirrored from Settings) are recorded by mkos-display; redo
+        # those instead of quietly dropping the user back into Extend.
+        proj_file="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mkos/projection.${HYPRLAND_INSTANCE_SIGNATURE:-none}"
+        if [ -z "${MKOS_PROJ_LOCKED:-}" ]; then     # serialised with mkos-display project
+            mkdir -p "${proj_file%/*}"; exec 9>"$proj_file.lock"; flock -w 10 9 || true; export MKOS_PROJ_LOCKED=1
+        fi
+        proj=$(sed -n 's/^project //p' "$proj_file" 2>/dev/null | tail -1)
+        mapfile -t mirrored < <(sed -n 's/^mirror //p' "$proj_file" 2>/dev/null)
+        if [ -n "$proj" ] && [ "$proj" != extend ]; then
+            mkos-display project "$proj" >/dev/null 2>&1 && exit 0
+            rm -f "$proj_file"; mirrored=()      # its screen is gone: back to Extend
+        fi
         [ -s "$ORDER_FILE.pos" ] || exit 0
         args=(); shared=$(cat "$MON_FILE" 2>/dev/null || true)
         while read -r kv; do
+            [[ " ${mirrored[*]} " == *" ${kv%%=*} "* ]] && continue   # re-mirrored below
             if [ "${kv%%=*}" = SHARED ]; then [ -n "$shared" ] && args+=("$shared=${kv#*=}"); else args+=("$kv"); fi
         done < "$ORDER_FILE.pos"
-        apply_place "${args[@]}" ;;
+        apply_place "${args[@]}"
+        for m in "${mirrored[@]}"; do mkos-display place-rel "$m" mirror >/dev/null 2>&1 || true; done ;;
     undo-layout)
         [ -s "$ORDER_FILE.pos.bak" ] || die "no previous screen layout backup to restore"
         cp -f "$ORDER_FILE.pos.bak" "$ORDER_FILE.pos"
