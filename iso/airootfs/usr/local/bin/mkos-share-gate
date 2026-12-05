@@ -823,6 +823,8 @@ def cursor_send(peer: str, output: str, hz: int = 240) -> int:
     # it runs on its own thread, always applying the latest wanted state.
     want = [None]
     wake = threading.Event()
+    hist = []
+    hold_until = 0.0
 
     def apply_hidden() -> None:
         cur = None
@@ -851,10 +853,33 @@ def cursor_send(peer: str, output: str, hz: int = 240) -> int:
             lw, lh = mon["width"] / mon["scale"], mon["height"] / mon["scale"]
             lx, ly = c["x"] - mon["x"], c["y"] - mon["y"]
             inside = 0 <= lx < lw and 0 <= ly < lh
-            if inside != hidden:
-                want[0] = inside
+            # Hide where the pointer will be ~50 ms from now, not where it
+            # is: hiding takes 20-36 ms to apply, and in that gap the real
+            # pointer was captured into a frame or two and flashed on the
+            # viewer next to its own. Speed is taken over the last ~80 ms —
+            # mice report in bursts, so sample-to-sample speed flipped
+            # between 0 and a spike and the hide flickered off right at the
+            # edge — and a predicted crossing holds the hide for a moment.
+            hist.append((t0, lx, ly))
+            while len(hist) > 2 and t0 - hist[0][0] > 0.08:
+                hist.pop(0)
+            ot, ox, oy = hist[0]
+            if t0 - ot > 0.004:
+                vx, vy = (lx - ox) / (t0 - ot), (ly - oy) / (t0 - ot)
+            else:
+                vx = vy = 0.0
+            px, py = lx + vx * 0.05, ly + vy * 0.05
+            # the hold only covers an approach from outside, so leaving the
+            # shared screen shows the real pointer again at once
+            if inside:
+                hold_until = 0.0
+            elif 0 <= px < lw and 0 <= py < lh:
+                hold_until = t0 + 0.08
+            hide = inside or t0 < hold_until
+            if hide != hidden:
+                want[0] = hide
                 wake.set()
-                hidden = inside
+                hidden = hide
             # in the shared screen's own pixels, which the viewer shows 1:1
             # last field: the pointer's size on that screen, so the viewer
             # draws it exactly as big as this PC would
