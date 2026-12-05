@@ -751,6 +751,27 @@ cmd_connect() {
 
     local local_port=$(( port + 2000 ))
     mkdir -p "$STATE_DIR"
+    # one picture at a time: reconnecting while one is open used to start a
+    # second gate on the same loopback port and a second decoder beside the
+    # first. Close the old one (not via disconnect: that would also stop
+    # mouse & keyboard sharing) and let its connect run its exit trap first,
+    # or that trap would delete the viewer.pids this run is about to write.
+    local old_pids; old_pids=$(cat "$STATE_DIR/viewer.pids" 2>/dev/null || true)
+    if [ -n "$old_pids" ]; then
+        local p owner="" w
+        for p in $old_pids; do
+            kill -0 "$p" 2>/dev/null && { owner=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' '); break; }
+        done
+        if [ -n "$owner" ]; then
+            info "closing the picture that is already open"
+            # shellcheck disable=SC2086
+            kill $old_pids 2>/dev/null || true
+            if [ "$owner" != 1 ] && [ "$owner" != "$$" ]; then
+                for w in $(seq 1 30); do kill -0 "$owner" 2>/dev/null || break; sleep 0.1; done
+            fi
+        fi
+        rm -f "$STATE_DIR/viewer.pids"
+    fi
     info "connecting to $host:$port"
     # this screen's real pixels and refresh, so the host builds a matching
     # display; capped at 165 Hz
