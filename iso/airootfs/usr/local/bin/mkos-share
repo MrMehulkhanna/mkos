@@ -1010,10 +1010,6 @@ cmd_desk() {
 
     # ── exactly one healthy share ──
     cmd_stop >/dev/null 2>&1
-    cmd_extend >/dev/null
-
-    local my_ip; my_ip=$(ip -4 -br addr show "$iface" | awk '{print $3}' | cut -d/ -f1)
-    local port; port=$(cat "$PORT_FILE" 2>/dev/null || echo "$DEFAULT_PORT")
     # "newest by mtime" picked a dead, crashed-and-left-behind signature dir
     # over the real one more than once — its log file kept getting touched
     # after the crash, so it looked "newer" than the directory that actually
@@ -1023,7 +1019,39 @@ cmd_desk() {
     # tiled-not-fullscreen viewers) — all of today's "it looks worse than
     # before" reports traced back to this one wrong directory pick.
     local env_snip='U=$(id -u); export XDG_RUNTIME_DIR=/run/user/$U WAYLAND_DISPLAY=$(ls /run/user/$U | grep -m1 -E "^wayland-[0-9]+$") HYPRLAND_INSTANCE_SIGNATURE=$(for d in /run/user/$U/hypr/*/; do [ -f "${d}hyprland.lock" ] && { basename "$d"; break; }; done);'
+
+    # the virtual screen should be $p_host's own native resolution/refresh —
+    # its picture should look exactly like its real screen, not a 60Hz default
+    local p_res; p_res=$(ssh "${ssh_opts[@]}" "$p_user@$p_ip" \
+        "$env_snip hyprctl -j monitors" 2>/dev/null | python3 -c '
+import json, sys
+ms = [m for m in json.load(sys.stdin) if not m["name"].startswith("HEADLESS")]
+m = next((m for m in ms if m.get("focused")), ms[0] if ms else None)
+if m: print("%dx%d@%d" % (m["width"], m["height"], round(m["refreshRate"])))
+' 2>/dev/null)
+    [ -n "$p_res" ] || p_res="1920x1080@60"
+    cmd_extend --res "$p_res" >/dev/null
+
+    local my_ip; my_ip=$(ip -4 -br addr show "$iface" | awk '{print $3}' | cut -d/ -f1)
+    local port; port=$(cat "$PORT_FILE" 2>/dev/null || echo "$DEFAULT_PORT")
     ssh "${ssh_opts[@]}" "$p_user@$p_ip"         "$env_snip mkos-share disconnect >/dev/null 2>&1; (setsid mkos-share connect $my_ip:$port > /tmp/mkos-desk-view.out 2>&1 </dev/null &)"         || { cmd_stop >/dev/null 2>&1; die "could not start the picture on $p_host"; }
+
+    # ── the viewer opens tiled; force it to really fill the screen ──
+    local addr i2
+    for i2 in $(seq 1 40); do
+        addr=$(ssh "${ssh_opts[@]}" "$p_user@$p_ip" \
+            "$env_snip hyprctl clients -j" 2>/dev/null | python3 -c '
+import json, sys
+for w in json.load(sys.stdin):
+    if w["class"] == "gst-launch-1.0": print(w["address"]); break
+' 2>/dev/null)
+        [ -n "$addr" ] && break
+        sleep 0.25
+    done
+    if [ -n "${addr:-}" ]; then
+        ssh "${ssh_opts[@]}" "$p_user@$p_ip" \
+            "$env_snip hyprctl dispatch \"hl.dsp.window.fullscreen({ fullscreen_mode = 1, window = 'address:$addr' })\"" >/dev/null 2>&1
+    fi
 
     # ── wait for the extra display to actually appear ──
     local new="" i
