@@ -32,10 +32,10 @@ Item {
         return list.some(b => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y)
     }
     // nearest spot touching another screen, edge to edge, overlapping none
-    function snap(d, others) {
+    function snap(d, others, freeAlign) {
         if (!others.length) return { x: 0, y: 0 }
-        // generous: screens side by side almost always want their tops in line
-        const near = (v, t) => Math.abs(v - t) < Math.max(d.h, d.w) * 0.35
+        // gentle edge snap (48 px, bypassed with Shift) so height offsets stay where dropped
+        const near = (v, t) => !freeAlign && Math.abs(v - t) < 48
         let best = null, bestDist = 1e18
         for (const o of others) {
             const ys = [o.y, o.y + o.h - d.h, Math.min(Math.max(d.y, o.y - d.h + 1), o.y + o.h - 1)]
@@ -57,10 +57,10 @@ Item {
         }
         return best || { x: d.x, y: d.y }
     }
-    function drop(name, lx, ly) {
+    function drop(name, lx, ly, freeAlign) {
         const d = screens.find(s => s.name === name)
         const others = screens.filter(s => s.name !== name)
-        const p = snap({ x: Math.round(lx), y: Math.round(ly), w: d.w, h: d.h }, others)
+        const p = snap({ x: Math.round(lx), y: Math.round(ly), w: d.w, h: d.h }, others, !!freeAlign)
         const all = others.map(s => ({ name: s.name, x: s.x, y: s.y })).concat([{ name, x: p.x, y: p.y }])
         const mx = Math.min.apply(null, all.map(s => s.x)), my = Math.min.apply(null, all.map(s => s.y))
         placed(all.map(s => `${s.name}=${s.x - mx},${s.y - my}`))
@@ -92,7 +92,7 @@ Item {
                 }
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: tile.modelData.w + " × " + tile.modelData.h
+                    text: tile.modelData.w + " × " + tile.modelData.h + (tile.modelData.y ? "  ·  y " + tile.modelData.y : "")
                     color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
                 }
             }
@@ -101,8 +101,9 @@ Item {
                 anchors.fill: parent
                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                 drag.target: tile
-                onReleased: {
-                    root.drop(tile.modelData.name, (tile.x - root.ox) / root.k, (tile.y - root.oy) / root.k)
+                onReleased: mouse => {
+                    root.drop(tile.modelData.name, (tile.x - root.ox) / root.k, (tile.y - root.oy) / root.k,
+                              (mouse.modifiers & Qt.ShiftModifier) !== 0)
                     // back under the binding: the new layout moves it, and a
                     // drop that changes nothing puts it back where it was
                     tile.x = Qt.binding(() => root.ox + tile.modelData.x * root.k)

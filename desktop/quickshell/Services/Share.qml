@@ -228,6 +228,10 @@ fi
         Quickshell.execDetached(["mkos-share", "place"].concat(positions))
         arrangeSoon.start()
     }
+    function undoLayout() {
+        Quickshell.execDetached(["mkos-share", "undo-layout"])
+        arrangeSoon.start()
+    }
     Timer { id: arrangeSoon; interval: 600; onTriggered: root.refreshScreens() }
     Process {
         id: screensProc
