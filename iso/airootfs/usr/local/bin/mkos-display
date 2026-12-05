@@ -25,9 +25,27 @@ LOCAL=$HOME/.config/hypr/mkos-local.lua
 WAIT=${MKOS_DISPLAY_WAIT:-15}
 mkdir -p "$RUN"
 
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && ! hyprctl -j monitors >/dev/null 2>&1; then
+    unset HYPRLAND_INSTANCE_SIGNATURE
+fi
 if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
-    sig=$(ls -t "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr" 2>/dev/null | head -1)
-    [ -n "$sig" ] && export HYPRLAND_INSTANCE_SIGNATURE="$sig"
+    _hypr_base="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr"
+    while IFS= read -r _s; do
+        [ -n "$_s" ] && [ -S "$_hypr_base/$_s/.socket.sock" ] || continue
+        if HYPRLAND_INSTANCE_SIGNATURE="$_s" hyprctl -j monitors >/dev/null 2>&1; then
+            export HYPRLAND_INSTANCE_SIGNATURE="$_s"
+            break
+        fi
+    done < <(find "$_hypr_base" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %f\n' 2>/dev/null | sort -rn | cut -d' ' -f2-)
+    if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+        for _d in "$_hypr_base"/*/; do
+            [ -f "${_d}hyprland.lock" ] || continue
+            _s=$(basename "$_d")
+            export HYPRLAND_INSTANCE_SIGNATURE="$_s"
+            break
+        done
+    fi
+    unset _hypr_base _s _d
 fi
 
 # How the screens are projected right now (Extend / Duplicate / PC / Second,

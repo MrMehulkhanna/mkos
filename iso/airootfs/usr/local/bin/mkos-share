@@ -25,14 +25,44 @@
 # scrubbing video there, and no amount of tuning makes a network hop free.
 set -euo pipefail
 
+# Resolve the active Hyprland instance (newest socket dir whose IPC answers,
+# never a dead leftover dir from a crash, even if its hyprland.lock lingered).
+pick_hypr_sig() {
+    local base="${1:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr}"
+    local rt="${base%/hypr}" d s
+    while IFS= read -r s; do
+        [ -n "$s" ] && [ -S "$base/$s/.socket.sock" ] || continue
+        if XDG_RUNTIME_DIR="$rt" HYPRLAND_INSTANCE_SIGNATURE="$s" hyprctl -j monitors >/dev/null 2>&1; then
+            printf '%s\n' "$s"
+            return 0
+        fi
+    done < <(find "$base" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %f\n' 2>/dev/null | sort -rn | cut -d' ' -f2-)
+    for d in "$base"/*/; do
+        [ -f "${d}hyprland.lock" ] && { basename "$d"; return 0; }
+    done
+    return 1
+}
+
 # Drop privileges if invoked with sudo so state files and processes belong to the desktop user
 if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
     u_uid=$(id -u "$SUDO_USER")
     his="${HYPRLAND_INSTANCE_SIGNATURE:-}"
+    if [ -n "$his" ] && ! XDG_RUNTIME_DIR="/run/user/$u_uid" HYPRLAND_INSTANCE_SIGNATURE="$his" hyprctl -j monitors >/dev/null 2>&1; then
+        his=""
+    fi
     if [ -z "$his" ]; then
-        for d in /run/user/"$u_uid"/hypr/*/; do [ -f "${d}hyprland.lock" ] && { his=$(basename "$d"); break; }; done
+        his=$(pick_hypr_sig "/run/user/$u_uid/hypr" || true)
     fi
     exec sudo -u "$SUDO_USER" env XDG_RUNTIME_DIR="/run/user/$u_uid" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" HYPRLAND_INSTANCE_SIGNATURE="$his" PATH="$PATH" "$0" "$@"
+fi
+
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && ! hyprctl -j monitors >/dev/null 2>&1; then
+    unset HYPRLAND_INSTANCE_SIGNATURE
+fi
+if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    _his=$(pick_hypr_sig || true)
+    [ -n "$_his" ] && export HYPRLAND_INSTANCE_SIGNATURE="$_his"
+    unset _his
 fi
 
 STATE_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mkos-share"
@@ -190,11 +220,17 @@ add_headless() {
     if ! grep -q "output = \"$new\"" "$HOME/.config/hypr/mkos-local.lua" 2>/dev/null; then
         hyprctl eval "hl.monitor({ output = \"$new\", mode = \"$res\", position = \"auto\", scale = $(cat "$STATE_DIR/scale" 2>/dev/null || echo 1) })" >/dev/null 2>&1 || true
     fi
-    # Pause live video wallpaper while actively sharing so the GPU/CPU stay
-    # free for zero-lag 165Hz capture and display compositing; hyprpaper
-    # draws the still wallpaper cleanly across all screens until stop.
-    if pgrep -x mpvpaper >/dev/null && command -v mkos-wallpaper >/dev/null; then
-        mkos-wallpaper suspend >/dev/null 2>&1 && touch "$STATE_DIR/wp_paused" || true
+    # Keep live wallpaper on real displays (iGPU VAAPI) in extend/desk mode and
+    # paint a 0%-CPU still on HEADLESS-*; suspend only in mirror mode where a
+    # physical monitor is being captured directly.
+    local mode; mode=$(cat "$STATE_DIR/mode" 2>/dev/null || echo "extend")
+    if [ "$mode" = mirror ]; then
+        if pgrep -x mpvpaper >/dev/null && command -v mkos-wallpaper >/dev/null; then
+            mkos-wallpaper suspend >/dev/null 2>&1 && touch "$STATE_DIR/wp_paused" || true
+        fi
+    elif command -v mkos-wallpaper >/dev/null; then
+        rm -f "$STATE_DIR/wp_paused"
+        mkos-wallpaper restore >/dev/null 2>&1 || true
     fi
     echo "$new"
 }
@@ -379,14 +415,31 @@ if ms: print(ms[0]["width"], ms[0]["height"], int(round(ms[0].get("refreshRate",
     # stream at the viewer's refresh rate (up to 165 Hz), clamped to source
     # refresh in mirror mode so we never overshoot the panel being mirrored
     [ "$hz" -gt 165 ] && hz=165; [ "$hz" -lt 30 ] && hz=60
-    if pgrep -x mpvpaper >/dev/null && command -v mkos-wallpaper >/dev/null; then
-        mkos-wallpaper suspend >/dev/null 2>&1 && touch "$STATE_DIR/wp_paused" || true
+    if [ "$mode" = mirror ]; then
+        if pgrep -x mpvpaper >/dev/null && command -v mkos-wallpaper >/dev/null; then
+            mkos-wallpaper suspend >/dev/null 2>&1 && touch "$STATE_DIR/wp_paused" || true
+        fi
+    elif command -v mkos-wallpaper >/dev/null; then
+        rm -f "$STATE_DIR/wp_paused"
+        mkos-wallpaper restore >/dev/null 2>&1 || true
     fi
-    start_stream "$mon" "$port" "$hz"
-    # By default, wf-recorder captures the compositor's real cursor directly in the 165fps
-    # stream. Only start a separate UDP overlay if explicitly requested (MKOS_CURSOR_OVERLAY=1),
-    # otherwise two cursors appear simultaneously when moving fast.
-    if [ "${MKOS_CURSOR_OVERLAY:-0}" = 1 ] && [ "$mode" = extend ] && [ -n "${MKOS_SHARE_PEER:-}" ]; then
+    lift_power_saver "$STATE_DIR/serve_power_lifted" balanced >/dev/null 2>&1 || true
+    # wf-recorder writes only ~114 raw 1080p frames/s here. Asked for 165 it
+    # never drops one, so its output falls behind real time by 31% of elapsed
+    # time (7 s after 23 s, 3 min after 12 min) until its buffers run out and
+    # the picture freezes. Capture at the largest whole fraction of the
+    # refresh it sustains with margin, so frames still land evenly on the far
+    # panel and the delay stays constant.
+    local cap=$(( 85 * 2073600 / px )) n=1
+    while [ $(( hz / n )) -gt "$cap" ]; do n=$(( n + 1 )); done
+    start_stream "$mon" "$port" "$(( hz / n ))"
+    # The pointer drawn into the video moves only at the capture rate (82 fps
+    # for a 165 Hz viewer, see above) and one video delay behind. So the
+    # viewer draws its own pointer at its full refresh from positions sent
+    # here 240 times a second; cursor-send hides the real pointer on this PC
+    # while it is over the shared screen, so it is never also in the video.
+    # MKOS_CURSOR_OVERLAY=0 turns this off.
+    if [ "${MKOS_CURSOR_OVERLAY:-1}" = 1 ] && [ "$mode" = extend ] && [ -n "${MKOS_SHARE_PEER:-}" ]; then
         [ -f "$STATE_DIR/cursor.pid" ] && kill "$(cat "$STATE_DIR/cursor.pid")" 2>/dev/null || true
         setsid mkos-share-gate cursor-send --peer "$MKOS_SHARE_PEER" --output "$mon" \
             >"$STATE_DIR/cursor.log" 2>&1 &
@@ -555,6 +608,13 @@ m=[m for m in json.load(sys.stdin) if m["name"]==sys.argv[1]][0]; print(m["width
             ! audioconvert ! audioresample ! "audio/x-raw,format=S16BE,rate=48000,channels=2"
             ! rtpL16pay mtu=1400 ! rtpstreampay ! tcpserversink host=127.0.0.1 port=$(( inner + 1 )) sync=false)
     fi
+    # BGRx -> Y444 on the GPU (CUDA) right before NVENC. On the CPU this one
+    # step burned ~290% CPU (~90-100 FPS ceiling and libinput cursor/touchpad lag);
+    # on the GPU it takes ~9% SM and sustains full 165 FPS.
+    local -a conv=(videoconvert n-threads=8 dither=0 ! "video/x-raw,format=Y444,colorimetry=1:4:7:1")
+    if gst-inspect-1.0 cudaupload >/dev/null 2>&1 && gst-inspect-1.0 cudaconvert >/dev/null 2>&1; then
+        conv=(cudaupload ! cudaconvert ! "video/x-raw(memory:CUDAMemory),format=Y444,colorimetry=1:4:7:1")
+    fi
     info "encoding on the GPU: ${w}x${h} 4:4:4 at $fps fps, $br"
     echo hevc-rtp > "$STATE_DIR/codec"
     # RTP, not MPEG-TS: every RTP frame ends with a marker, so the viewer
@@ -565,7 +625,7 @@ m=[m for m in json.load(sys.stdin) if m["name"]==sys.argv[1]][0]; print(m["width
         filesrc location="$FIFO" blocksize=$(( w * h * 4 )) \
         ! rawvideoparse width="$w" height="$h" format=bgrx framerate="$fps/1" \
         ! queue leaky=downstream max-size-buffers=2 max-size-time=12000000 max-size-bytes=0 \
-        ! videoconvert n-threads=8 dither=0 ! "video/x-raw,format=Y444,colorimetry=1:4:7:1" \
+        ! "${conv[@]}" \
         ! nvh265enc preset=p1 tune=ultra-low-latency zerolatency=true bframes=0 \
             gop-size=$(( fps * 2 )) rc-mode=cbr bitrate="$kbps" \
             vbv-buffer-size=$(( kbps * 8 / fps )) spatial-aq=false \
@@ -637,12 +697,67 @@ QML
     CURSOR_PID=$!
 }
 
+set_power_profile() {
+    command -v powerprofilesctl >/dev/null 2>&1 || return 1
+    powerprofilesctl set "$1" 2>/dev/null || sudo -n powerprofilesctl set "$1" 2>/dev/null
+}
+
+# Pause power-saver throttling while plugged into AC during 165 Hz capture or viewing.
+lift_power_saver() {
+    local marker="$1" profile="${2:-balanced}"
+    command -v powerprofilesctl >/dev/null 2>&1 || return 1
+    [ "$(powerprofilesctl get 2>/dev/null || true)" = power-saver ] || return 1
+    grep -qx 1 /sys/class/power_supply/{AC,ADP,ACAD}*/online 2>/dev/null || return 1
+    if set_power_profile "$profile" || set_power_profile balanced; then
+        touch "$marker"
+        return 0
+    fi
+    return 1
+}
+
+restore_power_saver() {
+    local marker="$1"
+    [ -f "$marker" ] || return 0
+    rm -f "$marker"
+    set_power_profile power-saver >/dev/null 2>&1 || true
+}
+
+viewer_cleanup() {
+    # shellcheck disable=SC2086
+    kill ${VIEW_GATE:-} ${VIEW_PID:-} ${VIEW_AUDIO:-} ${CURSOR_PID:-} 2>/dev/null || true
+    local need_wp=""
+    if [ -n "${WP_PAUSED:-}" ] || [ -f "$STATE_DIR/wp_paused" ]; then need_wp=1; fi
+    rm -f "$STATE_DIR/viewer.pids" "$STATE_DIR/viewer.target" "$STATE_DIR/wp_paused"
+    if ! pgrep -f "gst-launch-1.0.*tcpclientsrc" >/dev/null 2>&1; then
+        if [ -f "$STATE_DIR/cursor_timeout.orig" ] && command -v hyprctl >/dev/null 2>&1; then
+            local ct; ct=$(cat "$STATE_DIR/cursor_timeout.orig" 2>/dev/null || echo 0)
+            rm -f "$STATE_DIR/cursor_timeout.orig"
+            hyprctl eval "hl.config({ cursor = { inactive_timeout = ${ct:-0} } })" >/dev/null 2>&1 || true
+        fi
+        restore_power_saver "$STATE_DIR/power_lifted"
+        [ -n "$need_wp" ] && command -v mkos-wallpaper >/dev/null && mkos-wallpaper restore >/dev/null 2>&1 || true
+        command -v mkos-mouse >/dev/null && mkos-mouse resume >/dev/null 2>&1 || true
+    fi
+}
+
 view_rtp() {
     # A live wallpaper behind a fullscreen picture is decoding video nobody
     # can see (~30 % CPU); show the still while watching, put it back after.
     local wp_paused=""
     if pgrep -x mpvpaper >/dev/null && command -v mkos-wallpaper >/dev/null; then
         mkos-wallpaper suspend >/dev/null 2>&1 && { wp_paused=1; touch "$STATE_DIR/wp_paused"; }
+    fi
+    # The host's pointer is carried inside the video stream. Hide this
+    # screen's own idle cursor and pause lan-mouse while watching so a stale
+    # local pointer or screen-edge grab never overlaps or steals clicks.
+    command -v mkos-mouse >/dev/null && mkos-mouse pause >/dev/null 2>&1 || true
+    if command -v hyprctl >/dev/null 2>&1; then
+        if [ ! -f "$STATE_DIR/cursor_timeout.orig" ]; then
+            hyprctl -j getoption cursor:inactive_timeout 2>/dev/null \
+                | python3 -c 'import json,sys; print(json.load(sys.stdin).get("float", 0))' \
+                > "$STATE_DIR/cursor_timeout.orig" 2>/dev/null || rm -f "$STATE_DIR/cursor_timeout.orig"
+        fi
+        hyprctl eval "hl.config({ cursor = { inactive_timeout = 1 } })" >/dev/null 2>&1 || true
     fi
     # Sound: a small fixed playback buffer that pushes back, and a queue that
     # drops what is late, measured in BYTES (20 ms of 48 kHz stereo). These
@@ -662,7 +777,7 @@ view_rtp() {
     fi
     local dec="nvh265dec max-display-delay=0 qos=false"
     gst-inspect-1.0 nvh265dec >/dev/null 2>&1 || dec="avdec_h265"
-    [ "${MKOS_CURSOR_OVERLAY:-0}" = 1 ] && start_cursor_overlay "${myout:-}"
+    [ "${MKOS_CURSOR_OVERLAY:-1}" = 1 ] && start_cursor_overlay "${myout:-}"
     echo "$target" > "$STATE_DIR/viewer.target"
     gst-launch-1.0 -q \
         tcpclientsrc host=127.0.0.1 port="$local_port" \
@@ -686,7 +801,7 @@ view_rtp() {
     VIEW_AUDIO="$agate $!"
     echo "$VIEW_GATE $VIEW_PID $VIEW_AUDIO" > "$STATE_DIR/viewer.pids"
     WP_PAUSED=$wp_paused
-    trap 'kill ${VIEW_GATE:-} ${VIEW_PID:-} ${VIEW_AUDIO:-} ${CURSOR_PID:-} 2>/dev/null || true; rm -f "$STATE_DIR/viewer.pids" "$STATE_DIR/viewer.target" "$STATE_DIR/wp_paused"; [ -n "${WP_PAUSED:-}" ] && mkos-wallpaper restore >/dev/null 2>&1' EXIT INT TERM
+    trap 'viewer_cleanup' EXIT INT TERM
     wait "$VIEW_PID" || true
 }
 
@@ -775,6 +890,15 @@ cmd_connect() {
             fi
         fi
         rm -f "$STATE_DIR/viewer.pids"
+    fi
+    # power-saver caps the CPU this viewer needs to keep up with 165 Hz (it
+    # measured ~80-125% CPU and dropped frames there). On mains power, lift it
+    # while watching and restore it on exit (including sudo -n for SSH connects).
+    if lift_power_saver "$STATE_DIR/power_lifted" performance; then
+        info "power-saver paused while the picture is open (plugged in)"
+        local me=$$
+        setsid bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 2; done; [ -f "$2" ] && ! pgrep -f "gst-launch-1.0.*tcpclientsrc" >/dev/null 2>&1 && { rm -f "$2"; powerprofilesctl set power-saver 2>/dev/null || sudo -n powerprofilesctl set power-saver 2>/dev/null || true; }' \
+            _ "$me" "$STATE_DIR/power_lifted" >/dev/null 2>&1 < /dev/null &
     fi
     info "connecting to $host:$port"
     # this screen's real pixels and refresh, so the host builds a matching
@@ -885,6 +1009,9 @@ cmd_disconnect() {
     fi
     pkill -f "gst-launch-1.0.*tcpclientsrc" 2>/dev/null || true
     pkill -f "mkos-share-gate client" 2>/dev/null || true
+    local _w
+    for _w in 1 2 3 4 5; do pgrep -f "gst-launch-1.0.*tcpclientsrc" >/dev/null || break; sleep 0.05; done
+    viewer_cleanup
     cmd_input stop >/dev/null 2>&1 || true
     ok "disconnected"
 }
@@ -941,6 +1068,7 @@ cmd_stop() {
         command -v mkos-wallpaper >/dev/null && mkos-wallpaper restore >/dev/null 2>&1 || true
     fi
     delay_local_off
+    restore_power_saver "$STATE_DIR/serve_power_lifted"
     local local_conf="$HOME/.config/hypr/mkos-local.lua"
     if [ -f "$local_conf" ] && grep -q -- "-- mkos-share" "$local_conf" 2>/dev/null; then
         grep -v -- "-- mkos-share" "$local_conf" > "$local_conf.tmp" 2>/dev/null && mv -f "$local_conf.tmp" "$local_conf" || true
@@ -1010,15 +1138,11 @@ cmd_desk() {
 
     # ── exactly one healthy share ──
     cmd_stop >/dev/null 2>&1
-    # "newest by mtime" picked a dead, crashed-and-left-behind signature dir
-    # over the real one more than once — its log file kept getting touched
-    # after the crash, so it looked "newer" than the directory that actually
-    # still has hyprland.lock (written only by the live instance). Querying
-    # that dead socket failed silently and every fallback kicked in (a 60Hz
-    # default instead of this screen's real refresh, "auto" positions,
-    # tiled-not-fullscreen viewers) — all of today's "it looks worse than
-    # before" reports traced back to this one wrong directory pick.
-    local env_snip='U=$(id -u); export XDG_RUNTIME_DIR=/run/user/$U WAYLAND_DISPLAY=$(ls /run/user/$U | grep -m1 -E "^wayland-[0-9]+$") HYPRLAND_INSTANCE_SIGNATURE=$(for d in /run/user/$U/hypr/*/; do [ -f "${d}hyprland.lock" ] && { basename "$d"; break; }; done);'
+    # "newest by mtime" (and even stale hyprland.lock files left behind after
+    # a hard crash) picked dead signature directories over the real one.
+    # Probe each socket newest-first with hyprctl so only an actively answering
+    # compositor is selected.
+    local env_snip='U=$(id -u); export XDG_RUNTIME_DIR=/run/user/$U WAYLAND_DISPLAY=$(ls /run/user/$U | grep -m1 -E "^wayland-[0-9]+$"); for d in $(find /run/user/$U/hypr -mindepth 1 -maxdepth 1 -type d -printf "%T@ %f\n" 2>/dev/null | sort -rn | cut -d" " -f2-); do [ -S "/run/user/$U/hypr/$d/.socket.sock" ] && HYPRLAND_INSTANCE_SIGNATURE="$d" hyprctl -j monitors >/dev/null 2>&1 && { export HYPRLAND_INSTANCE_SIGNATURE="$d"; break; }; done; [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || for d in /run/user/$U/hypr/*/; do [ -f "${d}hyprland.lock" ] && { export HYPRLAND_INSTANCE_SIGNATURE=$(basename "$d"); break; }; done;'
 
     # the virtual screen should be $p_host's own native resolution/refresh —
     # its picture should look exactly like its real screen, not a 60Hz default
@@ -1083,14 +1207,20 @@ print(round(np.asarray(Image.open(io.BytesIO(sys.stdin.buffer.read())).convert("
     else
         warn "could not screenshot $p_host to confirm the picture arrived"
     fi
-    ok "mouse and keyboard active on $p_host at 165Hz"
+
+    # Extending onto $p_host carries this PC's real compositor cursor inside
+    # the 165 Hz picture across one unified desktop. Keep lan-mouse paused on
+    # both sides so screen edges never hijack input onto $p_host's local
+    # desktop over the fullscreen viewer or draw a second pointer.
+    command -v mkos-mouse >/dev/null && mkos-mouse pause >/dev/null 2>&1 || true
+    ok "desk active — move your pointer onto $p_host"
 
     # ── the viewer opens tiled; force it to really fill the screen. Done
     # here, last, once the stream has actually settled — dispatching this
     # right after launch (before the pipeline finished negotiating its real
     # size) got silently undone a moment later, leaving the window tiled ──
-    local addr i2
-    for i2 in $(seq 1 20); do
+    local addr _
+    for _ in $(seq 1 20); do
         addr=$(ssh "${ssh_opts[@]}" "$p_user@$p_ip" \
             "$env_snip hyprctl clients -j" 2>/dev/null | python3 -c '
 import json, sys
@@ -1105,8 +1235,8 @@ for w in json.load(sys.stdin):
         # actually settled — dispatching fullscreen right then has silently
         # gotten overridden a beat later. Verify it actually stuck, retrying
         # instead of trusting a single fire-and-forget dispatch.
-        local fs i3
-        for i3 in 1 2 3 4 5; do
+        local fs
+        for _ in 1 2 3 4 5; do
             ssh "${ssh_opts[@]}" "$p_user@$p_ip" \
                 "$env_snip hyprctl dispatch \"hl.dsp.window.fullscreen({ fullscreen_mode = 1, window = 'address:$addr' })\"" >/dev/null 2>&1
             sleep 0.6

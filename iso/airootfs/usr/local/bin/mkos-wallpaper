@@ -22,6 +22,29 @@
 # ============================================================================
 set -uo pipefail
 
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && ! hyprctl -j monitors >/dev/null 2>&1; then
+    unset HYPRLAND_INSTANCE_SIGNATURE
+fi
+if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    _hypr_base="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hypr"
+    while IFS= read -r _s; do
+        [ -n "$_s" ] && [ -S "$_hypr_base/$_s/.socket.sock" ] || continue
+        if HYPRLAND_INSTANCE_SIGNATURE="$_s" hyprctl -j monitors >/dev/null 2>&1; then
+            export HYPRLAND_INSTANCE_SIGNATURE="$_s"
+            break
+        fi
+    done < <(find "$_hypr_base" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %f\n' 2>/dev/null | sort -rn | cut -d' ' -f2-)
+    if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+        for _d in "$_hypr_base"/*/; do
+            [ -f "${_d}hyprland.lock" ] || continue
+            _s=$(basename "$_d")
+            export HYPRLAND_INSTANCE_SIGNATURE="$_s"
+            break
+        done
+    fi
+    unset _hypr_base _s _d
+fi
+
 WP_DIR="${WP_DIR:-$HOME/.local/share/wallpapers}"
 STATE="$HOME/.config/mkos/wallpaper.state"
 CONF="$HOME/.config/hypr/hyprpaper.conf"
@@ -115,7 +138,7 @@ stop_procs() {
 
 show_still() {
     stop_procs -x mpvpaper
-    if write_conf "$1" || ! pgrep -x hyprpaper >/dev/null; then
+    if write_conf "$1" || ! hyprctl hyprpaper listactive >/dev/null 2>&1; then
         pkill -x hyprpaper 2>/dev/null && sleep 0.3
         setsid -f hyprpaper >/dev/null 2>&1
     fi
@@ -152,21 +175,23 @@ has_layer() {    # <monitor> <namespace>
 
 show_live() {    # <video> [force]
     command -v mpvpaper >/dev/null || die "mpvpaper is not installed (yay -S mpvpaper)"
-    pkill -x hyprpaper 2>/dev/null
-    # Ensure any running mpvpaper instances are stopped first to prevent duplicate decoders
-    stop_procs -x mpvpaper
-    # Real screens only. A screen shared to another PC (HEADLESS-n) got the
-    # moving wallpaper too, so its picture changed every frame and the
-    # capture and encoder never rested (~25 % CPU for a background nobody
-    # needs to see move). With no shared screen this is the same as ALL.
-    local outs
+    pkill -x hyprpaper 2>/dev/null || true
+    # Real screens only. A screen shared to another PC (HEADLESS-n) gets a
+    # 0%-CPU still via paint_headless_still so it stays crisp without forcing
+    # continuous video captures. Use explicit output names (never ALL) so newly
+    # created HEADLESS-* outputs never inherit live playback.
+    local outs o
     outs=$(hyprctl -j monitors 2>/dev/null | python3 -c 'import json,sys
 print(" ".join(m["name"] for m in json.load(sys.stdin) if not m["name"].startswith("HEADLESS")))' 2>/dev/null)
-    if [ -z "$outs" ] || ! hyprctl -j monitors 2>/dev/null | grep -q '"HEADLESS-'; then
-        setsid -f "${MPV_ENV[@]}" mpvpaper -p -o "$MPV_OPTS" ALL "$1" >/dev/null 2>&1
-    else
-        for o in $outs; do setsid -f "${MPV_ENV[@]}" mpvpaper -p -o "$MPV_OPTS" "$o" "$1" >/dev/null 2>&1; done
+    if [ "${2:-}" = force ] || pgrep -af "mpvpaper.* ALL " >/dev/null 2>&1; then
+        stop_procs -x mpvpaper
     fi
+    for o in $outs; do
+        if ! pgrep -f "mpvpaper.* $o $1\$" >/dev/null 2>&1; then
+            pkill -f "mpvpaper.* $o " 2>/dev/null || true
+            setsid -f "${MPV_ENV[@]}" mpvpaper -p -o "$MPV_OPTS" "$o" "$1" >/dev/null 2>&1
+        fi
+    done
     paint_headless_still
     return 0
 }
@@ -212,13 +237,23 @@ cmd_suspend() {
 }
 
 cmd_restore() {
-    local share_paused="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mkos-share/wp_paused"
+    local share_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mkos-share"
+    local share_paused="$share_dir/wp_paused"
     if [ -f "$share_paused" ]; then
-        cmd_suspend
-        return 0
+        local paused_active=""
+        if pgrep -f "gst-launch-1.0.*tcpclientsrc" >/dev/null 2>&1; then
+            paused_active=1
+        elif [ -f "$share_dir/capture.pid" ] && kill -0 "$(cat "$share_dir/capture.pid" 2>/dev/null)" 2>/dev/null \
+             && [ "$(cat "$share_dir/mode" 2>/dev/null)" = mirror ]; then
+            paused_active=1
+        fi
+        if [ -n "$paused_active" ]; then
+            cmd_suspend
+            return 0
+        fi
+        rm -f "$share_paused"
     fi
     load_state
-    paint_headless_still
     if [ "$mode" = live ] && [ -f "$live" ] && command -v mpvpaper >/dev/null && playable "$live"; then
         show_live "$live" "$([ "${1:-}" = --force ] && echo force)"
         return
