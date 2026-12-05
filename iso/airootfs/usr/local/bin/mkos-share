@@ -28,7 +28,11 @@ set -euo pipefail
 # Drop privileges if invoked with sudo so state files and processes belong to the desktop user
 if [ "$(id -u)" -eq 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ]; then
     u_uid=$(id -u "$SUDO_USER")
-    exec sudo -u "$SUDO_USER" env XDG_RUNTIME_DIR="/run/user/$u_uid" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" HYPRLAND_INSTANCE_SIGNATURE="${HYPRLAND_INSTANCE_SIGNATURE:-$(ls -t /run/user/"$u_uid"/hypr 2>/dev/null | head -1)}" PATH="$PATH" "$0" "$@"
+    his="${HYPRLAND_INSTANCE_SIGNATURE:-}"
+    if [ -z "$his" ]; then
+        for d in /run/user/"$u_uid"/hypr/*/; do [ -f "${d}hyprland.lock" ] && { his=$(basename "$d"); break; }; done
+    fi
+    exec sudo -u "$SUDO_USER" env XDG_RUNTIME_DIR="/run/user/$u_uid" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-1}" HYPRLAND_INSTANCE_SIGNATURE="$his" PATH="$PATH" "$0" "$@"
 fi
 
 STATE_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mkos-share"
@@ -1022,7 +1026,15 @@ cmd_desk() {
 
     local my_ip; my_ip=$(ip -4 -br addr show "$iface" | awk '{print $3}' | cut -d/ -f1)
     local port; port=$(cat "$PORT_FILE" 2>/dev/null || echo "$DEFAULT_PORT")
-    local env_snip='U=$(id -u); export XDG_RUNTIME_DIR=/run/user/$U WAYLAND_DISPLAY=$(ls /run/user/$U | grep -m1 -E "^wayland-[0-9]+$") HYPRLAND_INSTANCE_SIGNATURE=$(ls -t /run/user/$U/hypr | head -1);'
+    # "newest by mtime" picked a dead, crashed-and-left-behind signature dir
+    # over the real one more than once — its log file kept getting touched
+    # after the crash, so it looked "newer" than the directory that actually
+    # still has hyprland.lock (written only by the live instance). Querying
+    # that dead socket failed silently and every fallback kicked in (a 60Hz
+    # default instead of this screen's real refresh, "auto" positions,
+    # tiled-not-fullscreen viewers) — all of today's "it looks worse than
+    # before" reports traced back to this one wrong directory pick.
+    local env_snip='U=$(id -u); export XDG_RUNTIME_DIR=/run/user/$U WAYLAND_DISPLAY=$(ls /run/user/$U | grep -m1 -E "^wayland-[0-9]+$") HYPRLAND_INSTANCE_SIGNATURE=$(for d in /run/user/$U/hypr/*/; do [ -f "${d}hyprland.lock" ] && { basename "$d"; break; }; done);'
     ssh "${ssh_opts[@]}" "$p_user@$p_ip"         "$env_snip mkos-share disconnect >/dev/null 2>&1; (setsid mkos-share connect $my_ip:$port > /tmp/mkos-desk-view.out 2>&1 </dev/null &)"         || { cmd_stop >/dev/null 2>&1; die "could not start the picture on $p_host"; }
 
     # ── wait for the extra display to actually appear ──
