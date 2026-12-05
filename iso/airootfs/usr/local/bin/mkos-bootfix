@@ -28,6 +28,14 @@ case "${1:-}" in
 esac
 
 if [ "$MODE" = install ]; then
+    # the pre-rename unit pointed at /usr/local/bin/praxis-bootfix, which no
+    # longer exists — left behind it fails at every startup (203/EXEC)
+    if [ -e /etc/systemd/system/praxis-bootfix.service ]; then
+        systemctl disable praxis-bootfix.service >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/praxis-bootfix.service \
+              /etc/systemd/system/multi-user.target.wants/praxis-bootfix.service
+        systemctl reset-failed praxis-bootfix.service 2>/dev/null || true
+    fi
     cat >/etc/systemd/system/mkos-bootfix.service <<'EOF'
 [Unit]
 Description=Keep MKOS first in the firmware boot order
