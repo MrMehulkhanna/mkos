@@ -817,6 +817,27 @@ def cursor_send(peer: str, output: str, hz: int = 240) -> int:
     last = None
     mon, mon_t = None, 0.0
     period = 1.0 / hz
+    # Hiding/showing the real pointer is a config eval that takes 20-36 ms.
+    # Done inline, the position stream stopped for that long on every
+    # crossing and the viewer's pointer froze right at the screen edge, so
+    # it runs on its own thread, always applying the latest wanted state.
+    want = [None]
+    wake = threading.Event()
+
+    def apply_hidden() -> None:
+        cur = None
+        while True:
+            wake.wait()
+            wake.clear()
+            v = want[0]
+            if v is not None and v != cur:
+                try:
+                    _hypr(b"eval hl.config({ cursor = { invisible = %s } })" % (b"true" if v else b"false"))
+                    cur = v
+                except OSError:
+                    pass
+
+    threading.Thread(target=apply_hidden, daemon=True).start()
     try:
         while True:
             t0 = time.monotonic()
@@ -831,7 +852,8 @@ def cursor_send(peer: str, output: str, hz: int = 240) -> int:
             lx, ly = c["x"] - mon["x"], c["y"] - mon["y"]
             inside = 0 <= lx < lw and 0 <= ly < lh
             if inside != hidden:
-                _hypr(b"eval hl.config({ cursor = { invisible = %s } })" % (b"true" if inside else b"false"))
+                want[0] = inside
+                wake.set()
                 hidden = inside
             # in the shared screen's own pixels, which the viewer shows 1:1
             # last field: the pointer's size on that screen, so the viewer
