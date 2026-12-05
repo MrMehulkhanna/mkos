@@ -12,7 +12,7 @@ OverlayWindow {
     id: win
     name: "settings"
     onOpened: { HyprOpts.refresh(); Power.refreshProfile(); Wallpaper.refresh(); Aios.refreshWanted++; Aios.refresh(); sysinfo.running = true; binds.running = true }
-    onOpenChanged: if (!open) { Aios.refreshWanted = Math.max(0, Aios.refreshWanted - 1); Net.stopScan(); Net.setDiscovering(false); win.wifiPskFor = "" }
+    onOpenChanged: if (!open) { Aios.refreshWanted = Math.max(0, Aios.refreshWanted - 1); Net.stopWifiScan(); Net.setDiscovering(false); win.wifiPskFor = "" }
 
     property string wifiPskFor: ""
     readonly property var sections: [
