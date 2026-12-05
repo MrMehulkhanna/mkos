@@ -551,6 +551,12 @@ m=[m for m in json.load(sys.stdin) if m["name"]==sys.argv[1]][0]; print(m["width
             ! audioconvert ! audioresample ! "audio/x-raw,format=S16BE,rate=48000,channels=2"
             ! rtpL16pay mtu=1400 ! rtpstreampay ! tcpserversink host=127.0.0.1 port=$(( inner + 1 )) sync=false)
     fi
+    # BGRx -> Y444 on the GPU (CUDA) right before NVENC. On the CPU this one
+    # step took ~3 cores at 1080p165 and made the whole desktop, cursor
+    # included, stutter while sharing; on the GPU it is ~0.5 of a core.
+    local conv='videoconvert n-threads=8 dither=0 ! video/x-raw,format=Y444,colorimetry=1:4:7:1'
+    gst-inspect-1.0 cudaconvert >/dev/null 2>&1 \
+        && conv='cudaupload ! cudaconvert ! video/x-raw(memory:CUDAMemory),format=Y444,colorimetry=1:4:7:1'
     info "encoding on the GPU: ${w}x${h} 4:4:4 at $fps fps, $br"
     echo hevc-rtp > "$STATE_DIR/codec"
     # RTP, not MPEG-TS: every RTP frame ends with a marker, so the viewer
@@ -561,7 +567,7 @@ m=[m for m in json.load(sys.stdin) if m["name"]==sys.argv[1]][0]; print(m["width
         filesrc location="$FIFO" blocksize=$(( w * h * 4 )) \
         ! rawvideoparse width="$w" height="$h" format=bgrx framerate="$fps/1" \
         ! queue leaky=downstream max-size-buffers=2 max-size-time=12000000 max-size-bytes=0 \
-        ! videoconvert n-threads=8 dither=0 ! "video/x-raw,format=Y444,colorimetry=1:4:7:1" \
+        ! $conv \
         ! nvh265enc preset=p1 tune=ultra-low-latency zerolatency=true bframes=0 \
             gop-size=$(( fps * 2 )) rc-mode=cbr bitrate="$kbps" \
             vbv-buffer-size=$(( kbps * 8 / fps )) spatial-aq=false \
