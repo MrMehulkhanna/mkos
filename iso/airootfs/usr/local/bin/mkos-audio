@@ -9,6 +9,7 @@
 #    mkos-audio together NAME...   play on several speakers at once, in sync
 #    mkos-audio all        every connected speaker together, in sync
 #    mkos-audio single     back to one speaker
+#    mkos-audio delay MS   external speakers in the group play MS later (echo fix)
 #
 #  "together" uses PipeWire's combine-stream with latency compensation: every
 #  speaker reports how far behind it plays (HDMI buffers more than the
@@ -27,6 +28,21 @@ import json, sys
 for s in json.load(sys.stdin):
     if s["name"] != "mkos-together":
         print(s["name"] + "\t" + s.get("description", s["name"]))'
+}
+
+# extra latency on every output of the together group but the built-in speaker
+apply_delay() {
+    local us=$(( $1 * 1000 ))
+    pactl -f json list sinks 2>/dev/null | python3 -c '
+import json, sys, re
+conf = open(sys.argv[1]).read() if sys.argv[1] else ""
+members = set(re.findall(r"node.name = \"([^\"]+)\"", conf))
+for s in json.load(sys.stdin):
+    if s["name"] in members and s["name"] != "mkos-together" and "Speaker" not in (s.get("active_port") or ""):
+        print(s["properties"].get("device.name", ""), s.get("active_port") or "")' "$TOGETHER_CONF" 2>/dev/null |
+    while read -r card port; do
+        [ -n "$card" ] && [ -n "$port" ] && pactl set-port-latency-offset "$card" "$port" "$us" 2>/dev/null || true
+    done
 }
 
 restart_audio() {
@@ -152,6 +168,18 @@ for s in json.load(sys.stdin):
         rm -f "$TOGETHER_CONF" "$HOME/.config/mkos/audio-together"
         echo "Back to one speaker."
         ;;
+    delay)
+        # A monitor's own speakers play later than the driver reports (the
+        # screen buffers sound to match its picture), so compensation alone
+        # leaves an echo. Add that extra time to every output in the group
+        # except the laptop's own speaker; compensation then holds the
+        # laptop back by the same amount.
+        ms=${2:-}
+        [[ "$ms" =~ ^[0-9]+$ ]] && [ "$ms" -le 300 ] || { echo "usage: mkos-audio delay MS   (0-300, extra delay of external speakers)" >&2; exit 1; }
+        apply_delay "$ms"
+        mkdir -p "$HOME/.config/mkos"; echo "$ms" > "$HOME/.config/mkos/audio-delay-ms"
+        echo "external speakers set $ms ms later; the laptop speaker waits for them"
+        ;;
     restore)
         # at login: something (a device appearing, an app) can pick another
         # default; put the combined output back if the user chose it
@@ -159,6 +187,7 @@ for s in json.load(sys.stdin):
         pgrep -f "pipewire -c $TOGETHER_CONF" >/dev/null || { setsid pipewire -c "$TOGETHER_CONF" >/dev/null 2>&1 & }
         for _ in $(seq 1 50); do pactl list short sinks 2>/dev/null | grep -q "$TOGETHER_SINK" && break; sleep 0.2; done
         pactl set-default-sink "$TOGETHER_SINK" 2>/dev/null || true
+        [ -s "$HOME/.config/mkos/audio-delay-ms" ] && apply_delay "$(cat "$HOME/.config/mkos/audio-delay-ms")"
         ;;
     delay)
         # mkos-audio delay NAME MS: a speaker that plays late by itself (a
