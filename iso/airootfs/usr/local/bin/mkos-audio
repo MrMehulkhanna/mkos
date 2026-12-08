@@ -80,6 +80,19 @@ for s in json.load(sys.stdin):
         shift
         [ $# -ge 2 ] || { echo "pick at least two speakers (mkos-audio list)" >&2; exit 1; }
         known=$(list_sinks | cut -f1)
+        # Outputs with nothing plugged in (unused HDMI/DisplayPort sockets)
+        # still show in Settings' picker; ticking them put dead outputs in
+        # the group, where they only throw off the latency compensation.
+        dead=$(pactl -f json list sinks 2>/dev/null | python3 -c '
+import json, sys
+for s in json.load(sys.stdin):
+    ports = {p["name"]: p.get("availability", "") for p in s.get("ports", [])}
+    if ports and ports.get(s.get("active_port") or "", "") == "not available":
+        print(s["name"])')
+        live=()
+        for n in "$@"; do grep -qxF "$n" <<<"$dead" && echo "skipping $n: nothing is plugged in there" >&2 || live+=("$n"); done
+        set -- "${live[@]}"
+        [ $# -ge 2 ] || { echo "only one connected speaker picked" >&2; exit 1; }
         rules=""
         for n in "$@"; do
             grep -qxF "$n" <<<"$known" || { echo "no speaker called $n" >&2; exit 1; }
