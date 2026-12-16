@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="100%" height="100%">
+  <rect x="0" y="0" width="64" height="64" rx="8" fill="#050505"/>
+  <!-- circle frame with a gap, hand-drawn marker feel -->
+  <path d="M46 14 A20 20 0 1 0 50 44"
+        fill="none" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- MK monogram, bold rounded strokes -->
+  <path d="M15 42 V22 L24 32 L33 22 V42"
+        fill="none" stroke="#ffffff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M33 42 V22 M33 33 L45 22 M33 33 L45 44"
+        fill="none" stroke="#ffffff" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- status dot, in the gap of the ring -->
+  <circle cx="48" cy="29" r="2.6" fill="#ff5a1f"/>
+</svg>
