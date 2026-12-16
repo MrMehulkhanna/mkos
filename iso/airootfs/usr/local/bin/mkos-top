@@ -65,8 +65,21 @@ def snapshot():
     return out
 
 
+# MKOS's own desktop pieces by what they are to the user, not by the
+# toolkit or program they happen to be built with
+FRIENDLY = {"quickshell": "MKOS Desktop", "qs": "MKOS Desktop", "Hyprland": "MKOS Window Manager",
+            "hyprpaper": "MKOS Wallpaper", "mpvpaper": "MKOS Live Wallpaper", "swaync": "MKOS Notifications",
+            "hypridle": "MKOS Idle & Lock", "hyprlock": "MKOS Lock Screen"}
+
+
 def describe(pid, comm):
     """A readable name: 'chrome (renderer)', 'python3 server.py', 'firefox (tab)'."""
+    if comm in FRIENDLY:
+        try:
+            joined = " ".join(a.decode(errors="replace") for a in read(f"/proc/{pid}/cmdline", "rb").split(b"\0") if a)
+        except OSError:
+            joined = ""
+        return FRIENDLY[comm], joined[:400]
     try:
         argv = [a.decode(errors="replace") for a in read(f"/proc/{pid}/cmdline", "rb").split(b"\0") if a]
     except OSError:

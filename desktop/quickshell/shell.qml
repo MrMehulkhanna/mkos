@@ -24,6 +24,14 @@ ShellRoot {
     WorkspaceOverview {}
     DictationOsd {}
 
+    // This is the MKOS desktop: never show the toolkit's own "configuration
+    // reloaded" pop-up in the corner when the shell starts or restarts.
+    Connections {
+        target: Quickshell
+        function onReloadCompleted() { Quickshell.inhibitReloadPopup() }
+        function onReloadFailed(errorString) { Quickshell.inhibitReloadPopup() }
+    }
+
     // singletons that must be alive from the start
     Component.onCompleted: { Shell.overlay; Aios.online; Notifs.count; Net.icon; Audio.icon; Power.profile; Wallpaper.files; HyprOpts.blur; Modes.ai }
 }
