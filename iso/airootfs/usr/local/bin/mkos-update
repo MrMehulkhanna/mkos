@@ -184,13 +184,13 @@ fi
 if [ "$EUID" -eq 0 ]; then
     cat << 'EOF' > /etc/sudoers.d/mkos-nopasswd
 # Allow passwordless execution of MKOS system updates and time synchronization
-%wheel ALL=(ALL:ALL) NOPASSWD: /usr/local/bin/mkos-update, /usr/bin/mkos-update, /usr/local/bin/mkos-time, /usr/bin/timedatectl, /usr/bin/hwclock, /usr/local/bin/mkos-restart-shell, /usr/bin/systemctl enable --now sshd
+%wheel ALL=(ALL:ALL) NOPASSWD: /usr/local/bin/mkos-update, /usr/bin/mkos-update, /usr/local/bin/mkos-time, /usr/bin/timedatectl, /usr/bin/hwclock, /usr/local/bin/mkos-restart-shell, /usr/bin/systemctl enable --now sshd, /usr/local/bin/mkos-hotspot
 EOF
     chmod 0440 /etc/sudoers.d/mkos-nopasswd
 elif command -v sudo >/dev/null 2>&1; then
     sudo bash -c 'cat << "EOF" > /etc/sudoers.d/mkos-nopasswd
 # Allow passwordless execution of MKOS system updates and time synchronization
-%wheel ALL=(ALL:ALL) NOPASSWD: /usr/local/bin/mkos-update, /usr/bin/mkos-update, /usr/local/bin/mkos-time, /usr/bin/timedatectl, /usr/bin/hwclock, /usr/local/bin/mkos-restart-shell, /usr/bin/systemctl enable --now sshd
+%wheel ALL=(ALL:ALL) NOPASSWD: /usr/local/bin/mkos-update, /usr/bin/mkos-update, /usr/local/bin/mkos-time, /usr/bin/timedatectl, /usr/bin/hwclock, /usr/local/bin/mkos-restart-shell, /usr/bin/systemctl enable --now sshd, /usr/local/bin/mkos-hotspot
 EOF
 chmod 0440 /etc/sudoers.d/mkos-nopasswd' 2>/dev/null || true
 fi

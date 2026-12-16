@@ -982,6 +982,73 @@ OverlayWindow {
             }
             SettingRow { label: "Connectivity"; description: Net.online ? "Internet reachable" : "Limited or offline"
                 Btn { icon: "gear"; label: "Network Manager"; onClicked: { Shell.run("nm-connection-editor"); Shell.closeAll() } } }
+
+            // ── hotspot (mkos-hotspot): shares this PC's internet, keeps its own Wi-Fi ──
+            QtObject {
+                id: hotspot
+                property bool isOn: false
+                property bool busy: false
+                property string ssid: ""
+                property string password: ""
+                property int clients: 0
+                property string error: ""
+            }
+            Process {
+                id: hsStatus
+                command: ["sudo", "-n", "/usr/local/bin/mkos-hotspot", "status"]
+                running: true
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        const kv = {}
+                        for (const l of this.text.split("\n")) { const i = l.indexOf("="); if (i > 0) kv[l.slice(0, i)] = l.slice(i + 1) }
+                        hotspot.isOn = kv.state === "on"
+                        hotspot.ssid = kv.ssid || ""
+                        hotspot.password = kv.password || ""
+                        hotspot.clients = parseInt(kv.clients || "0") || 0
+                    }
+                }
+            }
+            Timer { interval: 4000; repeat: true; running: hotspot.isOn; onTriggered: hsStatus.running = true }
+            Process {
+                id: hsAction
+                property string verb: "on"
+                command: ["sudo", "-n", "/usr/local/bin/mkos-hotspot", verb]
+                stderr: StdioCollector { onStreamFinished: hotspot.error = this.text.trim() }
+                onExited: { hotspot.busy = false; hsStatus.running = true }
+            }
+            H { text: "HOTSPOT" }
+            SettingRow {
+                label: "Wi-Fi hotspot"
+                description: hotspot.busy ? "Working…"
+                    : hotspot.error && !hotspot.isOn ? hotspot.error.replace(/^mkos-hotspot: /, "")
+                    : hotspot.isOn ? hotspot.clients + (hotspot.clients === 1 ? " device" : " devices") + " connected · this PC stays on its Wi-Fi"
+                    : "Share this PC's internet with your phone or another PC"
+                Toggle {
+                    checked: hotspot.isOn
+                    enabled: !hotspot.busy
+                    onToggled: v => { hotspot.busy = true; hotspot.error = ""; hsAction.verb = v ? "on" : "off"; hsAction.running = true }
+                }
+            }
+            SettingRow {
+                visible: hotspot.ssid !== ""
+                label: hotspot.ssid
+                description: "Password  " + (showHsPw.active ? hotspot.password : "••••••••••••")
+                Row {
+                    spacing: 8
+                    IconButton {
+                        id: showHsPw
+                        property bool active: false
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: active ? "eye-off" : "eye"
+                        onClicked: active = !active
+                    }
+                    Btn {
+                        icon: "refresh-cw"; label: "New password"
+                        enabled: !hotspot.busy
+                        onClicked: { hotspot.busy = true; hsAction.verb = "new-password"; hsAction.running = true }
+                    }
+                }
+            }
             H { text: "NETWORKS" }
             Repeater {
                 model: Net.wifiNetworks.slice().sort((a, b) => (b.connected - a.connected) || (b.signalStrength - a.signalStrength))

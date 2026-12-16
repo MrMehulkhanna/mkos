@@ -196,6 +196,9 @@ check "updater applies network hardening" grep -q 'mkos-harden' "$B/mkos-update"
 check "ssh hardening turns password login off" grep -q '^PasswordAuthentication no' "$B/mkos-harden"
 check "firewall never trusts link-local from Wi-Fi" grep -q 'ip saddr 169.254.0.0/16 iifname != "wl\*" accept' "$B/mkos-harden"
 check "updater keeps the sshd-enable sudo rule" grep -q 'restart-shell, /usr/bin/systemctl enable --now sshd' "$B/mkos-update"
+check "hotspot packages are in the ISO" bash -c "grep -qx hostapd '$REPO/iso/packages.x86_64' && grep -qx dnsmasq '$REPO/iso/packages.x86_64'"
+check "hotspot may run without a password" grep -q 'mkos-hotspot' "$REPO/iso/airootfs/etc/sudoers.d/mkos-nopasswd"
+check "firewall lets hotspot devices get addresses" grep -q 'iifname "mkosap0" udp dport { 53, 67 } accept' "$B/mkos-harden"
 
 printf '\n\033[1m%d passed, %d failed\033[0m\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

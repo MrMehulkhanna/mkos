@@ -50,6 +50,9 @@ table inet mkos_firewall {
         udp sport 547 udp dport 546 accept
         meta l4proto { icmp, ipv6-icmp } accept
         udp dport 5353 accept
+        # devices on this PC's hotspot (mkos-hotspot): addresses and name lookups
+        iifname "mkosap0" udp dport { 53, 67 } accept
+        iifname "mkosap0" tcp dport 53 accept
     }
 }
 EOF
