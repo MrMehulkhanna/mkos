@@ -111,12 +111,30 @@ local function file_exists(path)
   return false
 end
 
+-- an Intel/AMD GPU next to the NVIDIA one (a hybrid laptop)
+local function has_integrated_gpu()
+  for i = 0, 7 do
+    local f = io.open("/sys/class/drm/card" .. i .. "/device/vendor", "r")
+    if f then
+      local v = f:read("*l"); f:close()
+      if v == "0x8086" or v == "0x1002" then return true end
+    end
+  end
+  return false
+end
+
 if file_exists("/dev/nvidia0") or file_exists("/sys/module/nvidia") then
-  hl.env("LIBVA_DRIVER_NAME", "nvidia")
-  hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
   hl.env("NVD_BACKEND", "direct")
   hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
   hl.env("AQ_FORCE_LINEAR_BLIT", "0")
+  -- Only where NVIDIA is the sole GPU. On a hybrid laptop these sent every
+  -- X11 app and all video decoding to the NVIDIA GPU, so it never slept —
+  -- several watts on battery for nothing. There the integrated GPU draws the
+  -- desktop and NVIDIA wakes only for what asks for it (prime-run, games).
+  if not has_integrated_gpu() then
+    hl.env("LIBVA_DRIVER_NAME", "nvidia")
+    hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
+  end
 end
 
 

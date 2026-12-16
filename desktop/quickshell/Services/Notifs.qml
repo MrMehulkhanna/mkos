@@ -14,7 +14,9 @@ Singleton {
 
     Process {
         id: sub
-        command: ["swaync-client", "-s"]
+        // dies with the shell: left behind at logout it kept listening to
+        // swaync forever and held every old session open ("closing")
+        command: ["setpriv", "--pdeathsig", "TERM", "swaync-client", "-s"]
         running: true
         stdout: SplitParser {
             onRead: line => {

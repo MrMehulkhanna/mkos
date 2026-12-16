@@ -66,6 +66,7 @@ mkos_copy_assets() {
              /etc/systemd/system/rescue.service.d/override.conf \
              /etc/wireplumber/wireplumber.conf.d/50-speaker-priority.conf \
              /etc/udev/rules.d/90-backlight.rules \
+             /etc/udev/rules.d/80-mkos-nvidia-pm.rules \
              /etc/modprobe.d/nvidia.conf \
              /etc/security/faillock.conf \
              /etc/sudoers.d/mkos-nopasswd \
