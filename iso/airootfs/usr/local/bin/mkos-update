@@ -184,13 +184,13 @@ fi
 if [ "$EUID" -eq 0 ]; then
     cat << 'EOF' > /etc/sudoers.d/mkos-nopasswd
 # Allow passwordless execution of MKOS system updates and time synchronization
-%wheel ALL=(ALL:ALL) NOPASSWD: /usr/local/bin/mkos-update, /usr/bin/mkos-update, /usr/local/bin/mkos-time, /usr/bin/timedatectl, /usr/bin/hwclock, /usr/local/bin/mkos-restart-shell
+%wheel ALL=(ALL:ALL) NOPASSWD: /usr/local/bin/mkos-update, /usr/bin/mkos-update, /usr/local/bin/mkos-time, /usr/bin/timedatectl, /usr/bin/hwclock, /usr/local/bin/mkos-restart-shell, /usr/bin/systemctl enable --now sshd
 EOF
     chmod 0440 /etc/sudoers.d/mkos-nopasswd
 elif command -v sudo >/dev/null 2>&1; then
     sudo bash -c 'cat << "EOF" > /etc/sudoers.d/mkos-nopasswd
 # Allow passwordless execution of MKOS system updates and time synchronization
-%wheel ALL=(ALL:ALL) NOPASSWD: /usr/local/bin/mkos-update, /usr/bin/mkos-update, /usr/local/bin/mkos-time, /usr/bin/timedatectl, /usr/bin/hwclock, /usr/local/bin/mkos-restart-shell
+%wheel ALL=(ALL:ALL) NOPASSWD: /usr/local/bin/mkos-update, /usr/bin/mkos-update, /usr/local/bin/mkos-time, /usr/bin/timedatectl, /usr/bin/hwclock, /usr/local/bin/mkos-restart-shell, /usr/bin/systemctl enable --now sshd
 EOF
 chmod 0440 /etc/sudoers.d/mkos-nopasswd' 2>/dev/null || true
 fi
@@ -453,6 +453,8 @@ if [ -d "$SRC_REPO/iso/airootfs/usr/local/bin" ]; then
     elif command -v sudo >/dev/null 2>&1; then
         sudo chmod 755 /usr/local/bin/mkos* /usr/local/bin/aios* 2>/dev/null || true
     fi
+    # firewall, SSH keys only, LLMNR off — also for PCs installed before these existed
+    as_root /usr/local/bin/mkos-harden >/dev/null 2>&1 && success "Network hardening applied" || warn "Could not apply mkos-harden"
     # Ensure branding and os-release symlink
     if [ -f "$SRC_REPO/iso/airootfs/usr/lib/mkos/os-release" ]; then
         if [ "$EUID" -eq 0 ]; then

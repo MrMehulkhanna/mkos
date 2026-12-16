@@ -528,6 +528,8 @@ fi
 
 for s in $SERVICES $EXTRA_SERVICES; do systemctl enable "$s" 2>/dev/null || echo "note: could not enable $s"; done
 systemctl enable docker.socket 2>/dev/null || true
+# firewall (incoming only from the direct cable and Tailscale), SSH keys only, LLMNR off
+/usr/local/bin/mkos-harden >/dev/null 2>&1 || echo "note: could not apply mkos-harden"
 
 # Identity. Without this an installed system calls itself Arch Linux
 # everywhere it is asked — the boot menu entry, the Settings About page,

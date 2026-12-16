@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# mkos-harden — close what an MKOS PC exposes to the network it is on.
+#
+#   sudo mkos-harden          apply (safe to run again; the installer and
+#                             mkos-update both run it)
+#   sudo mkos-harden status   show what is open and what is blocked
+#   sudo mkos-harden off      remove the firewall (SSH stays keys-only)
+#
+# On a shared network (campus or café Wi-Fi) everything a PC listens on is
+# reachable by everyone else on it. MKOS listens for SSH and, while sharing,
+# for screen/mouse/clipboard pairing — so this:
+#   * firewall: incoming connections only from the direct cable (link-local
+#     169.254.x.x / fe80::), Tailscale, and replies to this PC's own traffic;
+#     everything else from Wi-Fi or the internet is dropped. Outgoing is
+#     untouched. Its own nftables table, so Tailscale's rules keep working.
+#   * SSH: keys only, never passwords, never root — the desktop user has
+#     passwordless sudo, so one guessed password would be root.
+#   * LLMNR off: name broadcasts anyone on the network could answer.
+set -euo pipefail
+
+[ "$EUID" -eq 0 ] || exec sudo "$0" "$@"
+
+NFT=/etc/mkos/firewall.nft
+UNIT=/etc/systemd/system/mkos-firewall.service
+
+write_rules() {
+    install -d -m755 /etc/mkos
+    cat >"$NFT" <<'EOF'
+# written by mkos-harden — incoming only from the direct cable and Tailscale
+table inet mkos_firewall
+delete table inet mkos_firewall
+table inet mkos_firewall {
+    chain input {
+        type filter hook input priority filter - 10; policy drop;
+        ct state established,related accept
+        ct state invalid drop
+        iif lo accept
+        # the PC on the other end of the direct cable (screen share, mouse,
+        # clipboard, mkos-remote): link-local addresses never come from the
+        # internet or a router. Never on Wi-Fi: anyone there can give
+        # themselves a link-local address.
+        ip saddr 169.254.0.0/16 iifname != "wl*" accept
+        ip6 saddr fe80::/10 iifname != "wl*" accept
+        # Tailscale: its own interface and its WireGuard port
+        iifname "tailscale0" accept
+        udp dport 41641 accept
+        # what the network itself needs: addresses (DHCP), ping/IPv6
+        # neighbour discovery, and mDNS for printers and casting
+        udp sport 67 udp dport 68 accept
+        udp sport 547 udp dport 546 accept
+        meta l4proto { icmp, ipv6-icmp } accept
+        udp dport 5353 accept
+    }
+}
+EOF
+    chmod 644 "$NFT"
+    cat >"$UNIT" <<EOF
+[Unit]
+Description=MKOS firewall (incoming only from the direct cable and Tailscale)
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/nft -f $NFT
+ExecStop=-/usr/bin/nft delete table inet mkos_firewall
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+
+write_ssh() {
+    install -d -m755 /etc/ssh/sshd_config.d
+    # 10- sorts before 99-archlinux.conf, and sshd keeps the first value it reads
+    cat >/etc/ssh/sshd_config.d/10-mkos-hardening.conf <<'EOF'
+# written by mkos-harden: keys only (the desktop user has passwordless sudo)
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+EOF
+}
+
+write_resolved() {
+    install -d -m755 /etc/systemd/resolved.conf.d
+    printf '# written by mkos-harden\n[Resolve]\nLLMNR=no\n' >/etc/systemd/resolved.conf.d/10-mkos.conf
+}
+
+in_chroot() { [ "$(stat -c %d:%i /)" != "$(stat -c %d:%i /proc/1/root/. 2>/dev/null)" ]; }
+
+case "${1:-apply}" in
+    apply)
+        write_rules; write_ssh; write_resolved
+        if in_chroot; then
+            systemctl enable mkos-firewall.service >/dev/null 2>&1 || true
+        else
+            systemctl daemon-reload
+            systemctl enable --now mkos-firewall.service >/dev/null
+            systemctl restart mkos-firewall.service
+            sshd -t && { systemctl try-reload-or-restart sshd 2>/dev/null || true; }
+            systemctl try-restart systemd-resolved 2>/dev/null || true
+        fi
+        echo "firewall on: incoming only from the direct cable and Tailscale"
+        echo "ssh: keys only, no root login"
+        echo "llmnr: off"
+        ;;
+    status)
+        systemctl is-active mkos-firewall.service >/dev/null && echo "firewall: on" || echo "firewall: off"
+        echo "ssh password login: $(sshd -T 2>/dev/null | awk 'tolower($1)=="passwordauthentication"{print $2}')"
+        echo "listening beyond this PC:"
+        ss -tulnH | awk '$5 !~ /^(127\.|\[::1\]|::1)/ {print "  " $1, $5}' | sort -u
+        ;;
+    off)
+        systemctl disable --now mkos-firewall.service >/dev/null 2>&1 || true
+        echo "firewall off (ssh stays keys-only)"
+        ;;
+    *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

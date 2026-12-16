@@ -191,6 +191,11 @@ check "updater never rewrites the mkinitcpio MODULES line in place" \
     bash -c "! grep -E \"sed -i 's/\\^MODULES=\" '$B/mkos-update' '$B/mkos-install-engine'"
 check "updater verifies boot images after rebuilding" grep -q 'initramfs_ok' "$B/mkos-update"
 check "installer refuses a boot menu without root=" grep -q "refusing to finish" "$B/mkos-install-engine"
+check "installer applies network hardening" grep -q '/usr/local/bin/mkos-harden' "$B/mkos-install-engine"
+check "updater applies network hardening" grep -q 'mkos-harden' "$B/mkos-update"
+check "ssh hardening turns password login off" grep -q '^PasswordAuthentication no' "$B/mkos-harden"
+check "firewall never trusts link-local from Wi-Fi" grep -q 'ip saddr 169.254.0.0/16 iifname != "wl\*" accept' "$B/mkos-harden"
+check "updater keeps the sshd-enable sudo rule" grep -q 'restart-shell, /usr/bin/systemctl enable --now sshd' "$B/mkos-update"
 
 printf '\n\033[1m%d passed, %d failed\033[0m\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
