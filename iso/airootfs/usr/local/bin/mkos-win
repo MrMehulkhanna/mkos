@@ -18,7 +18,7 @@ import json
 import subprocess
 import sys
 
-GAP = 8      # logical px around a snapped window; matches general.gaps_out
+GAP = 5      # logical px around a snapped window; matches general.gaps_out
 
 
 def hypr(*args):

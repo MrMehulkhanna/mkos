@@ -39,6 +39,8 @@ Singleton {
     property alias touchpadNaturalScroll: s.touchpadNaturalScroll // true = reverse / natural scrolling
     property alias touchpadTapToClick:    s.touchpadTapToClick    // true = tap to click
     property alias touchpadTapAndDrag:    s.touchpadTapAndDrag    // true = tap and drag
+    property alias focusFollowsMouse:     s.focusFollowsMouse     // false = focus on click (default)
+    property alias winButtons:            s.winButtons            // "left" (after the title) | "right" (bar end)
 
     // true once settings.json has been read (or found missing): services that
     // act on a saved choice at startup wait for this instead of racing the load
@@ -73,6 +75,8 @@ Singleton {
             ]
             property string barStats: "auto"           // auto | on | off
             property string wallpaper: ""
+            property bool   focusFollowsMouse: false
+            property string winButtons: "left"
             property bool   liveOnBattery: false       // keep a live (video) wallpaper playing on battery
             property bool   autoSaver: true            // Battery saver on battery, off on the charger
             property string idleMode: "screenoff"      // off | oled | screenoff — hypridle profile

@@ -113,6 +113,7 @@ Singleton {
             "decoration:blur:enabled":   `hl.config({ decoration = { blur = { enabled = ${value ? "true" : "false"} } } })`,
             "animations:enabled":        `hl.config({ animations = { enabled = ${value ? "true" : "false"} } })`,
             "decoration:active_opacity": `hl.config({ decoration = { active_opacity = ${value} } })`,
+            "input:follow_mouse":        `hl.config({ input = { follow_mouse = ${value} } })`,
         }[name]
         if (!lua) return
         Quickshell.execDetached(["hyprctl", "eval", lua])
@@ -131,4 +132,10 @@ Singleton {
         Quickshell.execDetached(["hyprctl", "eval", `hl.monitor({ output = "${output}", mode = "${mode}", position = "${position}", scale = ${scale} })`])
     }
     Component.onCompleted: refresh()
+    // hyprland.lua focuses on click; a saved "focus follows the pointer"
+    // choice is put back each time the shell starts
+    Connections {
+        target: Settings
+        function onReadyChanged() { if (Settings.ready && Settings.focusFollowsMouse) root.set("input:follow_mouse", 1) }
+    }
 }

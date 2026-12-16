@@ -167,10 +167,10 @@ hl.config({
         -- The logical workspace is small (a 2880x1620 panel at scale 2 is
         -- 1440x810), so gaps are expensive: gaps_out = 20 cost 40 px of 810,
         -- and with the bar that was over 10 % of the screen before a single
-        -- window pixel. Half the outer gap, nudge the inner one up so windows
-        -- still read as separate, and the layout breathes without the waste.
-        gaps_in  = 6,
-        gaps_out = 10,
+        -- window pixel. 5 px under the bar and 6 px between two windows is
+        -- enough to tell them apart without spending the screen on air.
+        gaps_in  = 3,
+        gaps_out = 5,
 
         border_size = 2,
 
@@ -344,7 +344,12 @@ hl.config({
         kb_options = "",
         kb_rules   = "",
 
-        follow_mouse = 1,
+        -- Focus moves on click, not on hover (like macOS and Windows). With
+        -- hover focus, reaching the bar's close button across other windows
+        -- focused them on the way, and the button closed the wrong app.
+        -- Scrolling still goes to the window under the pointer.
+        -- Settings > Windows > "Focus follows the pointer" switches back.
+        follow_mouse = 2,
 
         sensitivity = 0, -- -1.0 - 1.0, 0 means no modification.
 

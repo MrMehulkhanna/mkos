@@ -925,6 +925,13 @@ OverlayWindow {
             SettingRow { label: "Active window opacity"; description: Math.round(HyprOpts.activeOpacity * 100) + "%"
                 Slider { width: 220; icon: "eye"; value: HyprOpts.activeOpacity; valueText: ""; onMoved: v => HyprOpts.set("decoration:active_opacity", Math.max(0.5, v).toFixed(2)) } }
             SettingRow { label: "Animations"; Toggle { checked: HyprOpts.animations; onToggled: v => HyprOpts.set("animations:enabled", v ? 1 : 0) } }
+            SettingRow { label: "Window buttons"; description: "Where minimise, maximise and close sit in the top bar"
+                Segmented { options: [{ value: "left", label: "Left" }, { value: "right", label: "Right" }]
+                    value: Settings.winButtons; onSelected: v => Settings.winButtons = v } }
+            SettingRow { label: "Focus follows the pointer"
+                description: Settings.focusFollowsMouse ? "Hovering a window focuses it. The bar's buttons act on whatever the pointer last crossed."
+                                                        : "Off: a window is focused when you click it, so the bar's buttons always act on the one you are using."
+                Toggle { checked: Settings.focusFollowsMouse; onToggled: v => { Settings.focusFollowsMouse = v; HyprOpts.set("input:follow_mouse", v ? 1 : 2) } } }
             SettingRow { label: "Touchpad gestures"; description: "3-finger swipe to switch workspaces, tap-to-click, 2-finger right-click"
                 Toggle { checked: Settings.touchGestures; onToggled: v => {
                     Settings.touchGestures = v
