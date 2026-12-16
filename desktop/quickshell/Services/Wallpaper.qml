@@ -31,9 +31,19 @@ Singleton {
     // may the video play right now? (on battery only if the user allows it)
     readonly property bool liveAllowed: !UPower.onBattery || Settings.liveOnBattery
     readonly property bool liveSuspended: isLive && !liveAllowed
-    readonly property string current: isLive ? live : (still || Settings.wallpaper)
+    // a still that was deleted from the folder falls back to one that exists
+    readonly property string current: isLive ? live
+        : files.indexOf(still) >= 0 ? still
+        : files.indexOf(Settings.wallpaper) >= 0 ? Settings.wallpaper
+        : (files.find(f => f.endsWith("/mk-contour-ember.jpg")) || files[0] || still || Settings.wallpaper)
 
     function refresh() { if (!scan.running) scan.running = true }
+    // "live-mk-contour-ember.mp4" -> "Contour Ember"
+    function niceName(p) {
+        if (!p) return ""
+        return p.split("/").pop().replace(/\.[^.]+$/, "").replace(/^(live-)?mk-/, "")
+                .split(/[-_]+/).filter(w => w).map(w => w[0].toUpperCase() + w.slice(1)).join(" ")
+    }
     Process {
         id: scan
         command: ["bash", "-c", `

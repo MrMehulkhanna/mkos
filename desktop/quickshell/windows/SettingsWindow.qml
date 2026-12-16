@@ -130,8 +130,15 @@ OverlayWindow {
             width: 220
             Rectangle { anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
                 width: 1; color: Theme.border }
+            // the section list scrolls on short screens instead of running
+            // underneath the Close button
+            Flickable {
+                anchors { top: parent.top; left: parent.left; right: parent.right; bottom: sideClose.top; margins: 14; bottomMargin: 8 }
+                contentHeight: sideCol.height; clip: true
+                boundsBehavior: Flickable.StopAtBounds
             Column {
-                anchors { top: parent.top; left: parent.left; right: parent.right; margins: 14 }
+                id: sideCol
+                width: parent.width
                 spacing: 2
                 Text { text: "Settings"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontTitle; font.weight: Font.Bold; leftPadding: 8; bottomPadding: 10 }
                 Repeater {
@@ -152,7 +159,8 @@ OverlayWindow {
                     }
                 }
             }
-            IconButton { icon: "x"; label: "Close"; anchors { left: parent.left; bottom: parent.bottom; margins: 14 }
+            }
+            IconButton { id: sideClose; icon: "x"; label: "Close"; anchors { left: parent.left; bottom: parent.bottom; margins: 14 }
                 onClicked: Shell.closeAll() }
         }
 
@@ -1330,83 +1338,109 @@ OverlayWindow {
     }
 
     // ═══════════════ WALLPAPER ═══════════════
+    // A large preview of what is on the desktop now, then the collection as
+    // 16:9 tiles. Live tiles play themselves while the pointer rests on them.
     Component {
         id: wallpaper
         Column {
-            spacing: 10
-            H { text: "STILL"; topPadding: 0 }
-            Text { text: "Images in ~/.local/share/wallpapers. Click to apply to all monitors."; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs }
-            Flow {
-                width: parent.width; spacing: 10
-                Repeater {
-                    model: Wallpaper.files
+            id: wpPage
+            spacing: 12
+            readonly property int cols: width > 820 ? 4 : 3
+            readonly property real tileW: Math.floor((width - (cols - 1) * 14) / cols)
+            readonly property var curVideo: Wallpaper.videos.find(x => x.path === Wallpaper.live) || null
+
+            // ── now showing ──
+            Item {
+                width: parent.width; height: Math.round(width * 0.42)
+                Rectangle {
+                    anchors.fill: parent; radius: Theme.radiusLg + 4; clip: true; color: Theme.surface3
+                    Image {
+                        id: heroImg
+                        anchors.fill: parent; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                        sourceSize: Qt.size(1280, 720)
+                        source: Wallpaper.isLive ? (wpPage.curVideo && wpPage.curVideo.thumb ? "file://" + wpPage.curVideo.thumb : "")
+                                                 : (Wallpaper.current ? "file://" + Wallpaper.current : "")
+                    }
+                    Loader {              // the live one keeps moving here too
+                        anchors.fill: parent
+                        active: Wallpaper.isLive && !Wallpaper.liveSuspended && win.visible
+                        source: Qt.resolvedUrl("../components/LivePreview.qml")
+                        onLoaded: item.path = Wallpaper.live
+                    }
                     Rectangle {
-                        required property var modelData
-                        readonly property bool cur: !Wallpaper.isLive && Wallpaper.current === modelData
-                        width: 200; height: 118; radius: Theme.radiusMd; clip: true
-                        color: Theme.surface3
-                        border.width: cur ? 3 : 1; border.color: cur ? Theme.accent : Theme.border
-                        Image { anchors.fill: parent; anchors.margins: 2; source: "file://" + modelData; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(400, 240) }
-                        Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                            height: 24; color: Theme.alpha(Theme.bg, 0.7)
-                            Text { anchors.centerIn: parent; text: modelData.split("/").pop().replace(/\.[^.]+$/, ""); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXs; elide: Text.ElideRight; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter } }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Wallpaper.apply(modelData) }
+                        anchors.fill: parent
+                        gradient: Gradient {
+                            GradientStop { position: 0.45; color: "transparent" }
+                            GradientStop { position: 1; color: Qt.rgba(0, 0, 0, 0.78) }
+                        }
+                    }
+                    Column {
+                        anchors { left: parent.left; bottom: parent.bottom; margins: 22 }
+                        spacing: 4
+                        Text { text: Wallpaper.isLive ? (Wallpaper.liveSuspended ? "LIVE · PAUSED ON BATTERY" : "LIVE WALLPAPER") : "WALLPAPER"
+                               color: Qt.rgba(1, 1, 1, 0.7); font.family: Theme.font; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 1.4 }
+                        Text { text: Wallpaper.niceName(Wallpaper.isLive ? Wallpaper.live : Wallpaper.current) || "None"
+                               color: "white"; font.family: Theme.font; font.pixelSize: 26; font.weight: Font.DemiBold }
+                    }
+                    Row {
+                        anchors { right: parent.right; bottom: parent.bottom; margins: 18 }
+                        spacing: 6
+                        Btn { icon: "pause"; label: "Stop live"; visible: Wallpaper.isLive; onClicked: Wallpaper.stopLive() }
+                        Btn { icon: "refresh"; label: "Rescan"; onClicked: Wallpaper.refresh() }
+                        Btn { icon: "image"; label: "Folder"; onClicked: { Shell.run("thunar ~/.local/share/wallpapers"); Shell.closeAll() } }
                     }
                 }
             }
 
-            H { text: "LIVE" }
+            // ── live ──
+            H { text: "LIVE  ·  THE MARK STAYS, THE WORLD BEHIND IT MOVES"; visible: Wallpaper.liveSupported }
             Text {
+                visible: !Wallpaper.liveSupported
                 width: parent.width; wrapMode: Text.WordWrap
-                text: Wallpaper.liveSupported
-                    ? "Looping videos from ~/.local/share/wallpapers/live. They pause while windows cover them, and the ambient glow steps aside while one plays."
-                    : "Live wallpapers need mpvpaper. Install it with:  yay -S mpvpaper"
+                text: "Live wallpapers need mpvpaper. Install it with:  yay -S mpvpaper"
                 color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
+            }
+            Flow {
+                width: parent.width; spacing: 14
+                visible: Wallpaper.liveSupported
+                Repeater {
+                    model: Wallpaper.videos
+                    WpTile {
+                        required property var modelData
+                        width: wpPage.tileW
+                        path: modelData.path; thumb: modelData.thumb || ""; live: true
+                        cur: Wallpaper.isLive && Wallpaper.live === modelData.path
+                        onPicked: Wallpaper.applyLive(modelData.path)
+                    }
+                }
             }
             SettingRow {
                 visible: Wallpaper.liveSupported
                 label: "Play on battery"
-                description: Wallpaper.liveSuspended ? "On battery now — showing the still image; the video resumes when you plug in."
-                                                     : "Off saves power: the still image shows while unplugged."
+                description: Wallpaper.liveSuspended ? "On battery now — showing a still frame; the video resumes when you plug in."
+                                                     : "Off saves power: a still frame shows while unplugged."
                 Toggle { checked: Settings.liveOnBattery; onToggled: v => Settings.liveOnBattery = v }
             }
+
+            // ── still ──
+            H { text: "STILL" }
             Flow {
-                width: parent.width; spacing: 10
-                visible: Wallpaper.liveSupported
+                width: parent.width; spacing: 14
                 Repeater {
-                    model: Wallpaper.videos
-                    Rectangle {
-                        id: vt
+                    model: Wallpaper.files
+                    WpTile {
                         required property var modelData
-                        readonly property bool cur: Wallpaper.isLive && Wallpaper.live === modelData.path
-                        width: 200; height: 118; radius: Theme.radiusMd; clip: true
-                        color: Theme.surface3
-                        border.width: cur ? 3 : 1; border.color: cur ? Theme.accent : Theme.border
-                        Image { anchors.fill: parent; anchors.margins: 2; source: vt.modelData.thumb ? "file://" + vt.modelData.thumb : ""; fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(400, 240) }
-                        Rectangle {
-                            x: 8; y: 8; height: 18; radius: 9; width: liveTag.implicitWidth + 14
-                            color: vt.cur ? Theme.accent : Theme.alpha(Theme.bg, 0.75)
-                            Text { id: liveTag; anchors.centerIn: parent; text: !vt.cur ? "LIVE" : Wallpaper.liveSuspended ? "❚❚ ON AC" : "● LIVE"; color: vt.cur ? Theme.onAccent : Theme.text
-                                font.family: Theme.font; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.6 }
-                        }
-                        Rectangle {
-                            anchors.centerIn: parent; anchors.verticalCenterOffset: -8
-                            width: 40; height: 40; radius: 20
-                            visible: !vt.cur
-                            color: Theme.alpha(Theme.bg, vma.containsMouse ? 0.85 : 0.55)
-                            Icon { anchors.centerIn: parent; anchors.horizontalCenterOffset: 1; name: "play"; size: 18; color: Theme.text }
-                        }
-                        Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                            height: 24; color: Theme.alpha(Theme.bg, 0.7)
-                            Text { anchors.centerIn: parent; text: vt.modelData.path.split("/").pop().replace(/\.[^.]+$/, ""); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXs; elide: Text.ElideRight; width: parent.width - 12; horizontalAlignment: Text.AlignHCenter } }
-                        MouseArea { id: vma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Wallpaper.applyLive(vt.modelData.path) }
+                        width: wpPage.tileW
+                        path: modelData
+                        cur: !Wallpaper.isLive && Wallpaper.current === modelData
+                        onPicked: Wallpaper.apply(modelData)
                     }
                 }
             }
-            Row { spacing: 6
-                Btn { icon: "pause"; label: "Stop live wallpaper"; visible: Wallpaper.isLive; onClicked: Wallpaper.stopLive() }
-                Btn { icon: "refresh"; label: "Rescan"; onClicked: Wallpaper.refresh() }
-                Btn { icon: "image"; label: "Open folder"; onClicked: { Shell.run("thunar ~/.local/share/wallpapers"); Shell.closeAll() } }
+            Text {
+                width: parent.width; wrapMode: Text.WordWrap; topPadding: 4
+                text: "Add your own: drop images into ~/.local/share/wallpapers, or videos into its live folder."
+                color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
             }
         }
     }

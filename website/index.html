@@ -32,12 +32,18 @@
     <span class="intro-count mono">000</span>
   </div>
 
+  <!-- rail jumps cross-fade through this instead of scrolling past everything -->
+  <div class="veil" aria-hidden="true"><img src="assets/mkos.svg" alt="" width="40" height="40"></div>
+
+  <div class="grain" aria-hidden="true"></div>
+  <div class="glow-cursor" aria-hidden="true"></div>
+
   <header class="top">
     <a class="brand" href="#top" aria-label="MKOS home">
       <img src="assets/mkos.svg" alt="" width="28" height="28">
       <span>MKOS</span>
     </a>
-    <a class="top-cta mono" href="https://github.com/MrMehulkhanna/mkos/releases">Download&nbsp;→</a>
+    <a class="top-cta mono" href="#get">Get MKOS&nbsp;→</a>
   </header>
 
   <!-- floating section rail, like a lens readout: follows where you are -->
@@ -45,6 +51,7 @@
     <a href="#private" class="mono">Private</a>
     <a href="#ai" class="mono">AI</a>
     <a href="#desktop" class="mono">Desktop</a>
+    <a href="#look" class="mono">Look</a>
     <a href="#safe" class="mono">Install</a>
     <span class="rail-bar"></span>
   </nav>
@@ -53,6 +60,10 @@
 
     <!-- 00 hero -->
     <section class="hero">
+      <div class="hero-art" aria-hidden="true">
+        <div class="hero-glow"></div>
+        <img class="hero-mark" src="assets/render/mk-chrome.png" alt="" width="1200" height="1200">
+      </div>
       <p class="hero-label mono scramble" data-text="MKOS LINUX · V2026.12">MKOS LINUX · V2026.12</p>
       <h1 class="hero-title" aria-label="Your computer, your AI">
         <span class="line"><span class="word">Your</span> <span class="word">computer.</span></span>
@@ -64,10 +75,19 @@
       </div>
     </section>
 
+    <!-- numbers, counted up as they arrive -->
+    <section class="stats" aria-label="MKOS in numbers">
+      <div class="stat reveal"><span class="stat-n" data-to="0">0</span><span class="mono">bytes sent home</span></div>
+      <div class="stat reveal"><span class="stat-n" data-to="120" data-suffix=" Hz">0</span><span class="mono">fluid desktop</span></div>
+      <div class="stat reveal"><span class="stat-n" data-to="1" data-suffix=" key">0</span><span class="mono">to talk to it</span></div>
+      <div class="stat reveal"><span class="stat-n" data-to="100" data-suffix="%">0</span><span class="mono">AI on this machine</span></div>
+    </section>
+
     <!-- 01 private: pinned, words replace each other as you scroll -->
     <section class="pin-words" id="private">
+      <div class="pin-bg" aria-hidden="true"><img src="assets/wallpapers/mk-contour-ember.jpg" alt=""></div>
       <div class="pin-inner">
-        <p class="kicker mono">01 / Private by construction</p>
+        <p class="kicker mono"><img class="icon3d kicker-icon" src="assets/icons/eye-off-ember.png" alt="" width="44" height="44">01 / Private by construction</p>
         <div class="word-stack" aria-label="Zero telemetry. Zero cloud. Zero ads.">
           <span class="stack-word">Zero telemetry.</span>
           <span class="stack-word">Zero cloud.</span>
@@ -84,14 +104,17 @@
       <h2 class="split-big" aria-label="Offline">OFFLINE</h2>
       <div class="cols">
         <div class="col reveal">
+          <img class="icon3d" src="assets/icons/chip-silver.png" alt="" width="72" height="72">
           <p class="mono label scramble" data-text="LLAMA.CPP · ON YOUR GPU">LLAMA.CPP · ON YOUR GPU</p>
           <p>The model runs on your hardware as a system service — answers in the shell, the browser, the terminal, by voice.</p>
         </div>
         <div class="col reveal">
+          <img class="icon3d" src="assets/icons/mic-silver.png" alt="" width="72" height="72">
           <p class="mono label scramble" data-text="WHISPER · PUSH TO TALK">WHISPER · PUSH TO TALK</p>
           <p>Hold one key anywhere and speak. Speech becomes text on this computer; no recording is ever uploaded.</p>
         </div>
         <div class="col reveal">
+          <img class="icon3d" src="assets/icons/scan-silver.png" alt="" width="72" height="72">
           <p class="mono label scramble" data-text="SCREEN OCR · LOCAL">SCREEN OCR · LOCAL</p>
           <p>Select any part of the screen and copy its text. The screenshot never leaves the machine.</p>
         </div>
@@ -103,12 +126,30 @@
       <p class="kicker mono">03 / A desktop that moves well</p>
       <h2 class="h2 reveal">Spring physics. Live overview. 120&nbsp;Hz.</h2>
       <figure class="shot">
-        <div class="shot-frame"><img src="assets/screenshots/settings-wallpaper.png" alt="MKOS Settings, wallpaper page"></div>
+        <div class="shot-frame"><img src="assets/screenshots/settings-wallpaper.jpg" alt="MKOS Settings, wallpaper page"></div>
       </figure>
       <div class="ticker" aria-hidden="true">
         <div class="ticker-track mono">
-          <span>Live window overview</span><span>Wi-Fi hotspot</span><span>Second-screen sharing</span><span>Speakers in sync</span><span>Game mode</span><span>Battery saver</span>
-          <span>Live window overview</span><span>Wi-Fi hotspot</span><span>Second-screen sharing</span><span>Speakers in sync</span><span>Game mode</span><span>Battery saver</span>
+          <span><img src="assets/icons/screens-ember.png" alt="" width="28" height="28">Live window overview</span><span><img src="assets/icons/wifi-ember.png" alt="" width="28" height="28">Wi-Fi hotspot</span><span><img src="assets/icons/screens-ember.png" alt="" width="28" height="28">Second-screen sharing</span><span><img src="assets/icons/sparkle-ember.png" alt="" width="28" height="28">Speakers in sync</span><span><img src="assets/icons/game-ember.png" alt="" width="28" height="28">Game mode</span><span><img src="assets/icons/bolt-ember.png" alt="" width="28" height="28">Battery saver</span>
+          <span><img src="assets/icons/screens-ember.png" alt="" width="28" height="28">Live window overview</span><span><img src="assets/icons/wifi-ember.png" alt="" width="28" height="28">Wi-Fi hotspot</span><span><img src="assets/icons/screens-ember.png" alt="" width="28" height="28">Second-screen sharing</span><span><img src="assets/icons/sparkle-ember.png" alt="" width="28" height="28">Speakers in sync</span><span><img src="assets/icons/game-ember.png" alt="" width="28" height="28">Game mode</span><span><img src="assets/icons/bolt-ember.png" alt="" width="28" height="28">Battery saver</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03b tour: pinned; each scroll step swaps the screen and its caption -->
+    <section class="tour" aria-label="A tour of Settings">
+      <div class="tour-inner">
+        <ol class="tour-list">
+          <li class="on"><span class="mono">01</span><div><h3>Wallpaper</h3><p>Stills and live loops drawn from the MK mark. Live ones pause on battery.</p></div></li>
+          <li><span class="mono">02</span><div><h3>Appearance</h3><p>Accent colour, glass, corner radius and how lively the motion feels.</p></div></li>
+          <li><span class="mono">03</span><div><h3>Power</h3><p>Battery saver that turns itself on when the charger comes out.</p></div></li>
+          <li><span class="mono">04</span><div><h3>Shortcuts</h3><p>Over a hundred, searchable, every one of them yours to change.</p></div></li>
+        </ol>
+        <div class="tour-screen">
+          <img src="assets/screenshots/settings-wallpaper.jpg" alt="Settings, Wallpaper">
+          <img src="assets/screenshots/settings-appearance.jpg" alt="Settings, Appearance">
+          <img src="assets/screenshots/settings-power.jpg" alt="Settings, Power">
+          <img src="assets/screenshots/settings-shortcuts.jpg" alt="Settings, Shortcuts">
         </div>
       </div>
     </section>
@@ -116,31 +157,67 @@
     <!-- 04 features: a horizontal strip driven by vertical scroll -->
     <section class="hscroll">
       <div class="hscroll-track">
-        <article class="card"><span class="mono num">01</span><h3>Freeze shield</h3><p>A watchdog ends the runaway program before the whole desktop locks up.</p></article>
-        <article class="card"><span class="mono num">02</span><h3>One machine, two PCs</h3><p>Use a second laptop as an extra screen over a cable, with your mouse and keyboard.</p></article>
-        <article class="card"><span class="mono num">03</span><h3>Firewall on by default</h3><p>Nothing on café or campus Wi-Fi can reach in. SSH takes keys, never passwords.</p></article>
-        <article class="card"><span class="mono num">04</span><h3>Updates you choose</h3><p>No forced restarts. Update when you want; every boot image is checked first.</p></article>
-        <article class="card"><span class="mono num">05</span><h3>Repair from USB</h3><p>If firmware forgets its boot entry, the live USB puts it back in one step.</p></article>
+        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/shield-ember.png" alt="" width="96" height="96"><span class="mono num">01</span></div><h3>Freeze shield</h3><p>A watchdog ends the runaway program before the whole desktop locks up.</p></article>
+        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/screens-ember.png" alt="" width="96" height="96"><span class="mono num">02</span></div><h3>One machine, two PCs</h3><p>Use a second laptop as an extra screen over a cable, with your mouse and keyboard.</p></article>
+        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/lock-ember.png" alt="" width="96" height="96"><span class="mono num">03</span></div><h3>Firewall on by default</h3><p>Nothing on café or campus Wi-Fi can reach in. SSH takes keys, never passwords.</p></article>
+        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/update-ember.png" alt="" width="96" height="96"><span class="mono num">04</span></div><h3>Updates you choose</h3><p>No forced restarts. Update when you want; every boot image is checked first.</p></article>
+        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/usb-ember.png" alt="" width="96" height="96"><span class="mono num">05</span></div><h3>Repair from USB</h3><p>If firmware forgets its boot entry, the live USB puts it back in one step.</p></article>
+        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/wifi-ember.png" alt="" width="96" height="96"><span class="mono num">06</span></div><h3>Hotspot, kept online</h3><p>Share your connection with a phone or another PC while staying on Wi-Fi yourself.</p></article>
+        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/bolt-ember.png" alt="" width="96" height="96"><span class="mono num">07</span></div><h3>Battery saver</h3><p>Pull the charger and the screen drops to 60 Hz, the GPU sleeps and the AI model unloads.</p></article>
+        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/game-ember.png" alt="" width="96" height="96"><span class="mono num">08</span></div><h3>Game mode</h3><p>One switch hands the whole GPU to the game: no effects, no notifications.</p></article>
       </div>
     </section>
 
-    <!-- 05 install: Windows stays -->
+    <!-- 05 look: wallpapers drawn from the mark -->
+    <section class="look" id="look">
+      <p class="kicker mono">05 / Drawn from one line</p>
+      <h2 class="h2 reveal">The mark stays. The world behind it moves.</h2>
+      <div class="look-stage">
+        <video class="look-video" src="assets/wallpapers/live-mk-ripple.mp4" poster="assets/wallpapers/live-mk-ripple.jpg" muted loop playsinline preload="metadata"></video>
+        <span class="look-tag mono">● Live wallpaper</span>
+      </div>
+      <div class="look-rows" aria-hidden="true">
+        <div class="look-row r1">
+          <img src="assets/wallpapers/mk-chrome.jpg" alt=""><img src="assets/wallpapers/mk-neon.jpg" alt=""><img src="assets/wallpapers/mk-mesh-dusk.jpg" alt=""><img src="assets/wallpapers/mk-echo.jpg" alt=""><img src="assets/wallpapers/mk-blueprint.jpg" alt="">
+        </div>
+        <div class="look-row r2">
+          <img src="assets/wallpapers/mk-contour-ice.jpg" alt=""><img src="assets/wallpapers/mk-chrome-gold.jpg" alt=""><img src="assets/wallpapers/mk-mesh-lagoon.jpg" alt=""><img src="assets/wallpapers/mk-ink.jpg" alt=""><img src="assets/wallpapers/live-mk-prism.jpg" alt="">
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 install: Windows stays -->
     <section class="safe" id="safe">
-      <p class="kicker mono">04 / Install beside Windows</p>
+      <p class="kicker mono">06 / Install beside Windows</p>
       <h2 class="h2 reveal">Windows keeps every file.</h2>
       <ol class="steps">
-        <li class="reveal"><span class="mono">01</span>Shrinks the Windows partition — never formats it.</li>
-        <li class="reveal"><span class="mono">02</span>Asks you to confirm the exact drive by name and size.</li>
-        <li class="reveal"><span class="mono">03</span>Writes nothing until you say so; removable in one step.</li>
+        <li class="reveal"><img class="icon3d step-icon" src="assets/icons/disk-silver.png" alt="" width="56" height="56"><span class="mono">01</span>Shrinks the Windows partition — never formats it.</li>
+        <li class="reveal"><img class="icon3d step-icon" src="assets/icons/check-silver.png" alt="" width="56" height="56"><span class="mono">02</span>Asks you to confirm the exact drive by name and size.</li>
+        <li class="reveal"><img class="icon3d step-icon" src="assets/icons/undo-silver.png" alt="" width="56" height="56"><span class="mono">03</span>Writes nothing until you say so; removable in one step.</li>
       </ol>
     </section>
 
-    <!-- 06 download -->
+    <!-- 07 download -->
     <section class="end">
+      <div class="end-bg" aria-hidden="true">
+        <video src="assets/wallpapers/live-mk-stars.mp4" poster="assets/wallpapers/live-mk-stars.jpg" muted loop playsinline preload="none"></video>
+      </div>
       <h2 class="end-title"><span class="line"><span class="word">Boot</span> <span class="word">it</span></span><span class="line"><span class="word">today.</span></span></h2>
       <div class="end-cta">
-        <a class="btn" href="https://github.com/MrMehulkhanna/mkos/releases">Download the ISO</a>
-        <a class="btn ghost" href="https://github.com/MrMehulkhanna/mkos">Source on GitHub</a>
+        <a class="btn" href="#get"><img src="assets/icons/download-silver.png" alt="" width="26" height="26">Get the ISO</a>
+        <a class="btn ghost" href="https://github.com/MrMehulkhanna/mkos"><img src="assets/icons/code-ember.png" alt="" width="26" height="26">Source on GitHub</a>
+      </div>
+      <div class="get" id="get">
+        <div class="get-head">
+          <img class="icon3d" src="assets/icons/terminal-ember.png" alt="" width="56" height="56">
+          <div><p class="mono label">Build the ISO yourself</p><p class="get-note">Ready-made downloads will appear on the <a href="https://github.com/MrMehulkhanna/mkos/releases">releases page</a>. Until then, three commands on any Arch Linux machine make the same image.</p></div>
+        </div>
+        <div class="get-code">
+          <pre><code><span>git clone https://github.com/MrMehulkhanna/mkos</span>
+<span>cd mkos</span>
+<span>bash iso/build.sh</span></code></pre>
+          <button class="copy mono" type="button">Copy</button>
+        </div>
       </div>
       <footer class="foot mono">
         <span>MKOS · MIT licensed · built by Mehul Khanna</span>

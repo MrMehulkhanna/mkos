@@ -100,7 +100,7 @@ save_state() {
 
 default_still() {
     local f
-    for f in "$WP_DIR/deep-purple.png" "$WP_DIR/cosmic-nebula.jpg" "$WP_DIR/electric-aurora.jpg" "$WP_DIR/cyber-matrix.jpg" "$WP_DIR/aurora-still.jpg" "$WP_DIR"/*.png "$WP_DIR"/*.jpg "$WP_DIR"/*.jpeg "$WP_DIR"/*.webp; do
+    for f in "$WP_DIR/mk-contour-ember.jpg" "$WP_DIR/mk-chrome.jpg" "$WP_DIR/aurora-still.jpg" "$WP_DIR/electric-aurora.jpg" "$WP_DIR"/*.png "$WP_DIR"/*.jpg "$WP_DIR"/*.jpeg "$WP_DIR"/*.webp; do
         [ -f "$f" ] && { echo "$f"; return; }
     done
 }
@@ -232,6 +232,9 @@ cmd_stop() {
 
 cmd_suspend() {
     load_state
+    # a live wallpaper that ships its own first frame keeps the same look on
+    # battery: same mark, same colours, just not moving
+    [ -n "$live" ] && [ -f "${live%.*}.jpg" ] && still="${live%.*}.jpg"
     [ -f "$still" ] || still=$(default_still)
     if [ -n "$still" ]; then show_still "$still"; else stop_procs -x mpvpaper; fi
 }

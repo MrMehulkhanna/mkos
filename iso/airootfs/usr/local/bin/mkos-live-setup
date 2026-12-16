@@ -27,7 +27,7 @@ if [ ! -e "$HOME_DIR/.config/quickshell/settings.json" ]; then
 {
     "dockFavorites": ["mkos-install", "firefox", "kitty", "thunar"],
     "dockAutoHide": true,
-    "wallpaper": "deep-purple.png"
+    "wallpaper": "mk-contour-ember.jpg"
 }
 EOF
 fi
@@ -36,7 +36,7 @@ fi
 if [ ! -e "$HOME_DIR/.config/mkos/wallpaper.state" ]; then
     cat > "$HOME_DIR/.config/mkos/wallpaper.state" <<EOF
 mode=still
-still=$HOME_DIR/.local/share/wallpapers/deep-purple.png
+still=$HOME_DIR/.local/share/wallpapers/mk-contour-ember.jpg
 live=
 EOF
 fi
@@ -48,7 +48,7 @@ ipc = true
 
 wallpaper {
     monitor =
-    path = $HOME_DIR/.local/share/wallpapers/deep-purple.png
+    path = $HOME_DIR/.local/share/wallpapers/mk-contour-ember.jpg
     fit_mode = cover
 }
 EOF
