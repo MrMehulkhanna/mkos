@@ -3,258 +3,155 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-
-  <title>MKOS Linux (AIOS) — The Sovereign AI Operating System | Zero Telemetry, Zero Freezes</title>
-  <meta name="title" content="MKOS Linux (AIOS) — The Sovereign AI Operating System | Zero Telemetry, Zero Freezes">
-  <meta name="description" content="MKOS Linux is an offline-first, private operating system powered by local AI, a buttery 120Hz Wayland glass desktop, and non-destructive alongside-Windows dual-boot. Zero telemetry, zero cloud tracking, zero freezes.">
-  <meta name="keywords" content="MKOS Linux, AIOS, Local AI OS, Private Linux, Hyprland Wayland, Offline AI, llama.cpp desktop, Whisper voice typing, Windows dual boot, Zero Telemetry Linux, Mehul Khanna">
+  <title>MKOS — a private desktop with an AI that lives inside it</title>
+  <meta name="description" content="MKOS is an offline-first Linux desktop: local AI, a fluid Wayland desktop, zero telemetry, and an installer that leaves Windows untouched.">
   <meta name="author" content="Mehul Khanna">
-  <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://mrmehulkhanna.github.io/mkos/">
-  <meta name="theme-color" content="#050505">
-
+  <meta name="theme-color" content="#0c0c0c">
   <meta property="og:type" content="website">
+  <meta property="og:title" content="MKOS — a private desktop with an AI that lives inside it">
+  <meta property="og:description" content="Offline AI. Zero telemetry. Installs beside Windows without touching it.">
   <meta property="og:url" content="https://mrmehulkhanna.github.io/mkos/">
-  <meta property="og:title" content="MKOS Linux (AIOS) — The Sovereign AI Operating System">
-  <meta property="og:description" content="A private Linux desktop with an AI that lives inside it. 100% offline, zero telemetry, buttery 120Hz Wayland motion, and safe alongside-Windows dual-boot.">
-  <meta property="og:image" content="https://raw.githubusercontent.com/MrMehulkhanna/mkos/main/website/assets/screenshots/settings-shortcuts.png">
-
-  <meta property="twitter:card" content="summary_large_image">
-  <meta property="twitter:url" content="https://mrmehulkhanna.github.io/mkos/">
-  <meta property="twitter:title" content="MKOS Linux (AIOS) — The Sovereign AI Operating System">
-  <meta property="twitter:description" content="A private Linux desktop with an AI that lives inside it. Zero telemetry, zero cloud tracking, zero freezes.">
-  <meta property="twitter:image" content="https://raw.githubusercontent.com/MrMehulkhanna/mkos/main/website/assets/screenshots/settings-shortcuts.png">
-
+  <meta property="og:image" content="https://raw.githubusercontent.com/MrMehulkhanna/mkos/main/website/assets/mkos-logo.png">
   <link rel="icon" type="image/svg+xml" href="assets/mkos.svg">
   <link rel="apple-touch-icon" href="assets/mkos-logo.png">
-
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
-
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "MKOS Linux (AIOS)",
-    "operatingSystem": "Linux x86_64",
-    "applicationCategory": "OperatingSystem",
-    "description": "An offline-first, private operating system powered by local AI, a buttery 120Hz Wayland glass desktop, and non-destructive alongside-Windows dual-boot. Zero telemetry, zero cloud tracking, zero freezes.",
-    "softwareVersion": "2026.10.29",
-    "license": "https://opensource.org/licenses/MIT",
-    "offers": { "@type": "Offer", "price": "0.00", "priceCurrency": "USD" },
-    "author": { "@type": "Person", "name": "Mehul Khanna", "email": "mehulkhanna277@gmail.com", "url": "https://github.com/MrMehulkhanna" },
-    "downloadUrl": "https://github.com/MrMehulkhanna/mkos/releases",
-    "fileSize": "1940MB",
-    "keywords": "Linux, AIOS, Local AI, Whisper, llama.cpp, Hyprland, Wayland, Privacy, Zero Telemetry"
-  }
-  </script>
 </head>
 <body>
 
-  <div class="hud-frame">
-    <span class="hud-corner tl"></span><span class="hud-corner tr"></span>
-    <span class="hud-corner bl"></span><span class="hud-corner br"></span>
-    <span class="hud-readout left"><span class="dot"></span>ONLINE · 0 TELEMETRY</span>
-    <span class="hud-readout right" id="clockReadout">BOOT 00:00:00</span>
+  <!-- intro: the logo draws itself, then lifts away -->
+  <div class="intro" aria-hidden="true">
+    <svg class="intro-mark" viewBox="0 0 64 64">
+      <path class="draw" d="M46 14 A20 20 0 1 0 50 44" />
+      <path class="draw" d="M15 42 V22 L24 32 L33 22 V42" />
+      <path class="draw" d="M33 42 V22 M33 33 L45 22 M33 33 L45 44" />
+    </svg>
+    <span class="intro-count mono">000</span>
   </div>
 
-  <header class="site-header">
-    <div class="container nav-wrap">
-      <a href="#" class="brand">
-        <img src="assets/mkos.svg" alt="MKOS Logo" class="brand-icon" decoding="async">
-        <span class="brand-name">MKOS</span>
-        <span class="brand-badge">AIOS</span>
-      </a>
-      <nav>
-        <ul class="nav-links">
-          <li><a href="#why" class="nav-link">Why</a></li>
-          <li><a href="#features" class="nav-link">Features</a></li>
-          <li><a href="#compare" class="nav-link">Compare</a></li>
-          <li><a href="#download" class="nav-link">Download</a></li>
-        </ul>
-      </nav>
-      <a href="#download" class="btn-nav">Get MKOS →</a>
-    </div>
+  <header class="top">
+    <a class="brand" href="#top" aria-label="MKOS home">
+      <img src="assets/mkos.svg" alt="" width="28" height="28">
+      <span>MKOS</span>
+    </a>
+    <a class="top-cta mono" href="https://github.com/MrMehulkhanna/mkos/releases">Download&nbsp;→</a>
   </header>
 
-  <main>
-    <section class="hero container">
-      <div class="hero-tag"><b>v2026.10.29</b> · offline-first · dual-boot safe</div>
-      <h1>The Sovereign<br>AI <em>Operating</em> System</h1>
-      <p class="hero-sub">
-        A private Linux desktop with an AI that lives inside it. 100% offline inference,
-        zero cloud tracking, a 120Hz Wayland glass compositor, and a dual-boot installer
-        that never touches your existing Windows.
-      </p>
-      <div class="hero-cta">
-        <a href="#download" class="btn btn-primary">Download ISO →</a>
-        <a href="https://github.com/MrMehulkhanna/mkos" class="btn btn-ghost">View source</a>
-      </div>
-      <div class="hero-stats">
-        <div class="hero-stat"><div class="num">0</div><div class="lbl">Telemetry events</div></div>
-        <div class="hero-stat"><div class="num">120</div><div class="lbl">Hz compositor</div></div>
-        <div class="hero-stat"><div class="num">100%</div><div class="lbl">Offline AI</div></div>
-        <div class="hero-stat"><div class="num">0</div><div class="lbl">Windows files touched</div></div>
+  <!-- floating section rail, like a lens readout: follows where you are -->
+  <nav class="rail" aria-label="Sections">
+    <a href="#private" class="mono">Private</a>
+    <a href="#ai" class="mono">AI</a>
+    <a href="#desktop" class="mono">Desktop</a>
+    <a href="#safe" class="mono">Install</a>
+    <span class="rail-bar"></span>
+  </nav>
+
+  <main id="top">
+
+    <!-- 00 hero -->
+    <section class="hero">
+      <p class="hero-label mono scramble" data-text="MKOS LINUX · V2026.12">MKOS LINUX · V2026.12</p>
+      <h1 class="hero-title" aria-label="Your computer, your AI">
+        <span class="line"><span class="word">Your</span> <span class="word">computer.</span></span>
+        <span class="line"><span class="word">Your</span> <span class="word dim">AI.</span></span>
+      </h1>
+      <div class="hero-foot">
+        <p class="hero-sub">A private desktop with an AI that lives inside it — not in someone else's cloud.</p>
+        <span class="scroll-hint mono">Scroll ↓</span>
       </div>
     </section>
 
-    <section id="why" class="container">
-      <div class="section-head">
-        <div>
-          <div class="section-num">01 / WHY</div>
-          <h2>Why it was built</h2>
+    <!-- 01 private: pinned, words replace each other as you scroll -->
+    <section class="pin-words" id="private">
+      <div class="pin-inner">
+        <p class="kicker mono">01 / Private by construction</p>
+        <div class="word-stack" aria-label="Zero telemetry. Zero cloud. Zero ads.">
+          <span class="stack-word">Zero telemetry.</span>
+          <span class="stack-word">Zero cloud.</span>
+          <span class="stack-word">Zero ads.</span>
         </div>
-        <p class="section-desc">Escaping the Windows bloat-and-freeze trap, built by one person who was done waiting on it.</p>
-      </div>
-      <div class="pillars">
-        <div class="pillar">
-          <div class="tag">· NO SPYWARE</div>
-          <h3>AI as a primitive</h3>
-          <p>The model runs on your own hardware, under your own account, with no account, no cloud round-trip, and nothing phoned home. It is a system call, not a subscription.</p>
-        </div>
-        <div class="pillar">
-          <div class="tag">· NO BLOAT</div>
-          <h3>Craftsmanship, no compromise</h3>
-          <p>Every daemon on this system is accounted for. No background telemetry service, no forced updates, no ads in the start menu. What you don't need isn't installed.</p>
-        </div>
-        <div class="pillar">
-          <div class="tag">· NO RISK</div>
-          <h3>Safe beside Windows</h3>
-          <p>The installer shrinks your existing partition, never reformats it, and writes GRUB entries it can cleanly remove. Dual-boot without the usual dread.</p>
-        </div>
+        <p class="pin-note">Nothing leaves your machine unless you send it. No account, no tracking service running in the background, no "recommended" apps in a start menu.</p>
+        <div class="pin-progress"><span></span></div>
       </div>
     </section>
 
-    <section id="features" class="container">
-      <div class="section-head">
-        <div>
-          <div class="section-num">02 / SYSTEM</div>
-          <h2>How it's built</h2>
+    <!-- 02 ai: big letters assemble one by one -->
+    <section class="letters" id="ai">
+      <p class="kicker mono">02 / Intelligence, local</p>
+      <h2 class="split-big" aria-label="Offline">OFFLINE</h2>
+      <div class="cols">
+        <div class="col reveal">
+          <p class="mono label scramble" data-text="LLAMA.CPP · ON YOUR GPU">LLAMA.CPP · ON YOUR GPU</p>
+          <p>The model runs on your hardware as a system service — answers in the shell, the browser, the terminal, by voice.</p>
         </div>
-        <p class="section-desc">Hyprland with real spring physics, local inference, and a handful of details most distros skip.</p>
-      </div>
-      <div class="feature-grid">
-        <div class="feature">
-          <div class="kbd">OS-NATIVE</div>
-          <h4>Operating System Intelligence</h4>
-          <p>llama.cpp and Whisper run as first-class system services — not browser tabs — reachable from any app via a local socket.</p>
+        <div class="col reveal">
+          <p class="mono label scramble" data-text="WHISPER · PUSH TO TALK">WHISPER · PUSH TO TALK</p>
+          <p>Hold one key anywhere and speak. Speech becomes text on this computer; no recording is ever uploaded.</p>
         </div>
-        <div class="feature">
-          <div class="kbd">STABILITY</div>
-          <h4>Memory Thrashing & Freeze Shield</h4>
-          <p>A userspace OOM watchdog kills the runaway process before the whole desktop locks up — the exact failure mode that sends people back to Windows.</p>
-        </div>
-        <div class="feature">
-          <div class="kbd">HARDWARE</div>
-          <h4>Universal ACPI & Boot Resiliency</h4>
-          <p>Storage drivers are detected and baked into every boot image, and a repair mode runs from the live USB when firmware forgets its boot entries.</p>
-        </div>
-        <div class="feature">
-          <div class="kbd">SUPER + ↑/↓/←/→</div>
-          <h4>Instant Window Snapping & Thirds</h4>
-          <p>Real spring-physics tiling — halves, thirds, and freeform — with no compositor stutter at 120Hz.</p>
-        </div>
-        <div class="feature">
-          <div class="kbd">SUPER (HOLD)</div>
-          <h4>System-Wide Push-to-Talk</h4>
-          <p>Hold one key anywhere in the OS to dictate via the local Whisper model. No network request leaves the machine.</p>
-        </div>
-        <div class="feature">
-          <div class="kbd">SUPER + G</div>
-          <h4>One-Tap Game Mode</h4>
-          <p>Pins the GPU to performance state and suspends background indexing for the session — one keystroke, no settings dive.</p>
-        </div>
-        <div class="feature">
-          <div class="kbd">30s SCAN</div>
-          <h4>Live Wi-Fi Scanner</h4>
-          <p>A persistent signal-strength readout instead of a static bars icon — see the network actually change in real time.</p>
-        </div>
-        <div class="feature">
-          <div class="kbd">BLUETOOTH</div>
-          <h4>PIN & Passkey Pairing</h4>
-          <p>A proper pairing agent with PIN/passkey prompts built into the shell — not a crashing third-party applet.</p>
-        </div>
-        <div class="feature">
-          <div class="kbd">SUPER + SHIFT + O</div>
-          <h4>Screen OCR Assistant</h4>
-          <p>Select any region of the screen and extract its text locally — no screenshot ever leaves the machine to do it.</p>
+        <div class="col reveal">
+          <p class="mono label scramble" data-text="SCREEN OCR · LOCAL">SCREEN OCR · LOCAL</p>
+          <p>Select any part of the screen and copy its text. The screenshot never leaves the machine.</p>
         </div>
       </div>
     </section>
 
-    <section id="compare" class="container">
-      <div class="section-head">
-        <div>
-          <div class="section-num">03 / COMPARE</div>
-          <h2>MKOS vs Windows 11</h2>
+    <!-- 03 desktop: the screenshot opens from a slit to full width -->
+    <section class="showcase" id="desktop">
+      <p class="kicker mono">03 / A desktop that moves well</p>
+      <h2 class="h2 reveal">Spring physics. Live overview. 120&nbsp;Hz.</h2>
+      <figure class="shot">
+        <div class="shot-frame"><img src="assets/screenshots/settings-wallpaper.png" alt="MKOS Settings, wallpaper page"></div>
+      </figure>
+      <div class="ticker" aria-hidden="true">
+        <div class="ticker-track mono">
+          <span>Live window overview</span><span>Wi-Fi hotspot</span><span>Second-screen sharing</span><span>Speakers in sync</span><span>Game mode</span><span>Battery saver</span>
+          <span>Live window overview</span><span>Wi-Fi hotspot</span><span>Second-screen sharing</span><span>Speakers in sync</span><span>Game mode</span><span>Battery saver</span>
         </div>
-      </div>
-      <div class="compare-scroll">
-        <table class="compare">
-          <thead>
-            <tr><th>—</th><th>Windows 11</th><th>MKOS Linux</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>Telemetry sent off-device</td><td class="no">Continuous</td><td class="yes">None</td></tr>
-            <tr><td>AI assistant location</td><td class="no">Cloud (Copilot)</td><td class="yes">Local inference</td></tr>
-            <tr><td>Forced background updates</td><td class="no">Yes</td><td class="yes">Never, your call</td></tr>
-            <tr><td>Compositor</td><td class="no">DWM</td><td class="yes">Wayland, 120Hz, spring physics</td></tr>
-            <tr><td>Ads in system UI</td><td class="no">Start menu, lock screen</td><td class="yes">None, anywhere</td></tr>
-            <tr><td>Dual-boot install risk</td><td class="no">—</td><td class="yes">Non-destructive, reversible</td></tr>
-          </tbody>
-        </table>
       </div>
     </section>
 
-    <section id="download" class="download container">
-      <div class="hero-tag" style="margin-left:auto;margin-right:auto;width:fit-content;">THE SAFEST DUAL-BOOT INSTALLER BUILT</div>
-      <h2>Boot it today</h2>
-      <p>One ISO, one USB, one existing Windows install left untouched. The installer checks disk space, shrinks safely, and writes nothing until you confirm the exact drive.</p>
-      <div class="hero-cta">
-        <a href="https://github.com/MrMehulkhanna/mkos/releases" class="btn btn-primary">Download latest ISO →</a>
-        <a href="https://github.com/MrMehulkhanna/mkos" class="btn btn-ghost">Read the docs</a>
+    <!-- 04 features: a horizontal strip driven by vertical scroll -->
+    <section class="hscroll">
+      <div class="hscroll-track">
+        <article class="card"><span class="mono num">01</span><h3>Freeze shield</h3><p>A watchdog ends the runaway program before the whole desktop locks up.</p></article>
+        <article class="card"><span class="mono num">02</span><h3>One machine, two PCs</h3><p>Use a second laptop as an extra screen over a cable, with your mouse and keyboard.</p></article>
+        <article class="card"><span class="mono num">03</span><h3>Firewall on by default</h3><p>Nothing on café or campus Wi-Fi can reach in. SSH takes keys, never passwords.</p></article>
+        <article class="card"><span class="mono num">04</span><h3>Updates you choose</h3><p>No forced restarts. Update when you want; every boot image is checked first.</p></article>
+        <article class="card"><span class="mono num">05</span><h3>Repair from USB</h3><p>If firmware forgets its boot entry, the live USB puts it back in one step.</p></article>
       </div>
-      <div class="foot-note">MIT licensed · built and maintained by Mehul Khanna</div>
+    </section>
+
+    <!-- 05 install: Windows stays -->
+    <section class="safe" id="safe">
+      <p class="kicker mono">04 / Install beside Windows</p>
+      <h2 class="h2 reveal">Windows keeps every file.</h2>
+      <ol class="steps">
+        <li class="reveal"><span class="mono">01</span>Shrinks the Windows partition — never formats it.</li>
+        <li class="reveal"><span class="mono">02</span>Asks you to confirm the exact drive by name and size.</li>
+        <li class="reveal"><span class="mono">03</span>Writes nothing until you say so; removable in one step.</li>
+      </ol>
+    </section>
+
+    <!-- 06 download -->
+    <section class="end">
+      <h2 class="end-title"><span class="line"><span class="word">Boot</span> <span class="word">it</span></span><span class="line"><span class="word">today.</span></span></h2>
+      <div class="end-cta">
+        <a class="btn" href="https://github.com/MrMehulkhanna/mkos/releases">Download the ISO</a>
+        <a class="btn ghost" href="https://github.com/MrMehulkhanna/mkos">Source on GitHub</a>
+      </div>
+      <footer class="foot mono">
+        <span>MKOS · MIT licensed · built by Mehul Khanna</span>
+        <span><a href="https://github.com/MrMehulkhanna/mkos/issues">Issues</a> · <a href="mailto:mehulkhanna277@gmail.com">Contact</a></span>
+      </footer>
     </section>
   </main>
 
-  <footer class="site-footer container">
-    <div class="ruler" aria-hidden="true">
-      <span></span><span></span><span></span><span></span><span></span>
-      <span></span><span></span><span></span><span></span><span></span>
-      <span></span><span></span><span></span><span></span><span></span>
-      <span></span><span></span><span></span><span></span><span></span>
-    </div>
-    <div class="footer-grid" style="margin-top:20px;">
-      <div>
-        <div class="brand" style="margin-bottom:10px;">
-          <img src="assets/mkos.svg" alt="" class="brand-icon">
-          <span class="brand-name">MKOS</span>
-        </div>
-        <div class="footer-meta">Private Linux, built from scratch. © 2026 Mehul Khanna.</div>
-      </div>
-      <div class="footer-links">
-        <a href="https://github.com/MrMehulkhanna/mkos">GitHub</a>
-        <a href="https://github.com/MrMehulkhanna/mkos/releases">Releases</a>
-        <a href="https://github.com/MrMehulkhanna/mkos/issues">Issues</a>
-        <a href="mailto:mehulkhanna277@gmail.com">Contact</a>
-      </div>
-    </div>
-  </footer>
-
-  <script>
-    const clockEl = document.getElementById('clockReadout');
-    const t0 = Date.now();
-    setInterval(() => {
-      const s = Math.floor((Date.now() - t0) / 1000);
-      const hh = String(Math.floor(s / 3600)).padStart(2, '0');
-      const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
-      const ss = String(s % 60).padStart(2, '0');
-      clockEl.textContent = `UPTIME ${hh}:${mm}:${ss}`;
-    }, 1000);
-  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+  <script src="js/site.js"></script>
 </body>
 </html>
