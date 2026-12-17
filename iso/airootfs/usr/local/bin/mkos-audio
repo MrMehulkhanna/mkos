@@ -47,8 +47,7 @@ for s in json.load(sys.stdin):
 
 restart_audio() {
     systemctl --user restart pipewire pipewire-pulse wireplumber 2>/dev/null || true
-    local i
-    for i in $(seq 1 30); do pactl info >/dev/null 2>&1 && break; sleep 0.2; done
+    for _ in $(seq 1 30); do pactl info >/dev/null 2>&1 && break; sleep 0.2; done
 }
 
 case "${1:-status}" in
@@ -189,8 +188,8 @@ for s in json.load(sys.stdin):
         pactl set-default-sink "$TOGETHER_SINK" 2>/dev/null || true
         [ -s "$HOME/.config/mkos/audio-delay-ms" ] && apply_delay "$(cat "$HOME/.config/mkos/audio-delay-ms")"
         ;;
-    delay)
-        # mkos-audio delay NAME MS: a speaker that plays late by itself (a
+    speaker-delay)
+        # mkos-audio speaker-delay NAME MS: a speaker that plays late by itself (a
         # monitor processing its sound) reports no such delay; tell PipeWire,
         # and the combined output holds the others back to match it
         sink="${2:-}"; ms="${3:-0}"
@@ -202,10 +201,10 @@ print(s[0]['properties'].get('device.name','') + ' ' + (s[0].get('active_port') 
         echo "$sink now treated as $ms ms late."
         ;;
     -h|--help|help)
-        echo "Usage: mkos-audio {status|unmute|reset|list|all|together NAME...|single}"
+        echo "Usage: mkos-audio {status|unmute|reset|list|all|together NAME...|single|delay MS|speaker-delay NAME MS|restore}"
         ;;
     *)
-        echo "Usage: mkos-audio {status|unmute|reset|list|all|together NAME...|single}"
+        echo "Usage: mkos-audio {status|unmute|reset|list|all|together NAME...|single|delay MS|speaker-delay NAME MS|restore}"
         exit 1
         ;;
 esac

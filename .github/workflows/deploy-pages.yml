@@ -1,40 +1,48 @@
-name: Deploy Website to GitHub Pages
+name: Website
 
+# The site is served from the gh-pages branch. Every change under website/ on
+# main is copied there as one commit, so a push is all it takes to publish.
 on:
   push:
-    branches: ["main"]
+    branches: [main]
     paths:
       - "website/**"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
-  group: "pages"
+  group: website
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  publish:
+    name: Publish website
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload website artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Check out main
+        uses: actions/checkout@v5
         with:
-          path: 'website/'
+          path: main
 
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Check out gh-pages
+        uses: actions/checkout@v5
+        with:
+          ref: gh-pages
+          path: site
+
+      - name: Copy website/ onto gh-pages
+        run: |
+          rsync -a --delete --exclude .git main/website/ site/
+          cd site
+          git config user.name "MrMehulkhanna"
+          git config user.email "mehulkhanna277@gmail.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Website unchanged."
+          else
+            git commit -q -m "website: $(cd ../main && git log -1 --format=%s)"
+            git push origin gh-pages
+          fi

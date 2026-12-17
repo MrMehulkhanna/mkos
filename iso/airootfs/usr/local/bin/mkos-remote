@@ -87,6 +87,8 @@ case "${1:-status}" in
         [ -n "${ip:-}" ] || die "no PC paired yet — run: mkos-remote pair"
         ssh "${ssh_opts[@]}" "$user@$ip" 'command -v rsync >/dev/null' \
             || die "rsync is missing on $host — run: sudo mkos-update (there), then retry"
+        # the ~ is for the other PC's shell to expand, not this one's
+        # shellcheck disable=SC2088
         [ -n "$dest" ] || dest="~/$(basename "$src")"
         info "sending $src to $host:$dest (resumable — safe to re-run if interrupted)"
         rsync -aP --partial -e "ssh ${ssh_opts[*]} -o Compression=no -c aes128-gcm@openssh.com" \
