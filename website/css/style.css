@@ -146,7 +146,7 @@ section { position: relative; padding: 0 var(--gut); }
 .asm-desk { inset: 0; } .asm-desk img { border: 1px solid rgba(255,255,255,.08); }
 .asm-bar { left: 0; top: 0; width: 100%; height: 4.7%; } .asm-bar img { border-radius: 10px 10px 0 0; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
 .asm-wid { left: 15.3%; top: 13.6%; width: 69.4%; height: 77.2%; }
-.asm-launch { left: 27.1%; top: 20.4%; width: 45.8%; height: 55.6%; }
+.asm-launch { left: 27.4%; top: 20.4%; width: 45.8%; height: 34%; }
 .asm-cc { left: 70.8%; top: 9.3%; width: 29.2%; height: 82.1%; }
 .asm-tag {
   position: absolute; left: 0; top: -34px; padding: 6px 11px; border-radius: 999px; white-space: nowrap;
