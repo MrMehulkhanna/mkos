@@ -43,7 +43,7 @@
       <img src="assets/mkos.svg" alt="" width="28" height="28">
       <span>MKOS</span>
     </a>
-    <a class="top-cta mono" href="#get">Get MKOS&nbsp;→</a>
+    <nav class="top-links mono"><a href="features/">Features</a><a class="top-cta" href="#get">Get MKOS&nbsp;→</a></nav>
   </header>
 
   <!-- floating section rail, like a lens readout: follows where you are -->
@@ -81,6 +81,24 @@
       <div class="stat reveal"><span class="stat-n" data-to="120" data-suffix=" Hz">0</span><span class="mono">fluid desktop</span></div>
       <div class="stat reveal"><span class="stat-n" data-to="1" data-suffix=" key">0</span><span class="mono">to talk to it</span></div>
       <div class="stat reveal"><span class="stat-n" data-to="100" data-suffix="%">0</span><span class="mono">AI on this machine</span></div>
+    </section>
+
+    <!-- the desktop, layer by layer: floats apart in 3D, folds flat as you scroll -->
+    <section class="assemble" aria-label="The MKOS desktop, layer by layer">
+      <div class="asm-copy">
+        <p class="kicker mono">Built in layers</p>
+        <h2 class="h2">Every layer, made&nbsp;here.</h2>
+      </div>
+      <div class="asm-stage">
+        <div class="asm-scene">
+          <div class="asm-l asm-desk"><img src="assets/os/desktop.webp" alt="The MKOS desktop" width="2880" height="1620"><span class="asm-tag mono">Desktop · Hyprland</span></div>
+          <div class="asm-l asm-wid"><img src="assets/os/widgets.webp" alt="" width="2000" height="1250"><span class="asm-tag mono">Widgets</span></div>
+          <div class="asm-l asm-launch"><img src="assets/os/launcher.webp" alt="" width="1320" height="900"><span class="asm-tag mono">Launcher</span></div>
+          <div class="asm-l asm-cc"><img src="assets/os/cc.webp" alt="" width="840" height="1330"><span class="asm-tag mono">Control Center</span></div>
+          <div class="asm-l asm-bar"><img src="assets/os/bar.webp" alt="" width="2880" height="76"><span class="asm-tag mono">Top bar</span></div>
+        </div>
+      </div>
+      <p class="asm-cap mono">One shell, written for this desktop — not a theme on someone else's.</p>
     </section>
 
     <!-- 01 private: pinned, words replace each other as you scroll -->
@@ -154,17 +172,32 @@
       </div>
     </section>
 
+    <!-- up close: crops of the real UI, tilting toward the pointer -->
+    <section class="closeup" aria-label="MKOS up close">
+      <p class="kicker mono">Up close</p>
+      <h2 class="h2 reveal">The details are the product.</h2>
+      <div class="bento">
+        <figure class="b b-bar"><img src="assets/os/bar.webp" alt="The MKOS top bar" width="2880" height="76" loading="lazy"><figcaption class="mono">Top bar · status, media, AI</figcaption></figure>
+        <figure class="b b-cc"><img src="assets/os/cc-toggles.webp" alt="Control Center toggles" width="840" height="410" loading="lazy"><figcaption class="mono">Control Center</figcaption></figure>
+        <figure class="b b-stats"><img src="assets/os/activity-stats.webp" alt="Live system stats" width="880" height="150" loading="lazy"><figcaption class="mono">Live system stats</figcaption></figure>
+        <figure class="b b-power"><img src="assets/os/power-modes.webp" alt="Battery saver and game mode" width="1463" height="340" loading="lazy"><figcaption class="mono">Battery saver · Game mode</figcaption></figure>
+        <figure class="b b-wid"><img src="assets/os/widgets.webp" alt="The widget board" width="2000" height="1250" loading="lazy"><figcaption class="mono">Widget board</figcaption></figure>
+        <figure class="b b-ai"><img src="assets/os/ai.webp" alt="The AI panel" width="890" height="1350" loading="lazy"><figcaption class="mono">AI panel · local model</figcaption></figure>
+      </div>
+      <a class="more mono" href="features/">See every feature, one by one&nbsp;→</a>
+    </section>
+
     <!-- 04 features: a horizontal strip driven by vertical scroll -->
     <section class="hscroll">
       <div class="hscroll-track">
-        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/shield-ember.png" alt="" width="96" height="96"><span class="mono num">01</span></div><h3>Freeze shield</h3><p>A watchdog ends the runaway program before the whole desktop locks up.</p></article>
-        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/screens-ember.png" alt="" width="96" height="96"><span class="mono num">02</span></div><h3>One machine, two PCs</h3><p>Use a second laptop as an extra screen over a cable, with your mouse and keyboard.</p></article>
-        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/lock-ember.png" alt="" width="96" height="96"><span class="mono num">03</span></div><h3>Firewall on by default</h3><p>Nothing on café or campus Wi-Fi can reach in. SSH takes keys, never passwords.</p></article>
-        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/update-ember.png" alt="" width="96" height="96"><span class="mono num">04</span></div><h3>Updates you choose</h3><p>No forced restarts. Update when you want; every boot image is checked first.</p></article>
-        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/usb-ember.png" alt="" width="96" height="96"><span class="mono num">05</span></div><h3>Repair from USB</h3><p>If firmware forgets its boot entry, the live USB puts it back in one step.</p></article>
-        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/wifi-ember.png" alt="" width="96" height="96"><span class="mono num">06</span></div><h3>Hotspot, kept online</h3><p>Share your connection with a phone or another PC while staying on Wi-Fi yourself.</p></article>
-        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/bolt-ember.png" alt="" width="96" height="96"><span class="mono num">07</span></div><h3>Battery saver</h3><p>Pull the charger and the screen drops to 60 Hz, the GPU sleeps and the AI model unloads.</p></article>
-        <article class="card"><div class="card-top"><img class="icon3d" src="assets/icons/game-ember.png" alt="" width="96" height="96"><span class="mono num">08</span></div><h3>Game mode</h3><p>One switch hands the whole GPU to the game: no effects, no notifications.</p></article>
+        <article class="card"><div class="card-media"><img src="assets/os/activity-stats.webp" alt="" width="880" height="150" loading="lazy" class="fit"></div><span class="mono num">01</span><h3>Freeze shield</h3><p>A watchdog ends the runaway program before the whole desktop locks up.</p></article>
+        <article class="card"><div class="card-media"><img src="assets/os/share.webp" alt="" width="1400" height="1400" loading="lazy"></div><span class="mono num">02</span><h3>One machine, two PCs</h3><p>Use a second laptop as an extra screen over a cable, with your mouse and keyboard.</p></article>
+        <article class="card"><div class="card-media"><div class="mini-term mono"><b>~ ❯</b> mkos harden status<br>firewall: <em>on</em><br>ssh password login: <em>no</em></div></div><span class="mono num">03</span><h3>Firewall on by default</h3><p>Nothing on café or campus Wi-Fi can reach in. SSH takes keys, never passwords.</p></article>
+        <article class="card"><div class="card-media"><img src="assets/os/update.webp" alt="" width="1380" height="1160" loading="lazy"></div><span class="mono num">04</span><h3>Updates you choose</h3><p>No forced restarts. Update when you want; every boot image is checked first.</p></article>
+        <article class="card"><div class="card-media"><img src="assets/os/boot.webp" alt="" width="2880" height="1620" loading="lazy" class="center"></div><span class="mono num">05</span><h3>Repair from USB</h3><p>If firmware forgets its boot entry, the live USB puts it back in one step.</p></article>
+        <article class="card"><div class="card-media"><div class="mini-card"><span><strong>Wi-Fi hotspot</strong><small>MKOS-mk · 2 devices</small></span><i class="tog"></i></div></div><span class="mono num">06</span><h3>Hotspot, kept online</h3><p>Share your connection with a phone or another PC while staying on Wi-Fi yourself.</p></article>
+        <article class="card"><div class="card-media"><img src="assets/os/power-modes.webp" alt="" width="1463" height="340" loading="lazy" class="fit"></div><span class="mono num">07</span><h3>Battery saver</h3><p>Pull the charger and the screen drops to 60 Hz, effects pause and the AI model unloads.</p></article>
+        <article class="card"><div class="card-media"><img src="assets/os/cc-toggles.webp" alt="" width="840" height="410" loading="lazy" class="fit"></div><span class="mono num">08</span><h3>Game mode</h3><p>One switch hands the whole GPU to the game: no effects, no notifications.</p></article>
       </div>
     </section>
 

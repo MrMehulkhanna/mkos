@@ -115,6 +115,23 @@
     scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true }
   });
 
+  // ── layers: the desktop floats apart in 3D, then folds flat as you scroll ──
+  if ($('.assemble') && !matchMedia('(max-width: 760px)').matches) {
+    const depth = { '.asm-desk': 0, '.asm-bar': 140, '.asm-wid': 220, '.asm-launch': 380, '.asm-cc': 300 };
+    gsap.set('.asm-scene', { rotateX: 52, rotateZ: -24, scale: 0.74, y: 40 });
+    Object.entries(depth).forEach(([sel, z]) => gsap.set(sel, { z }));
+    // panels drift a little while the scene waits, so it never looks frozen
+    gsap.to(['.asm-wid', '.asm-launch', '.asm-cc'], { y: -12, duration: 2.6, ease: 'sine.inOut', yoyo: true, repeat: -1, stagger: 0.4 });
+    const atl = gsap.timeline({ scrollTrigger: { trigger: '.assemble', start: 'top top', end: '+=220%', scrub: 0.8, pin: true } });
+    atl.to({}, { duration: 0.25 })
+       .to('.asm-scene', { rotateX: 0, rotateZ: 0, scale: 1, y: 0, duration: 1, ease: 'power2.inOut' })
+       .to(['.asm-wid', '.asm-launch', '.asm-cc'], { z: 0, opacity: 0, duration: 0.8, ease: 'power2.in', stagger: 0.12 }, '<0.15')
+       .to('.asm-bar', { z: 0, duration: 0.8, ease: 'power2.inOut' }, '<')
+       .to('.asm-tag', { opacity: 0, duration: 0.3 }, '<')
+       .from('.asm-cap', { opacity: 0, y: 14, duration: 0.3 }, '>-0.1')
+       .to({}, { duration: 0.3 });
+  }
+
   // ── 01: pinned, each word replaces the last as you scroll ──
   const words = $$('.stack-word');
   gsap.set(words, { yPercent: 105, opacity: 0 });
@@ -175,6 +192,20 @@
   }
   gsap.from('.tour-screen', { y: 80, rotateX: 8, transformPerspective: 1400, opacity: 0, duration: 1.2, ease: 'expo.out',
     scrollTrigger: { trigger: '.tour', start: 'top 75%', once: true } });
+
+  // ── up close: tiles rise in, then lean toward the pointer with a sheen ──
+  $$('.b').forEach((b, i) => {
+    gsap.from(b, { y: 70, rotateX: 22, opacity: 0, duration: 1.2, ease: 'expo.out', delay: (i % 3) * 0.08,
+      transformPerspective: 1200, scrollTrigger: { trigger: b, start: 'top 92%', once: true } });
+    const rx = gsap.quickTo(b, 'rotationX', { duration: 0.6, ease: 'power3.out' });
+    const ry = gsap.quickTo(b, 'rotationY', { duration: 0.6, ease: 'power3.out' });
+    b.addEventListener('pointermove', e => {
+      const r = b.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      ry((x - 0.5) * 8); rx(-(y - 0.5) * 8);
+      b.style.setProperty('--mx', x * 100 + '%'); b.style.setProperty('--my', y * 100 + '%');
+    });
+    b.addEventListener('pointerleave', () => { rx(0); ry(0); });
+  });
 
   // ── 04: vertical scroll drives the cards sideways ──
   const track = $('.hscroll-track');

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>MKOS features — every part of the desktop, one by one</title>
+  <meta name="description" content="A tour of every MKOS feature: live overview, launcher, control center, local AI, widgets, screen share, wallpapers, battery saver, firewall, hotspot and more.">
+  <meta name="author" content="Mehul Khanna">
+  <link rel="canonical" href="https://mrmehulkhanna.github.io/mkos/features/">
+  <meta name="theme-color" content="#0c0c0c">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="MKOS features — every part of the desktop">
+  <meta property="og:description" content="Every MKOS feature, one by one, in real screenshots.">
+  <meta property="og:url" content="https://mrmehulkhanna.github.io/mkos/features/">
+  <meta property="og:image" content="https://mrmehulkhanna.github.io/mkos/assets/os/desktop.webp">
+  <link rel="icon" type="image/svg+xml" href="../assets/mkos.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="features.css">
+</head>
+<body class="fx">
+  <div class="grain" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="../" aria-label="MKOS home">
+      <img src="../assets/mkos.svg" alt="" width="28" height="28">
+      <span>MKOS</span>
+    </a>
+    <nav class="top-links mono">
+      <a href="../">Home</a>
+      <a href="../#get" class="top-cta">Get MKOS&nbsp;→</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- intro: the headline builds word by word -->
+    <section class="fx-intro">
+      <p class="mono kicker">Features · <span class="fx-count">17</span> parts of one desktop</p>
+      <h1 class="fx-title">
+        <span class="line"><span class="word">Every</span> <span class="word">feature.</span></span>
+        <span class="line"><span class="word dim">One</span> <span class="word dim">by</span> <span class="word dim">one.</span></span>
+      </h1>
+      <p class="fx-sub">Scroll. Each part of MKOS steps forward on its own — real screenshots, taken on the machine it was built on.</p>
+      <span class="scroll-hint mono">Scroll ↓</span>
+    </section>
+
+    <!-- the list: pinned, an arrow walks down it while the screen on the right changes -->
+    <section class="fx-pin" aria-label="Feature list">
+      <div class="fx-inner">
+        <div class="fx-listwrap"><ol class="fx-list" id="fx-list"></ol></div>
+        <div class="fx-stage" id="fx-stage" aria-live="polite">
+          <div class="fx-glow"></div>
+          <div class="fx-floor"></div>
+        </div>
+      </div>
+      <div class="fx-progress mono"><span class="fx-now">01</span> / <span class="fx-total">17</span></div>
+    </section>
+
+    <section class="fx-end">
+      <h2 class="h2">Now try it on your own machine.</h2>
+      <div class="end-cta">
+        <a class="btn" href="../#get">Get MKOS</a>
+        <a class="btn ghost" href="https://github.com/MrMehulkhanna/mkos">Source on GitHub</a>
+      </div>
+      <footer class="foot mono">
+        <span>MKOS · MIT licensed · built by Mehul Khanna</span>
+        <span><a href="../">Home</a> · <a href="https://github.com/MrMehulkhanna/mkos/issues">Issues</a></span>
+      </footer>
+    </section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
+  <script src="features.js"></script>
+</body>
+</html>
