@@ -87,7 +87,11 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 const parts = this.text.split("\n").map(s => s.trim()).filter(s => s.startsWith("{"))
-                const val = o => o.int !== undefined ? o.int : o.float !== undefined ? o.float : o.custom !== undefined ? o.custom : 0
+                // Hyprland 0.57 reports gaps under "css" ("3 3 3 3") and switches under
+                // "bool"; older versions used "custom" and "int"
+                const val = o => o.int !== undefined ? o.int : o.float !== undefined ? o.float
+                               : o.bool !== undefined ? (o.bool ? 1 : 0)
+                               : o.css !== undefined ? o.css : o.custom !== undefined ? o.custom : 0
                 try {
                     if (parts.length >= 7) {
                         const g = parts.map(p => JSON.parse(p))
