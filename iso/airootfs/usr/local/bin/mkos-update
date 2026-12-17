@@ -495,6 +495,13 @@ if [ -d "$SRC_REPO/iso/airootfs/usr/local/bin" ]; then
     if [ -d "$SRC_REPO/iso/airootfs/etc/modprobe.d" ]; then
         copy_tree_sudo "$SRC_REPO/iso/airootfs/etc/modprobe.d" /etc/modprobe.d
     fi
+    # The NVIDIA runtime-sleep rule (Dec 2026) let the GPU power off at boot,
+    # and a sleeping GPU never noticed an HDMI cable: external monitors stayed
+    # dark. Remove it from systems that already received it.
+    if [ -e /etc/udev/rules.d/80-mkos-nvidia-pm.rules ]; then
+        if [ "$EUID" -eq 0 ]; then rm -f /etc/udev/rules.d/80-mkos-nvidia-pm.rules
+        else sudo rm -f /etc/udev/rules.d/80-mkos-nvidia-pm.rules; fi
+    fi
     if [ -d "$SRC_REPO/iso/airootfs/etc/udev/rules.d" ]; then
         copy_tree_sudo "$SRC_REPO/iso/airootfs/etc/udev/rules.d" /etc/udev/rules.d
         if [ "$EUID" -eq 0 ]; then
