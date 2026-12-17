@@ -8,7 +8,8 @@
 
   // [title, one line, image | html, width, height]
   const F = [
-    ['Launcher', 'One box: open an app, control the PC with >, or ask the AI with ?.', 'launcher.webp', 1320, 900],
+    ['Live overview', 'Every workspace at once, each window drawn live — not a frozen thumbnail.', 'overview.webp', 1760, 580],
+    ['Launcher', 'One box: open an app, search the web, run a command, ask the AI or control the PC.', 'launcher.webp', 1320, 550],
     ['Control Center', 'Wi-Fi, Bluetooth, focus, power profile, sound and media in one glance.', 'cc.webp', 840, 1330],
     ['AI, on this machine', 'A local model answers in the shell, the browser and by voice. Nothing leaves.', 'ai.webp', 890, 1350],
     ['Widgets', 'A StandBy-style board: time, calendar, battery, system, weather, music.', 'widgets.webp', 2000, 1250],
