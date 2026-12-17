@@ -500,9 +500,14 @@ OverlayWindow {
                         }
                     }
                     SettingRow {
+                        id: projRow
+                        readonly property bool hasExternal: Display.panels.some(p => !String(p.name).startsWith("eDP") && !String(p.name).startsWith("HEADLESS"))
                         label: "Project (Super+P)"
-                        description: "Quickly switch display layout when an external monitor is connected."
+                        description: hasExternal ? "Choose how the connected monitor is used."
+                                                 : "No external monitor detected. Plug one in over HDMI, DisplayPort or USB-C to use these."
                         Segmented {
+                            enabled: projRow.hasExternal
+                            opacity: enabled ? 1 : 0.4
                             options: [
                                 { value: "pc", label: "PC screen only" },
                                 { value: "duplicate", label: "Duplicate" },

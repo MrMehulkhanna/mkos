@@ -240,7 +240,11 @@ fi
             onStreamFinished: {
                 try {
                     root.screens = JSON.parse(this.text).map(m => ({
-                        name: m.name, model: m.model || m.name,
+                        name: m.name,
+                        // a bare EDID product code ("0x4180") is no name: use the
+                        // panel's own name from Settings > Display, else the port
+                        model: (m.model && !/^0x[0-9a-f]+$/i.test(m.model)) ? m.model
+                             : ((Display.panels.find(p => p.name === m.name) || {}).model || m.name),
                         x: m.x, y: m.y,
                         w: Math.round(m.width / m.scale), h: Math.round(m.height / m.scale)
                     })).sort((a, b) => a.x - b.x)
