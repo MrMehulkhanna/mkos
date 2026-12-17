@@ -122,8 +122,8 @@ panel. Each fix became part of the system.
 <a id="install"></a>
 ## Install
 
-**1. Get the ISO.** From [Releases](https://github.com/MrMehulkhanna/mkos/releases) when one is
-published, or build it on an Arch-based machine:
+**1. Get the ISO.** Download it from [Releases](https://github.com/MrMehulkhanna/mkos/releases/latest)
+(1.7 GB, with a SHA-256 checksum), or build it on an Arch-based machine:
 
 ```bash
 bash iso/build.sh                     # writes mkos-YYYY.MM.DD-x86_64.iso
