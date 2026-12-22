@@ -213,7 +213,7 @@ Singleton {
                     root.lastRoute = { model: v.model, mode: v.mode, task: v.task, reason: v.reason }
                     const lbl = (root.models.find(m => m.id === v.model) || {}).label || v.model
                     root.messages.setProperty(root._aiIndex, "meta",
-                        `${v.mode || "LOCAL"} · ${lbl}` + (v.task ? ` · ${v.task}` : "") + (v.auto && v.reason ? ` · ${v.reason}` : "")
+                        [v.mode || "LOCAL", lbl].filter(Boolean).join(" · ") + (v.task ? ` · ${v.task}` : "") + (v.auto && v.reason ? ` · ${v.reason}` : "")
                         + (v.context_tokens !== undefined ? ` · ${v.context_tokens} ctx tok · ${v.retrieved} recalled` : ""))
                 } else if (ev.event === "step") {
                     const cur = root.messages.get(root._aiIndex).text
