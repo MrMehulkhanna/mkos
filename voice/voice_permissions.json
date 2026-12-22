@@ -226,6 +226,204 @@
       "description": "open settings"
     },
     {
+      "id": "media_play",
+      "pattern": "^(play|pause|resume|stop)( music| song| video| it)?$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "play",
+      "description": "play or pause"
+    },
+    {
+      "id": "media_next",
+      "pattern": "^(next|skip)( this)? ?(track|song|video)?$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "next",
+      "description": "next track"
+    },
+    {
+      "id": "media_prev",
+      "pattern": "^(previous|last) (track|song)$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "previous",
+      "description": "previous track"
+    },
+    {
+      "id": "mic_toggle",
+      "pattern": "^(un)?mute (mic|microphone)$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "mic",
+      "description": "mute or unmute the microphone"
+    },
+    {
+      "id": "ws_next",
+      "pattern": "^(go to |switch to )?next workspace$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "ws-next",
+      "description": "next workspace"
+    },
+    {
+      "id": "ws_prev",
+      "pattern": "^(go to |switch to )?(previous|last) workspace$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "ws-prev",
+      "description": "previous workspace"
+    },
+    {
+      "id": "win_to_ws",
+      "pattern": "^(move|send) (this( window)?|it|window|current window)( to)? workspace (?P<ws>\\d+)$",
+      "tier": "auto",
+      "handler": "window_to_ws",
+      "description": "move the window to workspace N"
+    },
+    {
+      "id": "win_full",
+      "pattern": "^(make (it |this )?)?(go )?full ?screen$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "fullscreen",
+      "description": "full screen on or off"
+    },
+    {
+      "id": "win_min",
+      "pattern": "^minimi[sz]e( it| this)?( (this |current |active )?window)?$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "minimise",
+      "description": "minimise the window"
+    },
+    {
+      "id": "win_max",
+      "pattern": "^maximi[sz]e( it| this)?( (this |current |active )?window)?$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "maximise",
+      "description": "maximise the window"
+    },
+    {
+      "id": "win_left",
+      "pattern": "^(snap|move|put)( it| this)?( (this |current |active )?window)?( to)?( left)( half| side)?$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "snap-left",
+      "description": "window to the left half"
+    },
+    {
+      "id": "win_right",
+      "pattern": "^(snap|move|put)( it| this)?( (this |current |active )?window)?( to)?( right)( half| side)?$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "snap-right",
+      "description": "window to the right half"
+    },
+    {
+      "id": "win_close",
+      "pattern": "^close( it| this)?( (this |current |active )?window)?$",
+      "tier": "confirm",
+      "handler": "action",
+      "arg": "close",
+      "description": "close the window in front — asks first"
+    },
+    {
+      "id": "desktop",
+      "pattern": "^(show|go to) desktop$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "desktop",
+      "description": "show the desktop"
+    },
+    {
+      "id": "overview",
+      "pattern": "^(show|open) (overview|all workspaces|workspaces|all windows)$",
+      "tier": "auto",
+      "handler": "panel",
+      "arg": "ws",
+      "description": "open the overview"
+    },
+    {
+      "id": "control_center",
+      "pattern": "^(show|open) (control center|control centre|quick settings)$",
+      "tier": "auto",
+      "handler": "panel",
+      "arg": "cc",
+      "description": "open Control Center"
+    },
+    {
+      "id": "widgets",
+      "pattern": "^(show|open) widgets$",
+      "tier": "auto",
+      "handler": "panel",
+      "arg": "widgets",
+      "description": "open the widgets"
+    },
+    {
+      "id": "task_manager",
+      "pattern": "^(show|open) (task manager|system monitor)$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "tasks",
+      "description": "open the task manager"
+    },
+    {
+      "id": "screenshot",
+      "pattern": "^(take|grab|capture) (a )?screen ?shot$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "screenshot",
+      "description": "take a screenshot"
+    },
+    {
+      "id": "record",
+      "pattern": "^(start|stop|begin|end) (screen )?recording( screen)?$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "record",
+      "description": "start or stop recording the screen"
+    },
+    {
+      "id": "game_on",
+      "pattern": "^(turn on |enable |start |switch to )?game mode( on)?$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "game-on",
+      "description": "game mode on"
+    },
+    {
+      "id": "game_off",
+      "pattern": "^((turn off|disable|stop|exit|leave) game mode|game mode off)$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "game-off",
+      "description": "game mode off"
+    },
+    {
+      "id": "saver_on",
+      "pattern": "^((turn on|enable|start) battery saver|battery saver on)$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "saver-on",
+      "description": "battery saver on"
+    },
+    {
+      "id": "saver_off",
+      "pattern": "^((turn off|disable|stop) battery saver|battery saver off)$",
+      "tier": "auto",
+      "handler": "action",
+      "arg": "saver-off",
+      "description": "battery saver off"
+    },
+    {
+      "id": "time",
+      "pattern": "^what('s| is)? ?(time|date)( is it| today)?\\??$|^what day is it\\??$",
+      "tier": "auto",
+      "handler": "time",
+      "description": "say the time and date"
+    },
+    {
       "id": "suspend",
       "pattern": "^(suspend|sleep)$",
       "tier": "confirm",
@@ -248,10 +446,17 @@
     },
     {
       "id": "shutdown",
-      "pattern": "^(shut ?down|power off)( the)?( computer| pc| laptop)?$",
+      "pattern": "^(shut ?down|power off|turn off|switch off)( the)?( computer| pc| laptop| machine)$|^(shut ?down|power off)$",
       "tier": "confirm",
       "handler": "shutdown",
       "description": "power off the machine — confirm required"
+    },
+    {
+      "id": "open_installed",
+      "pattern": "^(open|launch|start|run) (?P<app>[a-z0-9][a-z0-9 .+-]{1,39})$",
+      "tier": "auto",
+      "handler": "open_installed",
+      "description": "open any app from the app menu, by its name"
     },
     {
       "id": "delete_file",

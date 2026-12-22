@@ -55,13 +55,27 @@ def api(path: str, data=None):
         return r.read().decode()
 
 
+def approve(p: dict) -> str:
+    """A command the AI wants to run and that needs a yes first."""
+    print(f"\n  {B}{p.get('cmd')}{X}\n  {D}{p.get('reason', '')}{X}")
+    try:
+        yes = input("  Run it? [y/N] ").strip().lower() in ("y", "yes")
+    except (EOFError, KeyboardInterrupt):
+        yes = False
+    if not yes:
+        api("/api/tool/cancel", {"token": p.get("token", "")})
+        return "Not run."
+    r = json.loads(api("/api/tool/exec", {"token": p.get("token", "")}))
+    return (r.get("output") or "Done.") if r.get("executed") else f"Not run: {r.get('output')}"
+
+
 def ask(text: str) -> str:
     try:
-        body = api("/api/chat", {
+        body = api("/api/ask", {
             "message": text, "conversation_id": CONVO, "model": MODEL})
     except urllib.error.URLError:
         return f"{R}AIOS backend down (systemctl --user start aios.service){X}"
-    # /api/chat can stream SSE or return JSON — accept both
+    # /api/ask can stream SSE or return JSON — accept both
     try:
         j = json.loads(body)
         for k in ("content", "text", "answer", "message"):
@@ -70,15 +84,21 @@ def ask(text: str) -> str:
         return json.dumps(j)[:600]
     except json.JSONDecodeError:
         chunks = []
+        event = ""
         for line in body.splitlines():
-            if line.startswith("data:"):
+            if line.startswith("event:"):
+                event = line[6:].strip()
+            elif not line.strip():
+                event = ""
+            elif line.startswith("data:"):
                 s = line[5:].strip()
                 if s in ("[DONE]", ""): continue
                 try:
                     j = json.loads(s)
-                    for k in ("delta", "content", "text"):
-                        if isinstance(j, dict) and k in j:
-                            chunks.append(str(j[k])); break
+                    if isinstance(j, str) and event in ("", "error"):
+                        chunks.append(j)
+                    elif event == "pending":
+                        chunks.append("\n" + approve(j))
                 except json.JSONDecodeError:
                     chunks.append(s)
         return "".join(chunks).strip() or "(no answer)"

@@ -1,5 +1,5 @@
 """AIOS — FastAPI server. One process, everything inside."""
-import asyncio, json, os, pathlib, time
+import asyncio, json, os, pathlib, re, sys, time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse, FileResponse, HTMLResponse, JSONResponse
@@ -283,19 +283,74 @@ def create_project(data: dict):
 class ToolRequest(BaseModel):
     request: str
 
+# Everyday commands ("open Firefox and go to workspace 2") are recognised by the
+# voice allow-list, in microseconds and without a model. The same list serves
+# speech, the AI panel and `ai do`, so a phrase means the same thing everywhere.
+def _phrases():
+    d = str(pathlib.Path(__file__).resolve().parents[1] / "voice")
+    if d not in sys.path:
+        sys.path.append(d)
+    import security
+    return security
+
+def _known_command(text: str) -> bool:
+    try:
+        return len(text) < 200 and _phrases().understood(text)
+    except Exception as e:                          # a broken list must not take the AI down with it
+        activity.emit(None, "error", f"voice allow-list: {e}")
+        return False
+
+async def _do_known(text: str) -> dict:
+    tools.desktop_env()
+    return await asyncio.to_thread(_phrases().run, text)
+
+# asks for something to be done on this PC, in words the list above does not know
+_DO = re.compile(r"^(open|launch|close|turn|switch|set|connect|disconnect|enable|disable|mute|unmute|increase|decrease|"
+                 r"raise|lower|kill|quit|rename|move|copy|delete|remove|erase|empty|trash|install|uninstall|send|email|download|(create|make) (a |an |the )?(new )?(folder|directory)|"
+                 r"(google|search (the web|online|google|for))|go to|take|play|pause)\b", re.I)
+
+def _wants_action(text: str) -> bool:
+    if len(text) > 300 or "?" in text or "```" in text:
+        return False
+    return bool(_DO.match(_phrases().normalize(text)))
+
+async def _steps(text: str, jid: str, model: str):
+    """Plan and run a request, reporting each step to the activity feed."""
+    activity.emit(jid, "generate", f"turning request into commands ({model})")
+    async for st in tools.plan(text, LOCAL, model, jid):
+        activity.emit(jid, {"auto": "executed", "confirm": "approval", "forbidden": "refused"}[st["tier"]], st["cmd"])
+        yield st
+
+def _local_model() -> str:
+    # routing/classification is ALWAYS local — never spend cloud tokens on it
+    return LOCAL._loaded if LOCAL and LOCAL._loaded in PROFILES else DEFAULT_MODEL
+
 @app.post("/api/tool/propose")
 async def tool_propose(req: ToolRequest):
-    # routing/classification is ALWAYS local — never spend cloud tokens on it
-    model = DEFAULT_MODEL if not (LOCAL and LOCAL._loaded in PROFILES) else LOCAL._loaded
+    if _known_command(req.request):
+        t0 = time.time()
+        r = await _do_known(req.request)
+        activity.emit(None, "executed", f"{req.request[:80]} → {r['reply'][:80]}", ms=int((time.time() - t0) * 1000))
+        return {"cmd": req.request, "tier": "auto", "reason": "known command", "executed": r["executed"],
+                "output": r["reply"], "rc": 0, "token": None}
+    model = _local_model()
     jid = activity.new_job("control", req.request, model=model, mode="LOCAL")
-    t0 = time.time()
+    t0, status_, err, done = time.time(), "ok", None, []
     try:
-        activity.emit(jid, "generate", f"turning request into a command ({model})")
-        result = await tools.propose(req.request, LOCAL, model, policy.classify, jid=jid)
-        stage = {"auto": "executed", "confirm": "approval", "forbidden": "refused", "noop": "result"}.get(result["tier"], "result")
-        activity.emit(jid, stage, result.get("cmd") or result.get("reason", ""))
+        async for st in _steps(req.request, jid, model):
+            done.append(st)
+        ran = [st for st in done if st["executed"]]
+        if not done:
+            result = {"cmd": "", "tier": "noop", "reason": "Nothing to run for that request.", "executed": False, "output": "", "token": None}
+        else:                                       # one result: how it ended, with what already ran
+            result = {**done[-1]}
+            if len(ran) > 1 or (ran and not done[-1]["executed"]):
+                log = "\n".join(f"✓ {st['cmd']}" + (f"\n{st['output']}" if st["output"] else "") for st in ran)
+                if result["tier"] == "auto":
+                    result.update(cmd=f"{len(ran)} steps", output=log)
+                else:
+                    result["reason"] = f"{result['reason']}\nAlready done:\n{log}"
         activity.end_job(jid, ok=result["tier"] != "forbidden", msg=result.get("output", "")[:120] or result["tier"])
-        status_, err = "ok", None
     except Exception as e:
         result = {"cmd": "", "tier": "error", "reason": str(e), "executed": False, "output": "", "token": None}
         activity.end_job(jid, ok=False, msg=str(e)); status_, err = "error", str(e)
@@ -425,9 +480,51 @@ async def agent_endpoint(req: ChatRequest):
                   think=bool(db.kv_get("thinking", False)), images=req.images),
         media_type="text/event-stream")
 
-# ── unified entry: agent when the question is about the machine, chat otherwise ──
+# ── unified entry: do it when it is a command, look when it is about the machine, chat otherwise ──
+def _sse(data, event: str = "") -> str:
+    return (f"event: {event}\n" if event else "") + f"data: {json.dumps(data)}\n\n"
+
+async def _command_stream(text: str):
+    r = await _do_known(text)
+    yield _sse({"model": "", "mode": "INSTANT", "task": "command", "reason": "no model needed"}, "meta")
+    yield _sse(r["reply"])
+    yield _sse({}, "done")
+
+async def _action_stream(req: ChatRequest):
+    model = _local_model()
+    jid = activity.new_job("control", req.message, model=model, mode="LOCAL")
+    yield _sse({"model": model, "mode": "LOCAL", "task": "control", "reason": "carrying out a request", "job": jid}, "meta")
+    n, ok = 0, True
+    try:
+        async for st in _steps(req.message, jid, model):
+            n += 1
+            if st["tier"] == "confirm":
+                yield _sse({k: st[k] for k in ("cmd", "token", "reason", "tier")}, "pending")
+                yield _sse("This needs your OK first.")
+            elif st["tier"] == "forbidden":
+                ok = False
+                yield _sse(f"Not done: {st['reason']}.")
+            else:
+                ok = not st["rc"]
+                out = f": {st['output'].splitlines()[0][:200]}" if st["output"] and not ok else ""
+                yield _sse(("✓ " if ok else "✗ ") + st["cmd"] + out + "\n")
+    except activity.Cancelled:
+        yield _sse("⏹ stopped")
+    except Exception as e:
+        ok = False
+        yield _sse(str(e), "error")
+    activity.end_job(jid, ok=ok)
+    if not n and ok:                                # a fixed answer: a chat model asked to "do" things pretends it did
+        yield _sse("I can't do that, so nothing was changed. I can open apps, move and arrange windows, set volume and "
+                   "brightness, control music, make folders, search the web, and check what is wrong with this PC.")
+    yield _sse({}, "done")
+
 @app.post("/api/ask")
 async def ask(req: ChatRequest):
+    if not req.images and _known_command(req.message):
+        return StreamingResponse(_command_stream(req.message), media_type="text/event-stream")
+    if not req.images and _wants_action(req.message):
+        return StreamingResponse(_action_stream(req), media_type="text/event-stream")
     cls = router.classify(req.message)
     if cls["diagnostic"] and not req.images:
         return await agent_endpoint(req)

@@ -3,7 +3,7 @@
 mkos-genie — conversational voice assistant loop.
 
 Uses the existing AIOS voice pipeline: pw-record for audio, faster-whisper
-(or the AIOS /api/voice/transcribe endpoint) for STT, AIOS /api/chat for the
+(or the AIOS /api/voice/transcribe endpoint) for STT, AIOS /api/ask for the
 answer, and piper for the spoken reply.
 
 Interaction model
@@ -29,7 +29,7 @@ sys.path.insert(0, str(AIOS_HOME / "voice"))
 
 RECORD_CMD = ["pw-record", "--rate=16000", "--channels=1", "--format=s16"]
 CLIP = "/tmp/mkos-genie.wav"
-CHAT_URL = "http://127.0.0.1:8778/api/chat"
+CHAT_URL = "http://127.0.0.1:8778/api/ask"     # does commands, checks the PC, or chats
 STT_URL  = "http://127.0.0.1:8778/api/voice/transcribe"
 
 # ── backend auth ────────────────────────────────────────────────────────
@@ -156,7 +156,7 @@ def ask(text: str, model: str = "auto") -> str:
         )
         with urllib.request.urlopen(req, timeout=90) as resp:
             body = resp.read().decode()
-        # /api/chat streams — take the tail of the last content event
+        # /api/ask streams — take the tail of the last content event
         # (works whether server returns JSON or SSE).
         try:
             j = json.loads(body)
@@ -166,15 +166,21 @@ def ask(text: str, model: str = "auto") -> str:
             return json.dumps(j)[:400]
         except json.JSONDecodeError:
             out = []
+            event = ""
             for line in body.splitlines():
-                if line.startswith("data:"):
+                if line.startswith("event:"):
+                    event = line[6:].strip()
+                elif not line.strip():
+                    event = ""
+                elif line.startswith("data:"):
                     chunk = line[5:].strip()
                     if chunk in ("[DONE]", ""): continue
                     try:
                         j = json.loads(chunk)
-                        for k in ("delta", "content", "text"):
-                            if isinstance(j, dict) and k in j:
-                                out.append(str(j[k])); break
+                        if isinstance(j, str) and event in ("", "error"):
+                            out.append(j)
+                        elif event == "pending":
+                            out.append(f" I would run: {j.get('cmd')}.")
                     except json.JSONDecodeError:
                         out.append(chunk)
             return "".join(out).strip() or "(no answer)"

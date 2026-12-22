@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
 # ============================================================================
-#  test-upgrade.sh OLD.iso [--via latest|button] — the update an installed PC
+#  test-upgrade.sh OLD.iso [--via latest|button] [--reuse] [--age YYYY/MM/DD] — the update an installed PC
 #  gets, rehearsed in QEMU before it ships.
 #
 #    sudo iso/test-upgrade.sh ~/.cache/mkos-iso/out/mkos-2026.11.18-x86_64.iso
 #    sudo iso/test-upgrade.sh old.iso --via button
+#    sudo iso/test-upgrade.sh old.iso --reuse --age 2026/11/18
+#
+#  --reuse  skip step 1 when an earlier run already installed the old release
+#           (the VM writes to an overlay, so that disk stays as installed)
+#  --age    first put every package back to that day (Arch Linux Archive), so
+#           the update makes the jump of a PC that was not updated since. The
+#           installer always fetches today's packages, which hides that jump.
 #
 #  1. installs the old release with its own installer (iso/test-live.sh)
 #  2. boots it, points pacman at the real mirrors (not the host's cache, so
@@ -27,10 +34,12 @@ OUT=$W/out
 LOG=${W}.log
 OVMF_CODE=/usr/share/edk2/x64/OVMF_CODE.4m.fd
 OVMF_VARS=/usr/share/edk2/x64/OVMF_VARS.4m.fd
-ISO="" VIA=latest
+ISO="" VIA=latest REUSE=0 AGE=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --via) VIA=$2; shift 2 ;;
+        --reuse) REUSE=1; shift ;;
+        --age) AGE=$2; shift 2 ;;
         *) ISO=$1; shift ;;
     esac
 done
@@ -59,7 +68,7 @@ boot() {   # boot the installed disk and wait for its guest agent
     rm -f "$W/qga.sock"
     qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 6144 \
         -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$W/vars-up.fd" \
-        -drive file="$W/target.img",format=raw,if=virtio -nic user,model=virtio-net-pci \
+        -drive file="$W/upgrade.qcow2",format=qcow2,if=virtio -nic user,model=virtio-net-pci \
         -chardev socket,path="$W/qga.sock",server=on,wait=off,id=qga0 \
         -device virtio-serial -device virtserialport,chardev=qga0,name=org.qemu.guest_agent.0 \
         "${GPU[@]}" -serial file:"$W/$1.serial" &
@@ -74,7 +83,9 @@ shot() {   # shot NAME — PNG of alex's screen, taken inside the VM
 }
 
 echo "━━ 1. install the old release: $(basename "$ISO") ━━"
-MKOS_TEST_DIR=$W MKOS_TEST_OUT=$OUT bash "$ISO_DIR/test-live.sh" "$ISO" --install wipe-ext4 >"$LOG" 2>&1
+if [ "$REUSE" = 1 ] && [ -f "$W/target.img" ] && grep -q "installed from the live system" "$LOG" 2>/dev/null; then
+    echo "    (using the disk installed by the last run)"
+else MKOS_TEST_DIR=$W MKOS_TEST_OUT=$OUT bash "$ISO_DIR/test-live.sh" "$ISO" --install wipe-ext4 >"$LOG" 2>&1; fi
 if grep -q "installed from the live system" "$LOG" && [ -f "$W/target.img" ]; then ok "the old release installed (log: $LOG)"
 else bad "the old release did not install"; tail -n 20 "$LOG"; exit 1; fi
 grep -E "✗" "$LOG" | sed 's/^/    (old release) /'
@@ -95,11 +106,30 @@ fi
 
 echo "━━ 2. boot the old install ━━"
 cp "$OVMF_VARS" "$W/vars-up.fd"
+rm -f "$W/upgrade.qcow2"
+qemu-img create -q -f qcow2 -b "$W/target.img" -F raw "$W/upgrade.qcow2" || exit 1
 if boot before; then ok "the old install boots"; else bad "the old install did not boot"; exit 1; fi
 guest 'for i in $(seq 60); do s=$(systemctl is-system-running); case $s in running|degraded) exit 0;; esac; sleep 2; done' >/dev/null
 # the installer pointed pacman at the host's cache; a real PC uses the mirrors
 guest 'sed -i "/^CacheServer/d" /etc/pacman.conf'
 guest "echo $(grep -E '^Server' /etc/pacman.d/mirrorlist | head -n 8 | base64 -w0) | base64 -d > /etc/pacman.d/mirrorlist"
+if [ -n "$AGE" ]; then
+    echo "    putting the packages back to $AGE"
+    guest "cp /etc/pacman.d/mirrorlist /root/mirrorlist.now; echo 'Server = https://archive.archlinux.org/repos/$AGE/\$repo/os/\$arch' > /etc/pacman.d/mirrorlist
+           setsid -f bash -c 'pacman -Syyuu --noconfirm > /root/age.out 2>&1; echo \$? > /root/age.rc'" >/dev/null
+    t0=$SECONDS
+    while sleep 10; do
+        [ -n "$(guest 'cat /root/age.rc 2>/dev/null')" ] && break
+        [ $((SECONDS - t0)) -gt 2400 ] && break
+    done
+    if [ "$(guest 'cat /root/age.rc 2>/dev/null')" = 0 ]; then ok "packages are as they were on $AGE ($((SECONDS - t0)) s)"
+    else bad "could not put the packages back"; guest 'tail -n 15 /root/age.out'; exit 1; fi
+    guest 'mv /root/mirrorlist.now /etc/pacman.d/mirrorlist; systemctl reboot' >/dev/null 2>&1
+    sleep 15
+    python3 "$ISO_DIR/test/qga.py" "$W/qga.sock" --wait 300 >/dev/null || { bad "the aged install did not boot"; exit 1; }
+    ok "the aged install boots"
+fi
+pkgs_before=$(guest 'pacman -Q | sort' | base64 -w0)
 kern_before=$(guest 'pacman -Q linux | cut -d" " -f2')
 echo "    kernel before: $kern_before   wallpaper: $(guest 'sed -n "s/^still=//p" /home/alex/.config/mkos/wallpaper.state 2>/dev/null | xargs -r basename')"
 
@@ -122,6 +152,7 @@ guest 'cat /root/update.out' >"$OUT/update.out" 2>/dev/null
 if [ "$rc" = 0 ] && grep -q "UPDATE COMPLETED" "$OUT/update.out"; then ok "the update finished ($((SECONDS - t0)) s, log: $OUT/update.out)"
 else bad "the update failed (exit ${rc:-none}, log: $OUT/update.out)"; tail -n 25 "$OUT/update.out"; fi
 grep -q "Git fetch failed" "$OUT/update.out" && bad "the update fell back to the GitHub archive instead of the commit under test"
+echo "    packages changed: $(comm -13 <(base64 -d <<<"$pkgs_before") <(guest 'pacman -Q | sort') | wc -l)"
 check "the package database is consistent"     guest 'pacman -Dk'
 check "every installed package's files are there" guest '! pacman -Qk 2>/dev/null | grep -v " 0 missing files"'
 check "the new default wallpaper is set"        guest 'grep -q "^still=.*/mk-contour-ember.jpg" /home/alex/.config/mkos/wallpaper.state'

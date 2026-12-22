@@ -38,28 +38,76 @@ FORBIDDEN_PATTERNS = [
     (r"\b(python|python3|perl|ruby|php|node)\s+-c\b", "inline script interpreter execution"),
 ]
 
+# Read-only programs whose own flags write, delete or run something else
+SIDE_EFFECT_FLAGS = [
+    (r"^journalctl\b.*\s--(vacuum|rotate|flush|sync|relinquish|smart-relinquish|update-catalog|setup-keys)", "changes the system log"),
+    (r"^(fd|find)\b.*\s(-x|-X|--exec(-batch)?|-fls)\b", "runs another program"),
+    (r"^rg\b.*\s--(pre|hostname-bin)\b", "runs another program"),
+    (r"^git\s+(branch|remote|stash|diff|log|show)\b.*\s(-[dDmMcCf]\b|--(delete|move|copy|force|output|ext-diff)\b|add\b|remove\b|rm\b|rename\b|set-url\b|prune\b)", "changes the repository"),
+    (r"^(curl|wget)\b.*\s(-[a-zA-Z]*[oOTKdFX]\b|--(output|upload-file|config|data\S*|form|request)\b)", "writes a file or sends data"),
+    (r"^ip\b.*\s(add|del|delete|change|replace|set|flush|append)\b", "changes the network"),
+    (r"^nmcli\b.*\s(-s|--show-secrets)\b", "shows Wi-Fi passwords"),
+    (r"^(date\s+(.*\s)?(-s|--set)\b|hostname\s+[^-\s])", "changes the system"),
+]
+
 # Allowlisted desktop apps for launch
-AUTO_APPS = {
+GUI_APPS = {
     "firefox", "chromium", "google-chrome-stable", "brave",
     "kitty", "alacritty", "foot", "thunar", "nautilus", "dolphin",
     "code", "antigravity", "pavucontrol", "blueman-manager",
-    "nm-connection-editor", "rofi", "grim", "swaync-client",
-    "hyprlock", "hyprpicker", "wl-copy", "wl-paste"
+    "nm-connection-editor", "hyprlock",
 }
+AUTO_APPS = GUI_APPS | {
+    "rofi", "grim", "swaync-client", "hyprpicker", "wl-copy", "wl-paste"
+}
+TERMINALS = {"kitty", "alacritty", "foot"}
 
 # Positive allow-list regex patterns for safe single commands
 AUTO_PATTERNS = [
     r"^(wpctl|pactl|pamixer)\s",
     r"^brightnessctl\s",
+    r"^mkos-brightness\s+(up|down|get|set\s+\d+%?)$",
     r"^playerctl\s",
     r"^hyprctl\s+dispatch\s+'?hl\.dsp\.(focus|layout|window\.(move|float|fullscreen|pseudo|center|pin))\b",
     r"^hyprctl\s+(-j\s+)?(monitors|workspaces|clients|activewindow|devices|version|getoption|layers|binds)\b",
     r"^notify-send\s",
     r"^xdg-open\s+https?://",
-    r"^(ls|cat|head|tail|grep|rg|find|fd|wc|du|df|free|uptime|date|cal|whoami|hostname|uname|lscpu|lsblk|lsusb|lspci|ip\s+(a|addr|link|route)|ss|nvidia-smi|sensors|top\s+-bn1|ps|pgrep|which|echo|printf|systemctl\s+(--user\s+)?(status|list-units|is-active)|journalctl|nmcli\s+(d|dev|device|c|con|connection|g|general|r|radio)\s+(show|status|list|wifi\s+list)|bluetoothctl\s+(devices|info|show|paired-devices))\b",
+    r"^(ls|cat|head|tail|grep|rg|find|fd|wc|du|df|free|uptime|date|cal|whoami|hostname|uname|lscpu|lsblk|lsusb|lspci|ip\s+(-br\s+|-4\s+|-6\s+)*(a|addr|link|route)|ss|nvidia-smi|sensors|top\s+-bn1|ps|pgrep|which|echo|printf|systemctl\s+(--user\s+)?(status|list-units|is-active|--failed)|journalctl|nmcli\s+(d|dev|device|c|con|connection|g|general|r|radio)\s+(show|status|list|wifi\s+list)|bluetoothctl\s+(devices|info|show|paired-devices)|lsmod|resolvectl\s+(status|statistics)|coredumpctl\s+(list|info)|powerprofilesctl\s+(get|list)|pacman\s+-Q[iklmnoqsu]*)\b",
+    r"^nmcli\s+(d|g|c|r)$",
+    r"^(python3|pip)\s+--version$",
     r"^(git\s+(status|log|diff|branch|show|remote|stash\s+list))\b",
-    r"^(curl|wget)\s+-[sSfL]*\s*https?://127\.0\.0\.1",
+    r"^curl\s+(-[sSfL]+\s+|-m\s+\d+\s+)*https?://127\.0\.0\.1(:\d+)?(/\S*)?$",
 ]
+
+_OPERATOR = re.compile(r"\|\||&&|\||;|&|\n|\r")
+
+def split_ops(cmd: str) -> Tuple[List[str], List[str]]:
+    """Split at the shell operators that are NOT inside quotes.
+
+    → (segments, operators between them). `grep -E 'a|b'` is one segment; the
+    & of 2>&1 is part of a redirection, not an operator."""
+    segs, ops, cur, quote, i = [], [], "", "", 0
+    while i < len(cmd):
+        ch = cmd[i]
+        if quote:
+            if ch == "\\" and quote == '"' and i + 1 < len(cmd):
+                cur += cmd[i:i + 2]; i += 2
+                continue
+            if ch == quote:
+                quote = ""
+        elif ch == "\\" and i + 1 < len(cmd):
+            cur += cmd[i:i + 2]; i += 2
+            continue
+        elif ch in "'\"":
+            quote = ch
+        elif not (ch == "&" and cur.endswith(">")):
+            m = _OPERATOR.match(cmd, i)
+            if m:
+                segs.append(cur.strip()); ops.append(m.group(0)); cur = ""; i = m.end()
+                continue
+        cur += ch; i += 1
+    segs.append(cur.strip())
+    return segs, ops
 
 def parse_argv(cmd: str) -> Tuple[Optional[List[str]], Optional[str]]:
     """Safely tokenizes a command string into structured argv."""
@@ -111,15 +159,13 @@ def classify(cmd: str) -> Tuple[str, str]:
     if forbidden:
         return "forbidden", why
 
-    # Commands with sequential chaining (&&, ||, ;, &) or newlines cannot auto-run
-    # Splitting on chaining operators to check segments
-    chain_split = re.split(r"\s*(?:\|\||&&|;|&|\n|\r)\s*", c)
-    if len(chain_split) > 1:
-        # Multiple commands chained together — requires confirmation
+    segments, ops = split_ops(c)
+    # Several commands in a row (&&, ||, ;, &, newline) never auto-run
+    if any(op != "|" for op in ops) or "\n" in c or "\r" in c:
         return "confirm", "contains command chaining or background execution — requires confirmation"
 
-    # Pipes (|) are allowed ONLY between safe read-only commands (e.g. ps aux | grep llama)
-    pipe_segments = [s.strip() for s in c.split("|") if s.strip()]
+    # Pipes are allowed ONLY between safe read-only commands (e.g. ps aux | grep llama)
+    pipe_segments = [seg for seg in segments if seg]
 
     def _is_safe_segment(s: str) -> bool:
         # Redirection (> or < or tee) strips read-only safety
@@ -129,8 +175,15 @@ def classify(cmd: str) -> Tuple[str, str]:
         # Strip environment prefixes like LD_PRELOAD
         if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", s):
             return False
-        # Apps from AUTO_APPS are safe
+        if any(re.search(pat, s) for pat, _why in SIDE_EFFECT_FLAGS):
+            return False
         first_word = s.split()[0].lower().split("/")[-1]
+        if first_word in GUI_APPS:
+            # opening an app is safe; its flags are not (kitty -e …, --renderer-cmd-prefix …)
+            args = s.split()[1:]
+            return not args or (first_word not in TERMINALS and not any(a.startswith("-") for a in args))
+        if first_word == "rofi":
+            return bool(re.fullmatch(r"rofi\s+-show\s+\w+", s))
         if first_word in AUTO_APPS:
             return True
         return any(re.match(p, s) for p in AUTO_PATTERNS)
@@ -139,6 +192,24 @@ def classify(cmd: str) -> Tuple[str, str]:
         return "auto", "matches safe allow-list"
 
     return "confirm", "not on the safe auto allow-list — needs explicit confirmation"
+
+def is_unsafe_plan(cmd: str) -> str:
+    """Extra rules for commands the AI writes itself → why it is refused, or "".
+
+    Deleting goes to the Trash, one named thing at a time: there is no shell to
+    expand a wildcard, and "everything in Downloads" is not the AI's to decide."""
+    for seg in split_ops(cmd)[0]:
+        tokens = parse_argv(seg)[0] or [""]
+        prog = tokens[0].split("/")[-1]
+        if prog in ("rm", "unlink", "rmdir", "truncate"):
+            return "I only move files to the Trash, never delete them for good"
+        if prog in ("gio", "mv", "cp", "trash-put") and any(ch in t for t in tokens[1:] for ch in "*?["):
+            return "I only do this to files you name, not to everything at once"
+        if prog == "gio" and "trash" in tokens and any(
+                t.rstrip("/") in ("", "~", ".", "..") or re.fullmatch(r"(~|/home/[^/]+)/[^/]+", t.rstrip("/")) and "." not in t.split("/")[-1]
+                for t in tokens[2:] if not t.startswith("-")):
+            return "that is a whole main folder"
+    return ""
 
 def argv(cmd: str) -> List[str]:
     """Safe tokenisation for logging/display."""

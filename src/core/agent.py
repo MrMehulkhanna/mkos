@@ -7,7 +7,7 @@ Terminal agent: answers system questions with evidence.
 
 Everything is emitted to the activity bus so the user can watch it happen.
 """
-import glob, json, re, time
+import asyncio, glob, json, re, time
 from core import activity, router
 from core.perms import policy
 from core.tools import exec as tools
@@ -17,11 +17,14 @@ MAX_ROUNDS = 3
 GATHER_CAP = 7000
 
 DIAG = [
+    (r"\b(logs?|journal|errors?|warnings?|wrong|problems?|issues?|healthy?|check (up|over)|diagnos\w*)\b",
+     ["journalctl -b -p 3 --no-pager -n 300", "systemctl --failed --no-pager", "systemctl --user --failed --no-pager",
+      "coredumpctl list --since -7days --no-pager --no-legend"]),
     (r"\b(gpu|nvidia|cuda|vram|graphics|display driver|rtx)\b",
      ["nvidia-smi", "lspci -k | grep -A3 -iE 'vga|3d'", "lsmod | grep -iE 'nvidia|nouveau|i915|xe'",
-      "journalctl -b -p err --no-pager -n 40 | grep -iE 'nvidia|drm|gpu'"]),
+      "journalctl -b -p err --no-pager -n 300 | grep -iE 'nvidia|drm|gpu'"]),
     (r"\b(boot|kernel|dmesg|crash|freeze|frozen|hang|panic)\b",
-     ["journalctl -b -p 3 --no-pager -n 40", "systemctl --failed --no-pager", "uname -a"]),
+     ["journalctl -b -p 3 --no-pager -n 300", "systemctl --failed --no-pager", "uname -a"]),
     (r"\b(service|systemd|systemctl|daemon|unit)\b",
      ["systemctl --failed --no-pager", "systemctl --user --failed --no-pager"]),
     (r"\b(wifi|wi-fi|network|internet|dns|ethernet|connect|ping|nmcli|ip address)\b",
@@ -38,7 +41,7 @@ DIAG = [
      ["cat /sys/class/power_supply/BAT0/capacity /sys/class/power_supply/BAT0/status", "powerprofilesctl get"]),
     (r"\b(bluetooth|bt |pair)\b", ["bluetoothctl show | head -12", "bluetoothctl devices"]),
     (r"\b(hyprland|wayland|window|monitor|screen|workspace|compositor)\b",
-     ["hyprctl monitors", "hyprctl version | head -2", "journalctl --user -b -p err --no-pager -n 20"]),
+     ["hyprctl monitors", "hyprctl version | head -2", "journalctl --user -b -p err --no-pager -n 100"]),
     (r"\b(package|pacman|install|update|upgrade)\b", ["pacman -Q | wc -l", "pacman -Qu | head -15"]),
     (r"\b(python|pip|venv|module)\b", ["python3 --version", "which python3", "pip --version"]),
     (r"\b(aios|llama|model|whisper|voice)\b",
@@ -53,11 +56,14 @@ def _machine() -> tuple[str, str]:
 
 _KIND, _GPUS = _machine()
 SYSTEM = (
-    f"You are the AI assistant built into MKOS Linux, running on the user's own Arch-based {_KIND} "
+    f"You are the AI assistant built into MKOS, running on the user's own {_KIND} (pacman packages; call the system MKOS) "
     "(Hyprland with a Lua config — options via hyprctl eval 'hl.config{…}', dispatch via hyprctl dispatch 'hl.dsp.…' — "
     f"PipeWire, NetworkManager, {_GPUS}, systemd). "
-    "Diagnostic command outputs are provided as evidence — base your answer on them, quote the "
-    "relevant lines, and be concrete. Keep answers short and practical.\n"
+    "Diagnostic command outputs are provided as evidence. Answer ONLY from them: quote the relevant line, "
+    "say in plain words what it means and whether it matters, most important first. '300x' means it was logged "
+    "300 times. If something is harmless noise, say so. If the evidence does not show the answer, say that "
+    "instead of guessing. At most the 3 things that matter most, one or two sentences each; sum up the rest in "
+    "one line. Everyday words, no filler.\n"
     "If you need the output of ONE more read-only command to answer, finish your reply with a "
     "single final line exactly like:  RUN: <command>\n"
     "If the fix requires changing the system, do NOT run it — finish with a single final line:  "
@@ -77,15 +83,79 @@ def _diagnostics_for(text: str) -> list[str]:
         cmds = ["uname -a", "uptime"]
     return cmds[:8]
 
+_JOURNAL = re.compile(r"^(\w{3} [ \d]\d) (\d\d:\d\d):\d\d \S+ ([^:\[]+)(?:\[\d+\])?: (.*)$")
+
+def _digest(out: str, keep: int = 14) -> str:
+    """A journal excerpt with repeats folded into one line and a count.
+
+    The same error is often logged hundreds of times; raw, one noisy program
+    fills the model's whole window and hides everything else."""
+    seen: dict[tuple, list] = {}
+    rest = []
+    for line in out.splitlines():
+        m = _JOURNAL.match(line)
+        if not m:
+            if line.strip() and not line.startswith((" ", "\t", "--")):
+                rest.append(line)
+            continue
+        day, at, unit, msg = m.groups()
+        key = (unit, re.sub(r"0x[0-9a-f]+|\d+", "#", msg)[:90])
+        e = seen.setdefault(key, [0, f"{day} {at}", "", msg[:220]])
+        e[0] += 1; e[2] = f"{day} {at}"
+    if not seen:
+        return out
+    top = sorted(seen.items(), key=lambda kv: -kv[1][0])
+    lines = [f"{n}x {unit}: {msg}  (first {a}, last {b})" if n > 1 else f"1x {unit}: {msg}  ({a})"
+             for (unit, _), (n, a, b, msg) in top[:keep]]
+    if len(top) > keep:
+        lines.append(f"… and {len(top) - keep} other kinds of message")
+    return "\n".join(lines + rest[:5])
+
+_SESSION = {"Hyprland", "xdg-desktop-portal-hyprland", "hypridle", "hyprlock", "Xwayland", "quickshell"}
+
+def _crashes(out: str) -> str:
+    """coredumpctl's table as one line per event, saying which ones were only a
+    session ending: at log out these programs go down together, and several of
+    them crash on the way out. The model cannot know that and calls it critical."""
+    events: list[list] = []
+    for line in out.splitlines():
+        m = re.search(r"(\d{4}-\d\d-\d\d) (\d\d):(\d\d):(\d\d).*?(SIG\w+)?\s+\S+\s+(/\S+)", line)
+        if not m:
+            continue
+        at = time.mktime(time.strptime(f"{m[1]} {m[2]}:{m[3]}:{m[4]}", "%Y-%m-%d %H:%M:%S"))
+        name = m[6].split("/")[-1]
+        if events and at - events[-1][0] <= 30:
+            events[-1][2].append(name)
+        else:
+            events.append([at, f"{m[1]} {m[2]}:{m[3]}", [name]])
+    if not events:
+        return out
+    lines, ended = [], 0
+    for _, when, names in events:
+        if len(names) > 1 and set(names) <= _SESSION:
+            ended += 1
+        else:
+            lines.append(f"{when}: {', '.join(names)} crashed")
+    if ended:
+        lines.append(f"{ended}x {'/'.join(sorted(_SESSION))} went down together: the session was being closed "
+                     "(log out or shut down). Harmless, nothing to fix.")
+    return "\n".join(lines[-10:])
+
+async def _evidence(cmd: str, timeout: float) -> tuple[int, str]:
+    rc, out = await tools._run(cmd, timeout=timeout)
+    return rc, _digest(out) if cmd.startswith("journalctl") else _crashes(out) if cmd.startswith("coredumpctl list") else out
+
 async def _gather(jid: str, cmds: list[str]) -> str:
-    parts, total = [], 0
+    parts, total, ready = [], 0, []
     for c in cmds:
         tier, why = policy.classify(c)
         if tier != "auto":
             activity.emit(jid, "skipped", f"not read-only: {c} ({why})")
             continue
         activity.emit(jid, "gather", c)
-        rc, out = await tools._run(c, timeout=8)
+        ready.append(c)
+    # all read-only and independent: together they take as long as the slowest one
+    for c, (rc, out) in zip(ready, await asyncio.gather(*(_evidence(c, 8) for c in ready))):
         out = out.strip() or "(no output)"
         if len(out) > 2500:
             out = out[:1200] + "\n…\n" + out[-1200:]
@@ -142,7 +212,7 @@ async def run(question: str, adapter, model: str, mode: str, reason: str, conver
         activity.emit(jid, "generate", f"round {rnd + 1} · {model}")
         yield f"event: step\ndata: {json.dumps({'stage': 'generate', 'msg': f'{model} is answering'})}\n\n"
         greq = GReq(system=SYSTEM + ("\n\n" + engine.render_system(pkg, model).split("<retrieved_context>")[-1] if pkg["retrieved"] else ""),
-                    messages=transcript, model=model, max_tokens=700, temperature=0.3, think=think,
+                    messages=transcript, model=model, max_tokens=450, temperature=0.2, think=think,
                     images=(images or []) if rnd == 0 else [])
         buf = []
         try:
@@ -170,11 +240,7 @@ async def run(question: str, adapter, model: str, mode: str, reason: str, conver
                 activity.emit(jid, "refused", f"{fix_cmd} — {why}")
                 yield f"event: step\ndata: {json.dumps({'stage': 'refused', 'msg': f'proposed fix refused: {why}', 'cmd': fix_cmd})}\n\n"
             else:
-                tools._sweep()
-                token = __import__("uuid").uuid4().hex[:12]
-                tools._pending[token] = {"cmd": fix_cmd, "tier": "confirm", "request": question,
-                                         "expires_at": time.time() + 300}
-                tools._audit("model", fix_cmd, question, "prompt", "agent FIX proposal")
+                token = tools.park(fix_cmd, question, "agent FIX proposal", window=300)
                 activity.emit(jid, "approval", f"awaiting confirmation: {fix_cmd}")
                 yield f"event: pending\ndata: {json.dumps({'cmd': fix_cmd, 'token': token, 'reason': 'proposed fix — changes the system', 'tier': 'confirm'})}\n\n"
             break
@@ -183,16 +249,18 @@ async def run(question: str, adapter, model: str, mode: str, reason: str, conver
             if tier == "auto":
                 activity.emit(jid, "execute", run_cmd)
                 yield f"event: step\ndata: {json.dumps({'stage': 'execute', 'msg': run_cmd})}\n\n"
-                rc, out = await tools._run(run_cmd, timeout=10)
+                rc, out = await _evidence(run_cmd, 10)
                 tools._audit("model", run_cmd, question, "allow", f"rc={rc} {out[:300]}")
                 out = (out.strip() or "(no output)")[:2500]
                 yield f"data: {json.dumps(chr(10) + chr(10))}\n\n"
                 transcript.append({"role": "user", "content": f"$ {run_cmd}\n{out}\n\nContinue your answer."})
                 continue
+            if tier == "forbidden":
+                activity.emit(jid, "refused", f"{run_cmd} — {why}")
+                yield f"event: step\ndata: {json.dumps({'stage': 'refused', 'msg': f'not run: {why}', 'cmd': run_cmd})}\n\n"
+                break
             activity.emit(jid, "approval", f"needs confirmation: {run_cmd}")
-            tools._sweep()
-            token = __import__("uuid").uuid4().hex[:12]
-            tools._pending[token] = {"cmd": run_cmd, "tier": "confirm", "request": question, "expires_at": time.time() + 300}
+            token = tools.park(run_cmd, question, why, window=300)
             yield f"event: pending\ndata: {json.dumps({'cmd': run_cmd, 'token': token, 'reason': why, 'tier': 'confirm'})}\n\n"
         break
 

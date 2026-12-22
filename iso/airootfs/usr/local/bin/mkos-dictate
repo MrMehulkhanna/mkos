@@ -4,6 +4,9 @@
     mkos-dictate              start listening; run it again to stop and type   (Super+H)
     mkos-dictate --command    say what you want done; the matching shell command
                                 is typed for you to check — never run    (Super+Shift+H)
+    mkos-dictate --control    say what you want: "open Firefox and go to workspace 2",
+                                "why is my Wi-Fi slow?" — it is done or answered aloud.
+                                Stops by itself when you stop talking          (Super+C)
     mkos-dictate cancel       stop listening, type nothing
     mkos-dictate status       idle | listening | working
 
@@ -13,7 +16,7 @@ While typing text you can say "new line", "new paragraph", and end with
 command helper needs the AI switched on. Listening stops by itself after
 MKOS_DICTATE_MAX seconds (default 60).
 """
-import json, os, re, shutil, signal, subprocess, sys, time, urllib.request
+import array, json, os, re, shutil, signal, subprocess, sys, time, urllib.request
 
 RUN = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "mkos")
 STATE, PIDF, WAV = (os.path.join(RUN, n) for n in ("dictate.state", "dictate.pid", "dictate.wav"))
@@ -64,7 +67,7 @@ def read_state():
         return {"state": "idle", "mode": "text"}
     if kv.get("state") == "listening" and not recorder_pid():
         kv["state"] = "idle"                       # the recorder died (crash, logout)
-    if kv.get("state") == "working" and time.time() - int(kv.get("since", 0)) > 180:
+    if kv.get("state") in ("working", "speaking") and time.time() - int(kv.get("since", 0)) > 180:
         kv["state"] = "idle"                       # a run that never finished
     return kv
 
@@ -92,9 +95,10 @@ def start(mode):
         pass
     rec = subprocess.Popen(["pw-record", "--channels=1", "--rate=16000", WAV],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    # a forgotten dictation ends by itself
-    guard = subprocess.Popen(["bash", "-c", f"sleep {MAX_S}; exec {sys.argv[0]!r} stop"],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    # a forgotten dictation ends by itself; a spoken command as soon as you stop talking
+    wait = [sys.executable, os.path.abspath(sys.argv[0]), "_listen"] if mode == "control" \
+        else ["bash", "-c", f"sleep {MAX_S}; exec {sys.argv[0]!r} stop"]
+    guard = subprocess.Popen(wait, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     with open(PIDF, "w") as f:
         f.write(f"{rec.pid} {guard.pid}\n")
     set_state("listening", mode)
@@ -110,7 +114,7 @@ def stop_recorder():
         try:
             if i == 0:
                 os.kill(pid, signal.SIGINT)        # pw-record finishes the file on SIGINT
-            else:
+            elif pid != os.getpid():
                 os.killpg(pid, signal.SIGTERM)     # the time-limit guard: bash and its sleep
         except (ProcessLookupError, PermissionError):
             pass
@@ -125,6 +129,85 @@ def stop_recorder():
         os.remove(PIDF)
     except FileNotFoundError:
         pass
+
+
+def wait_for_silence(path, first=7.0, pause=1.1, longest=20.0):
+    """Return once the speaker has finished: True if anything was said.
+
+    Loudness is compared with the room's own noise, measured continuously, so
+    it works with a fan running and with a quiet microphone."""
+    t0, pos, floor, spoke, quiet = time.time(), 44, None, 0.0, 0.0
+    chunk = 3200                                   # 0.1 s of 16-bit mono at 16 kHz
+    while time.time() - t0 < longest:
+        time.sleep(0.05)
+        try:
+            with open(path, "rb") as f:
+                f.seek(pos)
+                data = f.read()
+        except OSError:
+            continue
+        while len(data) >= chunk:
+            a, data = array.array("h", data[:chunk]), data[chunk:]
+            pos += chunk
+            level = (sum(x * x for x in a) / len(a)) ** 0.5
+            floor = level if floor is None else min(level, floor * 1.02 + 1)
+            if level > max(250, floor * 3):
+                spoke, quiet = spoke + 0.1, 0.0
+            else:
+                quiet += 0.1
+        if spoke >= 0.2 and quiet >= pause:
+            return True
+        if spoke < 0.2 and time.time() - t0 > first:
+            return False
+    return spoke >= 0.2
+
+
+def ask_ai(text):
+    """→ (reply, a command waiting for approval or None)"""
+    req = urllib.request.Request(f"{API}/api/ask", data=json.dumps({"message": text, "conversation_id": "voice-session"}).encode(),
+                                 headers={**_AUTH, "Content-Type": "application/json"})
+    out, event, pending = [], "", None
+    with urllib.request.urlopen(req, timeout=180) as r:
+        for raw in r:
+            line = raw.decode().rstrip("\n")
+            if line.startswith("event: "):
+                event = line[7:]
+            elif not line:
+                event = ""
+            elif line.startswith("data: "):
+                d = json.loads(line[6:])
+                if event == "pending":
+                    pending = d
+                elif event in ("", "error") and isinstance(d, str):
+                    out.append(d)
+    return "".join(out).strip(), pending
+
+
+def control(heard):
+    """Do what was said, or answer it. Known commands need neither the AI nor the GPU."""
+    voice = os.path.join(os.environ.get("AIOS_HOME", os.path.expanduser("~/aios")), "voice")
+    sys.path.insert(0, voice)
+    import security
+    r = security.run(heard)
+    reply, pending = r["reply"], None
+    if r["kind"] == "question":
+        try:
+            reply, pending = ask_ai(heard)
+        except OSError:
+            note("The AI is off", f"Heard: “{heard}”. Turn the AI on in Control Center for questions.", "dialog-warning")
+            return
+        if pending:
+            reply = f"{reply}\n{pending['cmd']}\n{security.arm_token(pending['cmd'], pending['token'])}".strip()
+    note(f"“{heard}”", reply[:400] or "Done")
+    if os.environ.get("MKOS_VOICE_QUIET") != "1" and reply:
+        set_state("speaking", "control")
+        try:
+            from voice_speak import speak
+            # commands are for reading, not for listening to
+            done = reply.startswith("✓") and "✗" not in reply and not pending
+            speak("Done" if done else re.sub(r"[`*_#✓✗]", "", reply))
+        except Exception:
+            pass                                    # the reply is on screen either way
 
 
 def find_python():
@@ -254,7 +337,11 @@ def finish(mode):
     try:
         heard = transcribe()
         if heard.strip().lower() in NOISE:
-            note("Didn't catch that", "Nothing was typed. Press Super+H and speak a little louder or closer.")
+            note("Didn't catch that", "Nothing was done. Press Super+C and speak a little louder or closer." if mode == "control"
+                 else "Nothing was typed. Press Super+H and speak a little louder or closer.")
+            return 0
+        if mode == "control":
+            control(heard)
             return 0
         if mode == "command":
             try:
@@ -284,7 +371,7 @@ def finish(mode):
 def main(argv):
     args = [a for a in argv if not a.startswith("-")]
     verb = args[0] if args else "toggle"
-    mode = "command" if "--command" in argv or "-c" in argv else "text"
+    mode = "control" if "--control" in argv else "command" if "--command" in argv or "-c" in argv else "text"
     st = read_state()
     if verb in ("-h", "--help", "help") or "--help" in argv or "-h" in argv:
         print(__doc__.strip())
@@ -296,12 +383,21 @@ def main(argv):
         stop_recorder()
         set_state("idle", st.get("mode", "text"))
         return 0
+    if verb == "_listen":                          # started by start(): ends the recording for you
+        spoke = wait_for_silence(WAV)
+        if read_state()["state"] != "listening":
+            return 0                               # stopped by hand meanwhile
+        if spoke:
+            return finish("control")
+        stop_recorder()
+        set_state("idle", "control")
+        return 0
     if verb == "stop":
         return finish(st.get("mode", mode)) if st["state"] == "listening" else 0
     if verb in ("toggle", "start"):
         if st["state"] == "listening":
             return finish(st.get("mode", mode)) if verb == "toggle" else 0
-        if st["state"] == "working":
+        if st["state"] in ("working", "speaking"):
             return 0                               # still typing the last one
         return start(mode)
     print(__doc__.strip(), file=sys.stderr)

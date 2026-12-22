@@ -289,6 +289,16 @@ def check_temps():
 
 
 # ── AI ───────────────────────────────────────────────────────────────────────
+def _mkos_token():
+    """The backend's token: a 0600 file only this user can read."""
+    for f in (os.path.join(os.environ.get("AIOS_HOME", os.path.join(HOME, "aios")), "config/aios.token"), "/etc/mkos/aios.token"):
+        try:
+            return open(f).read().strip()
+        except OSError:
+            pass
+    return ""
+
+
 def check_ai():
     if not os.path.isdir(os.path.join(HOME, "aios")):
         add("ai", "AI", "info", "The AI backend is not set up yet", "", "Run: aios-setup")

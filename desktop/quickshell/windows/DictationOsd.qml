@@ -22,8 +22,8 @@ PanelWindow {
     WlrLayershell.namespace: "quickshell-osd"
     mask: Region {}
 
-    property string state: "idle"        // idle | listening | working
-    property string mode: "text"         // text | command
+    property string state: "idle"        // idle | listening | working | speaking
+    property string mode: "text"         // text | command | control
     readonly property bool shown: state !== "idle"
     visible: shown || hideAnim.running
 
@@ -82,7 +82,7 @@ PanelWindow {
                 }
                 Icon {
                     anchors.centerIn: parent
-                    name: osd.state === "listening" ? "mic" : osd.mode === "command" ? "terminal" : "keyboard"
+                    name: osd.state === "listening" ? "mic" : osd.mode === "command" ? "terminal" : osd.mode === "control" ? "sparkle" : "keyboard"
                     size: 14
                     color: osd.state === "listening" ? Theme.red : Theme.accent
                 }
@@ -91,14 +91,16 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 1
                 Text {
-                    text: osd.state === "listening"
+                    text: osd.mode === "control"
+                          ? (osd.state === "listening" ? "What can I do?" : osd.state === "speaking" ? "Answering…" : "On it…")
+                          : osd.state === "listening"
                           ? (osd.mode === "command" ? "Listening for a command…" : "Listening…")
                           : (osd.mode === "command" ? "Writing the command…" : "Typing…")
                     color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold
                 }
                 Text {
                     visible: osd.state === "listening"
-                    text: osd.mode === "command" ? "Super+Shift+H when done · it's typed, not run" : "Super+H when done · say “new line”, “press enter”"
+                    text: osd.mode === "control" ? "Just talk · it stops when you do" : osd.mode === "command" ? "Super+Shift+H when done · it's typed, not run" : "Super+H when done · say “new line”, “press enter”"
                     color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
                 }
             }

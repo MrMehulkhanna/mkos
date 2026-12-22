@@ -128,20 +128,18 @@ def list_models() -> list[dict]:
         })
     return out
 
-_fit: bool | None = None
-_fit_target = False
+_help: str | None = None
 
-def _supports_fit() -> bool:
-    """llama.cpp builds from late 2025 on can fit the GPU offload to free memory."""
-    global _fit, _fit_target
-    if _fit is None:
+def _has(flag: str) -> bool:
+    """Whether this llama-server knows a flag (its --help is read once)."""
+    global _help
+    if _help is None:
         try:
             r = subprocess.run([str(BIN), "--help"], capture_output=True, text=True, timeout=15)
-            _fit = "--fit" in (r.stdout + r.stderr)
-            _fit_target = "--fit-target" in (r.stdout + r.stderr)
+            _help = r.stdout + r.stderr
         except (OSError, subprocess.SubprocessError):
-            _fit = False
-    return _fit
+            _help = ""
+    return flag in _help
 
 # VRAM -fit leaves free for the desktop. llama.cpp keeps 1 GB, which on a 6 GB
 # card pushes the last layers of an 8B model onto the CPU (17 tok/s instead of
@@ -236,9 +234,11 @@ class LlamaAdapter:
                 args += ["-t", str(THREADS_BATTERY), "--poll", "0"]
             else:
                 args += ["-t", str(THREADS)]
-            if _supports_fit() and not os.environ.get(p.get("ngl_env", "")):
+            if _has("--load-mode"):
+                args += ["--load-mode", "dio"]           # straight from disk: 6 s instead of 23 s for 5 GB, and no page cache used
+            if _has("--fit") and not os.environ.get(p.get("ngl_env", "")):
                 args += ["-fit", "on"]                   # as many layers as this GPU's free VRAM allows
-                if _fit_target:
+                if _has("--fit-target"):
                     args += ["--fit-target", str(FIT_MARGIN_MB)]
             else:
                 args += ["-ngl", str(p["ngl"])]

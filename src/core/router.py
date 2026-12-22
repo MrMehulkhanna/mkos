@@ -13,7 +13,9 @@ TASKS = ("code", "debug", "sysadmin", "reasoning", "general")
 
 _PAT = {
     "debug": r"\b(error|traceback|exception|stack ?trace|segfault|crash(es|ed|ing)?|fail(s|ed|ing)?|not working|doesn'?t work|bug|broken|fix (this|my|the)|why (is|does|did|isn'?t|won'?t)|undefined|null ?pointer|panic|core dump|compil(e|ation) error|build (error|fail))\b",
-    "sysadmin": r"\b(systemctl|journalctl|dmesg|kernel|driver|boot(ing|s)?|grub|pacman|yay|paru|arch ?linux|hyprland|wayland|pipewire|wpctl|nvidia|gpu (not|isn'?t)|vram|cuda|nmcli|wifi|bluetooth|mount|fstab|partition|disk|ssd|nvme|swap|service|daemon|permission denied|sudo|chmod|chown|ssh|firewall|port \d+|dns|ip addr|uptime|cpu|gpu|ram|memory|vram|temperature|temps?|battery|power profile|fan|thermal|throttl|processes|usage|storage|free space|hardware)\w*\b",
+    "sysadmin": r"\b(systemctl|journalctl|dmesg|kernel|driver|boot(ing|s)?|grub|pacman|yay|paru|arch ?linux|hyprland|wayland|pipewire|wpctl|nvidia|gpu (not|isn'?t)|vram|cuda|nmcli|wi-?fi|bluetooth|mount|fstab|partition|disk|ssd|nvme|swap|service|daemon|permission denied|sudo|chmod|chown|ssh|firewall|port \d+|dns|ip addr|uptime|cpu|gpu|ram|memory|vram|temperature|temps?|battery|power profile|fan|thermal|throttl|processes|usage|storage|free space|hardware)\w*\b"
+                r"|\b(system|error|boot|kernel|service|journal|my|the) ?logs?\b|\b(my|this|the) (pc|laptop|computer|system|machine)\b"
+                r"|\b(microphone|speakers?|headphones?|no sound|internet|network|updates?|installed|running slow|so slow)\b",
     "code": r"\b(code|function|class|method|script|refactor|implement|write (a|an|the|me)? ?(python|bash|rust|c\+\+|js|typescript|go|node|ros ?2?)|python|bash|rust|c\+\+|typescript|javascript|golang|ros ?2|node|api|regex|sql|json|yaml|dockerfile|docker|cmake|makefile|unit test|pytest|git (rebase|merge|bisect)|algorithm|data ?structure)\b",
     "reasoning": r"\b(explain|why|compare|analy[sz]e|design|architect|plan|trade-?offs?|pros and cons|strategy|evaluate|recommend|should i|what is the (best|difference)|step by step|in depth|deeply)\b",
 }

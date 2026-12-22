@@ -37,7 +37,8 @@ import json, os, re, subprocess, sys, time, pathlib
 AIOS_HOME = pathlib.Path(os.environ.get("AIOS_HOME", pathlib.Path.home() / "aios"))
 MANIFEST_PATH = pathlib.Path(__file__).parent / "voice_permissions.json"
 AUDIT_LOG = AIOS_HOME / "logs" / "voice_audit.jsonl"
-PENDING_FILE = pathlib.Path("/tmp/aios-voice-pending-confirm.json")
+# per-user and private: in /tmp another account could arm a confirmation
+PENDING_FILE = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "aios-voice-pending-confirm.json"
 CONFIRM_WINDOW_S = 20  # generous but bounded — must be the very next utterance
 
 CONFIRM_WORDS = {"yes", "confirm", "do it", "confirmed", "yeah do it"}
@@ -72,7 +73,7 @@ def _h_volume_set(m, manifest):
     return f"Volume set to {pct} percent"
 
 def _h_volume_up(m, manifest):
-    _run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%+"])
+    _run(["wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", "5%+"])
     return "Volume up"
 
 def _h_volume_down(m, manifest):
@@ -85,15 +86,15 @@ def _h_mute_toggle(m, manifest):
 
 def _h_brightness_set(m, manifest):
     pct = max(1, min(100, int(m.group(3))))
-    _run(["brightnessctl", "set", f"{pct}%"])
+    _run(["mkos-brightness", "set", str(pct)])     # knows which backlight is the screen's; brightnessctl guesses
     return f"Brightness set to {pct} percent"
 
 def _h_brightness_up(m, manifest):
-    _run(["brightnessctl", "set", "+10%"])
+    _run(["env", "STEP=10", "mkos-brightness", "up"])
     return "Brightness up"
 
 def _h_brightness_down(m, manifest):
-    _run(["brightnessctl", "set", "10%-"])
+    _run(["env", "STEP=10", "mkos-brightness", "down"])
     return "Brightness down"
 
 def _h_workspace_switch(m, manifest):
@@ -116,8 +117,102 @@ def _h_open_app(m, manifest):
         return f"'{spoken}' isn't in the allowed app list"
     if not shutil.which(cmd.split()[0]):
         return f"{spoken} isn't installed on this computer"
-    subprocess.Popen(["bash", "-lc", cmd])
+    _spawn(["bash", "-lc", cmd])
     return f"Opening {spoken}"
+
+def _spawn(cmd: list[str]):
+    """Start something that stays open, in its own systemd scope: it then
+    outlives whatever asked for it (the voice script, the AI backend)."""
+    if shutil.which("systemd-run"):
+        cmd = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--", *cmd]
+    subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True)
+
+def installed_apps() -> dict[str, str]:
+    """{name as the app menu shows it, lower case: desktop entry id}"""
+    out: dict[str, str] = {}
+    data = os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+    for d in [str(pathlib.Path.home() / ".local/share"), *data.split(":"), "/var/lib/flatpak/exports/share"]:
+        for f in sorted(pathlib.Path(d, "applications").glob("*.desktop")):
+            try:
+                entry = f.read_text(errors="replace").split("\n[")[0]
+            except OSError:
+                continue
+            get = lambda k: (re.search(rf"^{k}=(.*)$", entry, re.M) or [None, ""])[1].strip()
+            if get("NoDisplay") == "true" or get("Hidden") == "true" or get("Terminal") == "true" or not get("Name"):
+                continue
+            out.setdefault(re.sub(r"[^a-z0-9+ ]+", " ", get("Name").lower()).strip(), f.stem)
+    return out
+
+def find_app(spoken: str) -> tuple[str, str] | None:
+    """The one installed app a spoken name means, or None. Exact name first,
+    then the shortest name that contains every spoken word ("chrome")."""
+    apps, words = installed_apps(), spoken.lower().split()
+    name = " ".join(words)
+    if name in apps:
+        return name, apps[name]
+    hits = [n for n in apps if words and all(w in n.split() for w in words)]
+    if not hits:                                    # speech splits names: "chat gpt", "vs code"
+        hits = [n for n in apps if n.replace(" ", "") == name.replace(" ", "")]
+    best = min(hits, key=len, default=None)
+    return (best, apps[best]) if best else None
+
+def _h_open_installed(m, manifest):
+    # what runs is the id of an entry already in the app menu, never the spoken words
+    hit = find_app(m.group("app"))
+    if not hit:
+        return "That app isn't installed"
+    _spawn(["gtk-launch", hit[1]])
+    return f"Opening {hit[0].title()}"
+
+# Fixed argument lists, chosen by the manifest entry's "arg" — the same
+# commands the keyboard shortcuts run (desktop/hypr/hyprland.lua).
+_ACTIONS = {
+    "play": (["playerctl", "play-pause"], "Done"),
+    "next": (["playerctl", "next"], "Next track"),
+    "previous": (["playerctl", "previous"], "Previous track"),
+    "mic": (["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"], "Microphone toggled"),
+    "ws-next": (["hyprctl", "dispatch", 'hl.dsp.focus({ workspace = "e+1" })'], "Next workspace"),
+    "ws-prev": (["hyprctl", "dispatch", 'hl.dsp.focus({ workspace = "e-1" })'], "Previous workspace"),
+    "fullscreen": (["hyprctl", "dispatch", "hl.dsp.window.fullscreen()"], "Full screen"),
+    "minimise": (["hyprctl", "dispatch", 'hl.dsp.window.move({ workspace = "special:minimized" })'], "Minimised"),
+    "close": (["hyprctl", "dispatch", "hl.dsp.window.close()"], "Closed"),
+    "snap-left": (["mkos-win", "snap", "left"], "Left half"),
+    "snap-right": (["mkos-win", "snap", "right"], "Right half"),
+    "maximise": (["mkos-win", "snap", "max"], "Maximised"),
+    "desktop": (["mkos-win", "show-desktop"], "Desktop"),
+    "game-on": (["mkos-mode", "game", "on"], "Game mode on"),
+    "game-off": (["mkos-mode", "game", "off"], "Game mode off"),
+    "saver-on": (["mkos-mode", "saver", "on"], "Battery saver on"),
+    "saver-off": (["mkos-mode", "saver", "off"], "Battery saver off"),
+}
+_BACKGROUND = {
+    "screenshot": (["bash", "-lc", "~/.config/hypr/scripts/screenshot.sh"], "Screenshot"),
+    "record": (["mkos-record"], "Screen recording"),
+    "tasks": (["quickshell", "ipc", "call", "tasks", "open", "cpu"], "Task manager"),
+}
+
+def _h_action(m, manifest):
+    arg = _cmd_arg(m, manifest, "")
+    if arg in _BACKGROUND:
+        cmd, said = _BACKGROUND[arg]
+        _spawn(cmd)
+        return said
+    cmd, said = _ACTIONS[arg]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.TimeoutExpired):
+        return f"I couldn't do that ({cmd[0]})"
+    bad = (r.stderr or r.stdout).strip().splitlines()
+    return said if r.returncode == 0 else "That didn't work" + (f": {bad[0][:80]}" if bad else "")
+
+def _h_window_to_ws(m, manifest):
+    ws = max(1, min(20, int(m.group("ws"))))
+    _run(["hyprctl", "dispatch", f"hl.dsp.window.move({{ workspace = {ws} }})"])
+    return f"Moved to workspace {ws}"
+
+def _h_time(m, manifest):
+    return time.strftime("It's %H:%M, %A %-d %B")
 
 def _h_unload_model(m, manifest):
     _run(["curl", "-sX", "POST", "-H", "Authorization: Bearer " + _mkos_token(),
@@ -280,6 +375,7 @@ HANDLERS = {
     "status_gpu": _safe(_h_status_gpu), "status_cpu": _safe(_h_status_cpu), "status_mem": _safe(_h_status_mem),
     "status_bat": _safe(_h_status_bat), "status_disk": _safe(_h_status_disk), "status_temp": _safe(_h_status_temp),
     "perf_mode": _safe(_h_perf_mode), "svc": _h_svc, "dev_env": _h_dev_env, "panel": _h_panel,
+    "open_installed": _h_open_installed, "action": _h_action, "window_to_ws": _h_window_to_ws, "time": _h_time,
 }
 
 
@@ -305,6 +401,19 @@ def _arm_pending(command_id, match_groups, spoken_prompt):
     }))
     return spoken_prompt
 
+def arm_token(cmd: str, token: str) -> str:
+    """Let the next "confirm" approve a command the AI proposed."""
+    PENDING_FILE.write_text(json.dumps({"token": token, "text": cmd, "expires_at": time.time() + CONFIRM_WINDOW_S}))
+    return "Say 'confirm' to run it, or 'cancel'."
+
+def understood(transcript: str) -> bool:
+    """Whether run() would act on this by itself, without the AI."""
+    text = normalize(transcript)
+    if _read_pending() and (text in CONFIRM_WORDS or text in CANCEL_WORDS):
+        return True
+    manifest = _load_manifest()
+    return all(match(normalize(p), manifest)[0] for p in steps(transcript, manifest))
+
 def _clear_pending():
     PENDING_FILE.unlink(missing_ok=True)
 
@@ -322,6 +431,52 @@ def normalize(transcript: str) -> str:
     # articles never change which command is meant ("lock the screen" = "lock screen")
     return re.sub(r"\s+", " ", re.sub(r"\b(the|my)\b", " ", text)).strip()
 
+_NUMBERS = {w: str(i) for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten".split())} | {
+    "twenty": "20", "thirty": "30", "forty": "40", "fifty": "50", "sixty": "60",
+    "seventy": "70", "eighty": "80", "ninety": "90", "hundred": "100", "half": "50", "full": "100", "maximum": "100"}
+
+def match(text: str, manifest: dict):
+    """(manifest entry, match) for normalized text, or (None, None)."""
+    # Whisper writes "workspace two" as often as "workspace 2"
+    spelled = re.sub(r"\b(volume|brightness|workspace)( to)? (?:number |at )?(\w+)( percent)?$",
+                     lambda m: f"{m[1]}{m[2] or ''} {_NUMBERS.get(m[3], m[3])}", text)
+    for c in manifest["commands"]:
+        if c["tier"] == "forbidden":
+            continue  # forbidden entries exist as documentation, never match
+        m = re.match(c["pattern"], spelled)
+        if m and not (c["handler"] == "open_installed" and not find_app(m.group("app"))):
+            return c, m
+    return None, None
+
+_THEN = re.compile(r"\s*(?:[,;.]\s*(?:and\s+)?(?:then\s+)?|\s(?:and\s+then|and|then)\s)\s*")
+MAX_STEPS = 6
+
+def steps(transcript: str, manifest: dict | None = None) -> list[str]:
+    """"Open Firefox, then go to workspace 2" → its steps. A sentence is only
+    split when EVERY part is a known command; anything else stays whole, so a
+    question that contains "and" is never half executed."""
+    manifest = manifest or _load_manifest()
+    parts = [p for p in _THEN.split(transcript.strip().lower().rstrip(".!?")) if p and normalize(p)]
+    if 1 < len(parts) <= MAX_STEPS:
+        found = [match(normalize(p), manifest)[0] for p in parts]
+        # only the last step may need a confirmation: it ends the sequence
+        if all(found) and all(c["tier"] == "auto" for c in found[:-1]):
+            return parts
+    return [transcript]
+
+def run(transcript: str) -> dict:
+    """route() for a whole sentence of one or more commands."""
+    results = []
+    for part in steps(transcript):
+        if results:
+            time.sleep(0.35)                        # let the last step land (a workspace, a window)
+        results.append(route(part))
+    if len(results) == 1:
+        return results[0]
+    said = ". ".join(r["reply"] for r in results)
+    return {**results[-1], "reply": said, "spoken": said, "executed": any(r["executed"] for r in results)}
+
 def route(transcript: str) -> dict:
     """Returns {"kind", "reply", "spoken", "executed": bool}"""
     manifest = _load_manifest()
@@ -333,6 +488,16 @@ def route(transcript: str) -> dict:
     # ── resolve a pending confirmation first, before anything else ────────
     pending = _read_pending()
     if pending:
+        if text in CONFIRM_WORDS and pending.get("token"):
+            _clear_pending()                        # a command the AI proposed; the backend holds it
+            try:
+                r = _api("/api/tool/exec", {"token": pending["token"]}, timeout=60)
+            except Exception as e:
+                r = {"executed": False, "output": str(e)[:80]}
+            out = (r.get("output") or "").strip().splitlines()
+            reply = "Done" if r.get("executed") and not r.get("rc") else "That didn't work" + (f": {out[0][:120]}" if out else "")
+            _audit({"transcript": transcript, "kind": "confirmed_ai_command", "command_id": r.get("cmd", ""), "reply": reply})
+            return {"kind": "command", "reply": reply, "spoken": reply, "executed": bool(r.get("executed"))}
         if text in CONFIRM_WORDS:
             cmd = next((c for c in manifest["commands"]
                        if c["id"] == pending["command_id"]), None)
@@ -360,13 +525,8 @@ def route(transcript: str) -> dict:
         _clear_pending()
 
     # ── match against the allow-list, nothing else ─────────────────────────
-    for c in manifest["commands"]:
-        if c["tier"] == "forbidden":
-            continue  # forbidden entries exist as documentation, never match
-        m = re.match(c["pattern"], text)
-        if not m:
-            continue
-
+    c, m = match(text, manifest)
+    if c:
         if c["tier"] == "auto":
             handler = HANDLERS[c["handler"]]
             _ctx["cmd"], _ctx["text"] = c, text
@@ -407,11 +567,11 @@ class _FakeMatch:
     def __init__(self, groups):
         self._groups = groups
     def group(self, i):
-        return self._groups[i - 1]
+        return self._groups[i - 1] if isinstance(i, int) else None
     def groups(self):
         return tuple(self._groups)
 
 
 if __name__ == "__main__":
-    result = route(" ".join(sys.argv[1:]))
+    result = run(" ".join(sys.argv[1:]))
     print(json.dumps(result))
