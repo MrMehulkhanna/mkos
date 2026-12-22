@@ -44,6 +44,8 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ "$(id -u)" -eq 0 ] || { echo "run with sudo" >&2; exit 2; }
+# root reading the user's checkout: git allows it for the user behind sudo
+export SUDO_UID=${SUDO_UID:-$(stat -c %u "$REPO")}
 [ -f "$ISO" ] || { echo "usage: test-upgrade.sh OLD.iso [--via latest|button]" >&2; exit 2; }
 
 PASS=0 FAILS=0
@@ -101,6 +103,7 @@ if [ "$VIA" = latest ]; then
     DAEMON_PID=$!
     python3 -m http.server 8091 --bind 127.0.0.1 --directory "$SRV" >/dev/null 2>&1 &
     HTTP_PID=$!
+    git -C "$SRV/mkos.git" rev-parse -q --verify main >/dev/null || { echo "could not copy the checkout to $SRV" >&2; exit 1; }
     echo "    updating to $(git -C "$REPO" log -1 --format='%h %s')"
 fi
 
