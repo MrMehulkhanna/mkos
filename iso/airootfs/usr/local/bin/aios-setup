@@ -23,13 +23,19 @@ if [ -d "$DEST" ]; then
     echo "   $DEST exists — keeping it"
 else
     # Not the system copy's aios.env: only root can read it, and that one file
-    # used to end the whole setup here. Step 2 writes the user's own. Copied
+    # used to end the whole setup here. Step 2 writes the user's own.
+    # Not its Python environment either: that one only works in /opt. Copied
     # beside and then renamed, so an interrupted copy is never taken for a finished one.
     rm -rf "$DEST.new"; mkdir -p "$DEST.new"
-    tar -C "$SRC" --exclude=./config/aios.env -cf - . | tar -C "$DEST.new" --no-same-owner -xf -
+    tar -C "$SRC" --exclude=./config/aios.env --exclude=./.venv -cf - . | tar -C "$DEST.new" --no-same-owner -xf -
     mv "$DEST.new" "$DEST"
     echo "   copied to $DEST"
 fi
+
+# images built before this was fixed ship these without the right to run
+chmod +x "$DEST/run.sh" "$DEST/ai" 2>/dev/null || true
+mkdir -p "$HOME/.local/bin"
+[ -e "$HOME/.local/bin/ai" ] || ln -s "$DEST/ai" "$HOME/.local/bin/ai"
 
 step "2/6  Configuration"
 if [ ! -f "$DEST/config/aios.env" ] && [ -f "$DEST/config/aios.env.example" ]; then
@@ -41,6 +47,10 @@ else
 fi
 
 step "3/6  Python environment"
+# one copied from /opt by an earlier version still points there: make a new one
+if [ -d "$DEST/.venv" ] && ! head -n1 "$DEST/.venv/bin/pip" 2>/dev/null | grep -qF "$DEST/.venv/"; then
+    rm -rf "$DEST/.venv"
+fi
 [ -x "$DEST/.venv/bin/python" ] || python -m venv "$DEST/.venv"
 "$DEST/.venv/bin/pip" install --quiet --upgrade pip
 REQ="$DEST/requirements.txt"

@@ -188,7 +188,9 @@ check "every installed package's files are there" guest '! pacman -Qk 2>/dev/nul
 check "the new default wallpaper is set"        guest 'grep -q "^still=.*/mk-contour-ember.jpg" /home/alex/.config/mkos/wallpaper.state'
 check "retired wallpapers are gone"             guest '! ls /home/alex/.local/share/wallpapers/deep-purple.png'
 check "the new wallpapers arrived"              guest 'ls /home/alex/.local/share/wallpapers/live/live-mk-ripple.mp4'
-check "the new boot screen is in place"         guest "cmp -s /boot/grub/mkos.png /opt/aios/iso/airootfs/usr/share/mkos/boot-1080.png || cmp -s /boot/grub/mkos.png /home/alex/aios/iso/airootfs/usr/share/mkos/boot-1080.png"
+check "the new AI and voice code arrived"       guest "echo '$(sha256sum <"$REPO/src/app.py" | cut -d' ' -f1)  /home/alex/aios/src/app.py' | sha256sum -c"
+check "the engine for AI models is installed"   guest 'llama-server --version'
+check "the new boot screen is in place"         guest "echo '$(sha256sum <"$REPO/iso/airootfs/usr/share/mkos/boot-1080.png" | cut -d' ' -f1)  /boot/grub/mkos.png' | sha256sum -c"
 check "the boot menu shows it"                  guest 'grep -q "background_image.*mkos.png" /boot/grub/grub.cfg && grub-script-check /boot/grub/grub.cfg'
 check "nothing was skipped with a warning"      bash -c '! sed "s/\x1b\[[0-9;]*m//g" "$0" | grep -E "^ *! "' "$OUT/update.out"
 check "a boot image exists for every kernel"    guest 'for k in /usr/lib/modules/*/pkgbase; do b=$(cat $k); test -s /boot/vmlinuz-$b && test -s /boot/initramfs-$b.img || exit 1; done'
@@ -203,6 +205,7 @@ failed=$(guest 'for i in $(seq 60); do s=$(systemctl is-system-running); case $s
 [ -z "$failed" ] && ok "no failed units after the update" || bad "failed units: $failed"
 check "it runs the newest installed kernel"     guest 'test "$(uname -r)" = "$(ls /usr/lib/modules | sort -V | tail -n1)"'
 for _ in $(seq 60); do guest 'pgrep -x quickshell' >/dev/null 2>&1 && break; sleep 2; done
+check "the AI backend answers"                  guest 'for i in $(seq 30); do curl -s -o /dev/null -m 2 http://127.0.0.1:8778/ && exit 0; sleep 2; done; exit 1'
 check "the desktop session is up (Hyprland)"    guest 'pgrep -x Hyprland'
 sleep 60
 check "the shell is still up a minute later"    guest 'pgrep -x quickshell'

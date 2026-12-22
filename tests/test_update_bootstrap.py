@@ -51,3 +51,28 @@ def test_a_second_update_is_refused_with_a_reason(tmp_path):
         assert r.returncode == 7 and "already running" in r.stdout and "went on" not in r.stdout
     finally:
         holder.wait()
+
+
+def test_updating_the_backend_keeps_what_belongs_to_the_user(tmp_path):
+    import getpass, shutil
+    if not shutil.which("rsync"):
+        import pytest
+        pytest.skip("rsync is not installed")
+    new, old = tmp_path / "new", tmp_path / "old"
+    files = {"ai": "new", "run.sh": "new", "requirements.txt": "new", "src/app.py": "new", "voice/security.py": "new", "tools/x": "new",
+             "config/systemd/aios.service": "new", "config/providers.json": "new", "config/aios.env.example": "new"}
+    mine = {"config/aios.env": "my key", "config/aios.token": "token", "config/providers.json": "my list", "models/m.gguf": "weights",
+            "aios.db": "chats", "src/app.py": "old"}
+    for base, tree in ((new, files), (old, mine)):
+        for name, body in tree.items():
+            (base / name).parent.mkdir(parents=True, exist_ok=True)
+            (base / name).write_text(body)
+    text = UPDATER.read_text()
+    fn = text[text.index("refresh_backend() {"):text.index("BACKENDS=()")]
+    r = subprocess.run(["bash", "-uc", f'as_root() {{ "$@"; }}; SRC_REPO={new}\n{fn}\nrefresh_backend {old} {getpass.getuser()}'],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    got = {n: (old / n).read_text() for n in files | mine}
+    assert got == files | {k: v for k, v in mine.items() if k != "src/app.py"}
+    assert (old / ".previous/src/app.py").read_text() == "old"
+    assert (old / "run.sh").stat().st_mode & 0o111

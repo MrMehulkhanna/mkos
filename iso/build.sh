@@ -164,6 +164,8 @@ log "6/6  permissions + mkarchiso"
     echo '  ["/etc/sudoers.d/mkos-live"]="0:0:440"'
     echo '  ["/etc/sudoers.d/mkos-nopasswd"]="0:0:440"'
     echo '  ["/usr/local/libexec/aios-hardware"]="0:0:755"'
+    echo '  ["/opt/aios/run.sh"]="0:0:755"'
+    echo '  ["/opt/aios/ai"]="0:0:755"'
     echo ")"
 } >> "$PROFILE/profiledef.sh"
 bash -n "$PROFILE/profiledef.sh" || die "generated profiledef.sh is invalid"

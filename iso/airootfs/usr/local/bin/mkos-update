@@ -66,7 +66,9 @@ if [ "$EUID" -eq 0 ] && [ -z "${MKOS_UPDATE_DETACHED:-}" ] && [ -d /run/systemd/
    && grep -q "MKOS rolling updater" "$SELF" 2>/dev/null; then
     unit="mkos-update-$(date +%s)"
     envs=(--setenv=MKOS_UPDATE_DETACHED=1 "--setenv=HOME=$HOME")
-    for v in SUDO_USER MKOS_UPDATE_REPO MKOS_UPDATE_ON_BATTERY; do
+    # git, run as root, only trusts a checkout of the user behind sudo
+    [ -n "${SUDO_USER:-}" ] && SUDO_UID=${SUDO_UID:-$(id -u "$SUDO_USER" 2>/dev/null)}
+    for v in SUDO_USER SUDO_UID MKOS_UPDATE_REPO MKOS_UPDATE_ON_BATTERY; do
         [ -n "${!v:-}" ] && envs+=("--setenv=$v=${!v}")
     done
     journalctl -a -f -o cat -n 0 -u "$unit" 2>/dev/null & follower=$!
@@ -800,6 +802,40 @@ if [ -d /opt/aios ] && ! /opt/aios/.venv/bin/python3 -c "import faster_whisper" 
         warn "could not install the voice typing engine (no internet?) — the next update will try again"
     fi
 fi
+# The AI and voice backend runs from ~/aios, copied out of /opt/aios. Updates
+# land in their own checkout, so both copies used to stay at the version the PC
+# was installed with. Bring over what runs; settings (config/aios.env, tokens),
+# models, chats and logs are not touched, and replaced files go to .previous.
+refresh_backend() {   # DIR OWNER
+    local dir=$1 owner=$2 extra=()
+    # a user's own list of AI providers stays; the system copy follows the release
+    [ "$owner" != root ] && [ -f "$dir/config/providers.json" ] && extra=(--exclude=/config/providers.json)
+    as_root rm -rf "$dir/.previous"
+    ( cd "$SRC_REPO" && as_root rsync -aR --checksum --chown="$owner:" --exclude=__pycache__ "${extra[@]}" \
+        --backup --backup-dir="$dir/.previous" \
+        ./ai ./run.sh ./requirements.txt ./src ./voice ./tools ./config/systemd ./config/providers.json ./config/aios.env.example \
+        "$dir/" ) && as_root chmod 755 "$dir/ai" "$dir/run.sh"
+}
+BACKENDS=()
+if [ -f "$SRC_REPO/run.sh" ] && [ -d "$SRC_REPO/src" ] && command -v rsync >/dev/null 2>&1; then
+    for dir in /opt/aios /home/*/aios; do
+        # a git checkout updates itself; the one being installed from is already new
+        [ -f "$dir/run.sh" ] && [ ! -d "$dir/.git" ] && [ "$dir" != "$SRC_REPO" ] || continue
+        owner=$(stat -c %U "$dir")
+        newreq=0; cmp -s "$SRC_REPO/requirements.txt" "$dir/requirements.txt" || newreq=1
+        if refresh_backend "$dir" "$owner"; then
+            success "AI and voice updated in $dir"
+            [ "$dir" = /opt/aios ] || BACKENDS+=("$dir")
+            if [ "$newreq" = 1 ] && [ "$dir" != /opt/aios ] && head -n1 "$dir/.venv/bin/pip" 2>/dev/null | grep -qF "$dir/.venv/"; then
+                as_root sudo -u "$owner" -H "$dir/.venv/bin/pip" install --quiet --disable-pip-version-check -r "$dir/requirements.txt" \
+                    || warn "Some AI components could not be updated — the next update will try again"
+            fi
+        else
+            warn "Could not update the AI and voice files in $dir"
+        fi
+    done
+fi
+
 # Voice typing needs the local AI backend, and that was only ever installed
 # if the user clicked "Set up the AI" on first boot. Skip it once and voice
 # typing never worked — and this step could not help, because it only
@@ -807,7 +843,8 @@ fi
 if [ -d /opt/aios ] && command -v aios-setup >/dev/null 2>&1; then
     for udir in /home/*; do
         [ -d "$udir" ] || continue
-        [ -x "$udir/aios/.venv/bin/python" ] && continue
+        # there and really its own: one copied from /opt cannot install anything
+        [ -x "$udir/aios/.venv/bin/python" ] && head -n1 "$udir/aios/.venv/bin/pip" 2>/dev/null | grep -qF "$udir/aios/.venv/" && continue
         u=$(stat -c %U "$udir"); uid=$(id -u "$u" 2>/dev/null) || continue
         [ "$uid" -ge 1000 ] || continue
         info "Setting up voice typing and the AI backend for $u (one-time, downloads ~1 GB)…"
@@ -832,6 +869,14 @@ for udir in /home/* "$HOME"; do
             "$aios_u/.venv/bin/pip" install --quiet faster-whisper 2>/dev/null || true
         fi
     fi
+done
+
+# running backends keep the old code until they are started again
+for dir in "${BACKENDS[@]}"; do
+    owner=$(stat -c %U "$dir"); uid=$(id -u "$owner" 2>/dev/null) || continue
+    [ -S "/run/user/$uid/bus" ] && [ -x "$dir/.venv/bin/python" ] || continue
+    as_root sudo -u "$owner" env XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+        bash -c 'systemctl --user reset-failed aios.service; systemctl --user is-enabled -q aios.service && systemctl --user restart aios.service' 2>/dev/null || true
 done
 
 # ── boot safety ─────────────────────────────────────────────────────────

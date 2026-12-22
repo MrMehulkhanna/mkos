@@ -74,6 +74,10 @@ networkmanager
 bluez
 bluez-utils
 
+# ── local AI (runs the models; Vulkan works on NVIDIA, AMD and Intel) ────
+llama-cpp
+ggml-vulkan
+
 # ── power ────────────────────────────────────────────────────────────────
 power-profiles-daemon
 zram-generator
