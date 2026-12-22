@@ -515,7 +515,7 @@ hl.bind(mainMod .. " + SHIFT + O", hl.dsp.exec_cmd("mkos-ocr"), { description = 
 hl.bind(mainMod .. " + H", hl.dsp.exec_cmd("mkos-dictate"), { description = "Tools: Voice typing" })
 -- Super+Shift+H → say what you want done; the matching shell command is typed (never run)
 -- say what you want done, or ask something: it is done or answered aloud
-hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("mkos-dictate --control"), { description = "Tools: Voice control" })
+hl.bind(mainMod .. " + T", hl.dsp.exec_cmd("mkos-dictate --control"), { description = "Tools: Voice control" })
 hl.bind(mainMod .. " + SHIFT + H", hl.dsp.exec_cmd("mkos-dictate --command"), { description = "Tools: Voice to terminal command" })
 -- Super+G → Game mode (AI off so the GPU is yours, performance, no notifications/blur)
 hl.bind(mainMod .. " + G", hl.dsp.exec_cmd("mkos-mode game toggle"), { description = "MKOS: Game mode" })

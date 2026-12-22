@@ -14,7 +14,7 @@ from core import auth
 from core.tools import exec as tools
 from core import activity, router, providers, hardware, agent, rag
 from core.voice import transcribe as stt
-from adapters.local.llama import LlamaAdapter, list_models, PROFILES, DEFAULT_MODEL
+from adapters.local.llama import LlamaAdapter, boost_off, list_models, PROFILES, DEFAULT_MODEL
 
 UI_FILE = pathlib.Path(__file__).parent / "ui" / "index.html"
 LOCAL: LlamaAdapter | None = None
@@ -29,6 +29,7 @@ async def lifespan(app: FastAPI):
     auth.token()
     db.conn()
     LOCAL = LlamaAdapter()
+    await asyncio.to_thread(boost_off)              # a crash while answering left the power profile lifted
     providers.init(LOCAL)
     tasks = [asyncio.create_task(LOCAL._reaper()), asyncio.create_task(stt.reaper())]
     activity.emit(None, "system", "AIOS backend started")
@@ -253,6 +254,15 @@ async def voice_transcribe(w: Wav):
     text = await stt.transcribe(w.path)
     activity.emit(None, "voice", f"heard: {text[:80]}" if text else "heard nothing", ms=int((time.time() - t0) * 1000))
     return {"text": text, "ms": int((time.time() - t0) * 1000)}
+
+@app.post("/api/voice/warm")
+async def voice_warm():
+    task = asyncio.create_task(stt.warm())
+    _warming.add(task)                              # keep a reference, or it can be collected half way
+    task.add_done_callback(_warming.discard)
+    return {"warming": True}
+
+_warming: set = set()
 
 # ── conversation history / ledgers ──────────────────────────────────────
 @app.get("/api/history/{conversation_id}")

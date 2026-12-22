@@ -144,3 +144,9 @@ def test_crashes_at_log_out_are_explained_and_real_ones_kept():
     text = agent._crashes("\n".join([row.format(20, "Hyprland"), row.format(21, "hypridle"),
                                      "Wed 2026-12-23 09:00:00 IST 9 1000 1000 SIGABRT present /usr/bin/firefox 1M"]))
     assert "1x" in text and "Harmless" in text and "09:00: firefox crashed" in text and "02:08" not in text
+
+
+def test_system_tools_do_not_start_in_the_backends_virtualenv(monkeypatch):
+    import os, sys
+    monkeypatch.setenv("PATH", os.path.join(sys.prefix, "bin") + ":/usr/bin:/bin")
+    assert tools._clean_env()["PATH"] == "/usr/bin:/bin"

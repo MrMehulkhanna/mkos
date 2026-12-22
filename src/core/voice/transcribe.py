@@ -29,6 +29,14 @@ async def transcribe(path: str) -> str:
     async with _lock:
         return await asyncio.to_thread(_transcribe_sync, path)
 
+async def warm():
+    """Load Whisper while the user is still talking, so the text comes at once."""
+    global _last
+    async with _lock:
+        _last = time.time()
+        if _model is None:
+            await asyncio.to_thread(_load)
+
 def loaded() -> bool:
     return _model is not None
 

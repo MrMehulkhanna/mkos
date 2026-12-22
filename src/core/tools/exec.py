@@ -16,6 +16,7 @@ import re
 import secrets
 import shutil
 import signal
+import sys
 import time
 from typing import Dict, List, Tuple, Optional
 
@@ -78,6 +79,10 @@ def _clean_env() -> Dict[str, str]:
                 clean[k] = v
     if "PATH" not in clean:
         clean["PATH"] = "/usr/local/bin:/usr/bin:/bin"
+    # not the backend's own virtualenv: system tools written in Python
+    # (powerprofilesctl, …) would start with it and miss their modules
+    own = os.path.join(sys.prefix, "bin")
+    clean["PATH"] = ":".join(d for d in clean["PATH"].split(":") if d and d != own) or "/usr/bin"
     return clean
 
 def _strip_fences(s: str) -> str:

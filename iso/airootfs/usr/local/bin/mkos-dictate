@@ -6,7 +6,7 @@
                                 is typed for you to check — never run    (Super+Shift+H)
     mkos-dictate --control    say what you want: "open Firefox and go to workspace 2",
                                 "why is my Wi-Fi slow?" — it is done or answered aloud.
-                                Stops by itself when you stop talking          (Super+C)
+                                Stops by itself when you stop talking          (Super+T)
     mkos-dictate cancel       stop listening, type nothing
     mkos-dictate status       idle | listening | working
 
@@ -102,6 +102,10 @@ def start(mode):
     with open(PIDF, "w") as f:
         f.write(f"{rec.pid} {guard.pid}\n")
     set_state("listening", mode)
+    try:                                           # get speech recognition ready while you talk
+        urllib.request.urlopen(urllib.request.Request(f"{API}/api/voice/warm", data=b"", headers=_AUTH), timeout=1).close()
+    except OSError:
+        pass
     return 0
 
 
@@ -337,7 +341,7 @@ def finish(mode):
     try:
         heard = transcribe()
         if heard.strip().lower() in NOISE:
-            note("Didn't catch that", "Nothing was done. Press Super+C and speak a little louder or closer." if mode == "control"
+            note("Didn't catch that", "Nothing was done. Press Super+T and speak a little louder or closer." if mode == "control"
                  else "Nothing was typed. Press Super+H and speak a little louder or closer.")
             return 0
         if mode == "control":

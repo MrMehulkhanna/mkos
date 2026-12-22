@@ -128,6 +128,36 @@ def list_models() -> list[dict]:
         })
     return out
 
+# ── finish fast, then rest ────────────────────────────────────────────────
+# Battery saver holds the GPU at its lowest clock. An answer then takes minutes
+# at 8 W instead of seconds at 26 W: 20x slower and about 6x the energy
+# (measured: 8B model, RTX 4050). So the profile is lifted to "balanced" while
+# the model works, and only then.
+BOOST = os.environ.get("AIOS_BATTERY_BOOST", "1") != "0"
+_BOOST_MARK = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "aios-power-boost"
+
+def _profile(new: str | None = None) -> str:
+    try:
+        r = subprocess.run(["powerprofilesctl", *(["set", new] if new else ["get"])],
+                           capture_output=True, text=True, timeout=5,
+                           env={**os.environ, "PATH": "/usr/local/bin:/usr/bin:/bin"})   # it is Python: not with our virtualenv
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+def boost_on():
+    if BOOST and _on_battery() and _profile() == "power-saver":
+        _BOOST_MARK.touch()                       # so a crash in between is put right at the next start
+        _profile("balanced")
+
+def boost_off():
+    if not _BOOST_MARK.exists():
+        return
+    _BOOST_MARK.unlink(missing_ok=True)
+    # plugged in, or someone chose another profile meanwhile: theirs stays
+    if _on_battery() and _profile() == "balanced":
+        _profile("power-saver")
+
 _help: str | None = None
 
 def _has(flag: str) -> bool:
@@ -295,11 +325,15 @@ class LlamaAdapter:
         model = req.model if req.model in PROFILES else DEFAULT_MODEL
         self._active += 1
         try:
+            if self._active == 1:
+                await asyncio.to_thread(boost_on)
             async for tok in self._run(model, req):
                 yield tok
         finally:
             self._active -= 1
             self._last_used = time.time()
+            if self._active == 0:
+                boost_off()                       # not awaited: this also runs when the request is cancelled
 
     async def _run(self, model: str, req: Request):
         await self._ensure(model)

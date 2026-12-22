@@ -56,11 +56,12 @@ guest() { python3 "$ISO_DIR/test/qga.py" "$W/qga.sock" bash -c "$*"; }
 if [ "${MKOS_TEST_2D:-0}" = 1 ]; then GPU=(-display none -vga virtio)
 else GPU=(-display "egl-headless,rendernode=/dev/dri/renderD128" -device virtio-vga-gl); fi
 
-QEMU_PID="" DAEMON_PID="" HTTP_PID="" SRV=""
+QEMU_PID="" DAEMON_PID="" HTTP_PID="" CACHE_PID="" SRV=""
 cleanup() {
     [ -n "$QEMU_PID" ] && { kill "$QEMU_PID" 2>/dev/null; sleep 1; kill -9 "$QEMU_PID" 2>/dev/null; }
     [ -n "$DAEMON_PID" ] && kill "$DAEMON_PID" 2>/dev/null
     [ -n "$HTTP_PID" ] && kill "$HTTP_PID" 2>/dev/null
+    [ -n "$CACHE_PID" ] && kill "$CACHE_PID" 2>/dev/null
     [ -n "$SRV" ] && rm -rf "$SRV"
     QEMU_PID=""; DAEMON_PID=""; HTTP_PID=""
 }
@@ -113,13 +114,15 @@ rm -f "$W/upgrade.qcow2"
 qemu-img create -q -f qcow2 -b "$W/target.img" -F raw "$W/upgrade.qcow2" || exit 1
 if boot before; then ok "the old install boots"; else bad "the old install did not boot"; exit 1; fi
 guest 'for i in $(seq 60); do s=$(systemctl is-system-running); case $s in running|degraded) exit 0;; esac; sleep 2; done' >/dev/null
-# the installer pointed pacman at the host's cache; a real PC uses the mirrors
-guest 'sed -i "/^CacheServer/d" /etc/pacman.conf'
 guest "echo $(grep -E '^Server' /etc/pacman.d/mirrorlist | head -n 8 | base64 -w0) | base64 -d > /etc/pacman.d/mirrorlist"
 if [ -n "$AGE" ]; then
     echo "    putting the packages back to $AGE"
+    # this PC's own package cache often still has that day's versions; the archive is slow
+    python3 -m http.server 8090 --bind 127.0.0.1 --directory /var/cache/pacman/pkg >/dev/null 2>&1 &
+    CACHE_PID=$!
     guest "cp /etc/pacman.d/mirrorlist /root/mirrorlist.now; echo 'Server = https://archive.archlinux.org/repos/$AGE/\$repo/os/\$arch' > /etc/pacman.d/mirrorlist
-           setsid -f bash -c 'pacman -Syyuu --noconfirm > /root/age.out 2>&1; echo \$? > /root/age.rc'" >/dev/null
+           grep -q ^CacheServer /etc/pacman.conf || sed -i 's|^\[core\]|&\nCacheServer = http://10.0.2.2:8090|; s|^\[extra\]|&\nCacheServer = http://10.0.2.2:8090|' /etc/pacman.conf
+           setsid -f bash -c 'for i in 1 2 3 4 5; do pacman -Syyuu --noconfirm --disable-download-timeout && break; sleep 5; done > /root/age.out 2>&1; pacman -Qu > /dev/null; pacman -Dk && ! grep -q \"^error: failed to commit\" <(tail -n 4 /root/age.out); echo \$? > /root/age.rc'" >/dev/null
     t0=$SECONDS
     while sleep 10; do
         [ -n "$(guest 'cat /root/age.rc 2>/dev/null')" ] && break
@@ -132,6 +135,8 @@ if [ -n "$AGE" ]; then
     python3 "$ISO_DIR/test/qga.py" "$W/qga.sock" --wait 300 >/dev/null || { bad "the aged install did not boot"; exit 1; }
     ok "the aged install boots"
 fi
+# the installer pointed pacman at the host's cache; a real PC uses the mirrors
+guest 'sed -i "/^CacheServer/d" /etc/pacman.conf'
 pkgs_before=$(guest 'pacman -Q | sort' | base64 -w0)
 kern_before=$(guest 'pacman -Q linux | cut -d" " -f2')
 echo "    kernel before: $kern_before   wallpaper: $(guest 'sed -n "s/^still=//p" /home/alex/.config/mkos/wallpaper.state 2>/dev/null | xargs -r basename')"
