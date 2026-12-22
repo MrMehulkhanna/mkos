@@ -67,11 +67,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
+DISK=$W/upgrade.qcow2
 boot() {   # boot the installed disk and wait for its guest agent
     rm -f "$W/qga.sock"
     qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 6144 \
         -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$W/vars-up.fd" \
-        -drive file="$W/upgrade.qcow2",format=qcow2,if=virtio -nic user,model=virtio-net-pci \
+        -drive file="$DISK",format=qcow2,if=virtio -nic user,model=virtio-net-pci \
         -chardev socket,path="$W/qga.sock",server=on,wait=off,id=qga0 \
         -device virtio-serial -device virtserialport,chardev=qga0,name=org.qemu.guest_agent.0 \
         "${GPU[@]}" -serial file:"$W/$1.serial" &
@@ -110,12 +111,28 @@ fi
 
 echo "━━ 2. boot the old install ━━"
 cp "$OVMF_VARS" "$W/vars-up.fd"
+# Putting packages back downloads gigabytes from a slow archive, so with --reuse
+# that disk is kept: finished it is the starting point of every later run, and an
+# interrupted one carries on where it stopped.
+aged=$W/aged-${AGE//\//-}.qcow2 aging=$W/aging-${AGE//\//-}.qcow2
+[ "$REUSE" = 1 ] || rm -f "$aged" "$aging"
+[ "$W/target.img" -nt "$aged" ] && rm -f "$aged"
+[ "$W/target.img" -nt "$aging" ] && rm -f "$aging"
 rm -f "$W/upgrade.qcow2"
-qemu-img create -q -f qcow2 -b "$W/target.img" -F raw "$W/upgrade.qcow2" || exit 1
+base=$W/target.img fmt=raw
+if [ -n "$AGE" ] && [ -f "$aged" ]; then base=$aged fmt=qcow2
+elif [ -n "$AGE" ]; then
+    DISK=$aging
+    [ -f "$aging" ] || qemu-img create -q -f qcow2 -b "$W/target.img" -F raw "$aging" || exit 1
+fi
+[ "$DISK" = "$aging" ] || qemu-img create -q -f qcow2 -b "$base" -F "$fmt" "$W/upgrade.qcow2" || exit 1
 if boot before; then ok "the old install boots"; else bad "the old install did not boot"; exit 1; fi
 guest 'for i in $(seq 60); do s=$(systemctl is-system-running); case $s in running|degraded) exit 0;; esac; sleep 2; done' >/dev/null
 guest "echo $(grep -E '^Server' /etc/pacman.d/mirrorlist | head -n 8 | base64 -w0) | base64 -d > /etc/pacman.d/mirrorlist"
-if [ -n "$AGE" ]; then
+if [ -n "$AGE" ] && [ "$DISK" != "$aging" ]; then
+    ok "packages are as they were on $AGE (kept from an earlier run)"
+elif [ -n "$AGE" ]; then
+    guest 'rm -f /var/lib/pacman/db.lck /root/age.rc; mv -n /var/cache/pacman/pkg/download-*/*.pkg.tar.zst /var/cache/pacman/pkg/ 2>/dev/null; true' >/dev/null
     echo "    putting the packages back to $AGE"
     # this PC's own package cache often still has that day's versions; the archive is slow
     python3 -m http.server 8090 --bind 127.0.0.1 --directory /var/cache/pacman/pkg >/dev/null 2>&1 &
@@ -130,10 +147,13 @@ if [ -n "$AGE" ]; then
     done
     if [ "$(guest 'cat /root/age.rc 2>/dev/null')" = 0 ]; then ok "packages are as they were on $AGE ($((SECONDS - t0)) s)"
     else bad "could not put the packages back"; guest 'tail -n 15 /root/age.out'; exit 1; fi
-    guest 'mv /root/mirrorlist.now /etc/pacman.d/mirrorlist; systemctl reboot' >/dev/null 2>&1
-    sleep 15
-    python3 "$ISO_DIR/test/qga.py" "$W/qga.sock" --wait 300 >/dev/null || { bad "the aged install did not boot"; exit 1; }
-    ok "the aged install boots"
+    guest 'mv /root/mirrorlist.now /etc/pacman.d/mirrorlist; rm -f /root/age.*; sync; systemctl poweroff' >/dev/null 2>&1
+    for _ in $(seq 60); do kill -0 "$QEMU_PID" 2>/dev/null || break; sleep 1; done
+    kill -0 "$QEMU_PID" 2>/dev/null && { bad "the aged install did not shut down"; exit 1; }
+    mv "$aging" "$aged"
+    DISK=$W/upgrade.qcow2
+    qemu-img create -q -f qcow2 -b "$aged" -F qcow2 "$DISK" || exit 1
+    if boot before; then ok "the aged install boots"; else bad "the aged install did not boot"; exit 1; fi
 fi
 # the installer pointed pacman at the host's cache; a real PC uses the mirrors
 guest 'sed -i "/^CacheServer/d" /etc/pacman.conf'
