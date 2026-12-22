@@ -99,12 +99,19 @@ case "${1:-apply}" in
             systemctl enable mkos-firewall.service >/dev/null 2>&1 || true
         else
             systemctl daemon-reload
-            systemctl enable --now mkos-firewall.service >/dev/null
-            systemctl restart mkos-firewall.service
+            systemctl enable mkos-firewall.service >/dev/null
+            # Right after a kernel update the running kernel's modules are gone and the
+            # firewall cannot load until the restart. Then leave a running one alone:
+            # restarting it would only take it down.
+            if [ -d "/usr/lib/modules/$(uname -r)" ]; then
+                systemctl restart mkos-firewall.service
+            elif ! systemctl is-active --quiet mkos-firewall.service; then
+                late=" (starts with the next restart)"
+            fi
             sshd -t && { systemctl try-reload-or-restart sshd 2>/dev/null || true; }
             systemctl try-restart systemd-resolved 2>/dev/null || true
         fi
-        echo "firewall on: incoming only from the direct cable and Tailscale"
+        echo "firewall on${late:-}: incoming only from the direct cable and Tailscale"
         echo "ssh: keys only, no root login"
         echo "llmnr: off"
         ;;

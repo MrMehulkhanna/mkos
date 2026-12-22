@@ -22,13 +22,19 @@ step "1/6  Backend working copy"
 if [ -d "$DEST" ]; then
     echo "   $DEST exists — keeping it"
 else
-    cp -a "$SRC" "$DEST"
+    # Not the system copy's aios.env: only root can read it, and that one file
+    # used to end the whole setup here. Step 2 writes the user's own. Copied
+    # beside and then renamed, so an interrupted copy is never taken for a finished one.
+    rm -rf "$DEST.new"; mkdir -p "$DEST.new"
+    tar -C "$SRC" --exclude=./config/aios.env -cf - . | tar -C "$DEST.new" --no-same-owner -xf -
+    mv "$DEST.new" "$DEST"
     echo "   copied to $DEST"
 fi
 
 step "2/6  Configuration"
 if [ ! -f "$DEST/config/aios.env" ] && [ -f "$DEST/config/aios.env.example" ]; then
     install -m600 "$DEST/config/aios.env.example" "$DEST/config/aios.env"
+    sed -i -e 's/^AIOS_VL_NGL=.*/AIOS_VL_NGL=0/' -e 's/^AIOS_BUDGET_MODE=.*/AIOS_BUDGET_MODE=ZERO_COST/' "$DEST/config/aios.env"
     echo "   wrote config/aios.env (ZERO_COST mode, no API keys)"
 else
     echo "   config/aios.env already present"

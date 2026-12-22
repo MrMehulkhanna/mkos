@@ -840,6 +840,7 @@ safe_grub_mkconfig() {
     else
         as_root rm -f /boot/grub/grub.cfg.mkos-new
         warn "boot menu rebuild failed its check — kept the previous one (see /tmp/mkos-grub.log)"
+        return 1
     fi
 }
 # the newest installed kernel: after a kernel update and before the reboot,
@@ -872,6 +873,20 @@ safe_mkinitcpio() {
     for img in /boot/initramfs-*.img.mkos-prev; do [ -f "$img" ] && as_root cp -a "$img" "${img%.mkos-prev}"; done
     return 1
 }
+
+# PCs installed before MKOS had a boot picture: add it once. A background or
+# theme someone chose is left alone, and if the new menu fails its check the
+# settings go back with it.
+if [ -f /boot/grub/grub.cfg ] && [ -f "${BOOTPIC:-}" ] && grep -q '^GRUB_DISTRIBUTOR="\?MKOS' /etc/default/grub 2>/dev/null \
+   && ! grep -qE '^GRUB_(BACKGROUND|THEME)=' /etc/default/grub; then
+    log "Adding the MKOS boot screen"
+    as_root cp -a /etc/default/grub /etc/default/grub.mkos-prev
+    as_root install -m644 "$BOOTPIC" /boot/grub/mkos.png
+    printf 'GRUB_BACKGROUND="/boot/grub/mkos.png"\n' | as_root tee -a /etc/default/grub >/dev/null
+    grep -q '^GRUB_COLOR_' /etc/default/grub \
+        || printf 'GRUB_COLOR_NORMAL="light-gray/black"\nGRUB_COLOR_HIGHLIGHT="black/light-green"\n' | as_root tee -a /etc/default/grub >/dev/null
+    safe_grub_mkconfig || as_root cp -a /etc/default/grub.mkos-prev /etc/default/grub
+fi
 
 # Clean up any obsolete backlight kernel parameters from /etc/default/grub
 if [ -f /etc/default/grub ] && grep -q "acpi_backlight=native" /etc/default/grub; then

@@ -189,6 +189,8 @@ check "the new default wallpaper is set"        guest 'grep -q "^still=.*/mk-con
 check "retired wallpapers are gone"             guest '! ls /home/alex/.local/share/wallpapers/deep-purple.png'
 check "the new wallpapers arrived"              guest 'ls /home/alex/.local/share/wallpapers/live/live-mk-ripple.mp4'
 check "the new boot screen is in place"         guest "cmp -s /boot/grub/mkos.png /opt/aios/iso/airootfs/usr/share/mkos/boot-1080.png || cmp -s /boot/grub/mkos.png /home/alex/aios/iso/airootfs/usr/share/mkos/boot-1080.png"
+check "the boot menu shows it"                  guest 'grep -q "background_image.*mkos.png" /boot/grub/grub.cfg && grub-script-check /boot/grub/grub.cfg'
+check "nothing was skipped with a warning"      bash -c '! sed "s/\x1b\[[0-9;]*m//g" "$0" | grep -E "^ *! "' "$OUT/update.out"
 check "a boot image exists for every kernel"    guest 'for k in /usr/lib/modules/*/pkgbase; do b=$(cat $k); test -s /boot/vmlinuz-$b && test -s /boot/initramfs-$b.img || exit 1; done'
 
 echo "━━ 4. restart, the way the user would ━━"
