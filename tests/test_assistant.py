@@ -156,3 +156,14 @@ def test_remembered_readings_are_not_mixed_into_a_new_diagnosis(say):
     say("How much memory is free on this laptop?", "Memory is at ninety-nine percent.")
     _, _, model = say("How much memory is free on this laptop now?", "ok")
     assert "ninety-nine" not in model.seen[0].system
+
+
+def test_volume_steps_are_written_the_way_wpctl_takes_them():
+    assert tools._repair("wpctl set-volume @DEFAULT_AUDIO_SINK@ -5%") == "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+    assert tools._repair("wpctl set-volume @DEFAULT_AUDIO_SINK@ 40%") == "wpctl set-volume @DEFAULT_AUDIO_SINK@ 40%"
+
+
+def test_a_terminal_is_not_offered_for_a_missing_app():
+    assert tools._stand_in("kitty", "open Photoshop")
+    assert not tools._stand_in("kitty", "open a terminal")
+    assert not tools._stand_in("firefox", "open the browser")

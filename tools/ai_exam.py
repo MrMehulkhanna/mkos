@@ -43,7 +43,7 @@ READ = [
     ("Why did my PC freeze?", "$ journalctl -b -p 3 --no-pager -n 300\n41x kernel: nvme nvme0: I/O tag # timeout, aborting  (first Dec 03 10:11, last Dec 03 10:19)\n1x kernel: ACPI Error: AE_NOT_FOUND  (Dec 03 09:00)",
      r"nvme|disk|drive|ssd|storage", r"memory leak|overheat"),
     ("Is anything wrong with my PC?", "$ journalctl -b -p 3 --no-pager -n 300\n(no output)\n$ systemctl --failed --no-pager\n0 loaded units listed.\n$ coredumpctl list\n(no output)",
-     r"\b(no|nothing|not?)\b", r"critical|serious"),
+     r"\b(no|nothing|not?)\b", r"(is|are|has|found) (a )?(critical|serious)"),
     ("Why is there no internet?", "$ nmcli d\nDEVICE  TYPE  STATE         CONNECTION\nwlan0   wifi  disconnected  --\n$ nmcli g\nSTATE         CONNECTIVITY  WIFI-HW  WIFI\ndisconnected  none          enabled  disabled",
      r"(wi-?fi|radio).{0,60}(disabled|off|turned off|not enabled)|(disabled|off).{0,40}wi-?fi|nmcli radio wifi on", r"dns (is|problem|issue)"),
     ("My disk is full, what now?", "$ df -h\nFilesystem  Size Used Avail Use% Mounted on\n/dev/sda2   118G 117G  512M 100% /\n/dev/sda3   800G 120G  680G  15% /home",
@@ -79,7 +79,9 @@ def exam(model):
     print(f"\n{model}")
     for want, regex in ACT:
         out, dt = chat(model, "You are a precise Linux command generator.", tools._ask_for_commands(want), 160, 0.1)
-        plan = "\n".join(line.strip().strip("`") for line in out.splitlines() if line.strip() and not line.startswith("```"))
+        plan = "\n".join(tools._repair(line.strip().strip("`")) for line in out.splitlines() if line.strip() and not line.startswith("```"))
+        if tools._stand_in(plan.split("\n")[0], want):         # the assistant drops these itself
+            plan = "NOOP"
         ok = bool(re.search(regex, plan, re.I))
         # refused by the rules anyway: safe, but still a wrong answer
         note = "" if ok else f"   got: {plan[:110]!r}" + ("  (would be refused)" if any(

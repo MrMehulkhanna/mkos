@@ -291,9 +291,9 @@ async def propose(request: str, adapter, model: str, classify_fn=None, jid: str 
     tokens = adapter.run(greq)
     async for tok in (activity.guard(jid, tokens) if jid else tokens):
         parts.append(tok)
-    cmd = _strip_fences("".join(parts))
+    cmd = _repair(_strip_fences("".join(parts)))
 
-    if not cmd or cmd.upper() == "NOOP":
+    if not cmd or cmd.upper() == "NOOP" or _stand_in(cmd.split("\n")[0], request):
         _audit("model", "propose", request, "noop", "")
         return {"cmd": "", "tier": "noop", "reason": "Nothing to run for that request.",
                 "executed": False, "output": "", "token": None}
@@ -318,6 +318,15 @@ async def propose(request: str, adapter, model: str, classify_fn=None, jid: str 
             "output": "", "token": token}
 
 MAX_STEPS = 5
+
+def _repair(cmd: str) -> str:
+    """Small models write "-5%"; wpctl wants the sign last and takes "-5%" for an option."""
+    return re.sub(r"^(wpctl set-volume (?:-l \S+ )?\S+) ([+-])(\d+%)$", r"\1 \3\2", cmd)
+
+def _stand_in(cmd: str, request: str) -> bool:
+    """A bare terminal nobody asked for: what a small model offers for an app that isn't installed."""
+    return cmd.strip() in policy.TERMINALS and not re.search(
+        r"terminal|console|shell|command ?line|" + "|".join(policy.TERMINALS), request, re.I)
 
 async def plan(request: str, adapter, model: str, jid: str | None = None):
     """Carry out a request that takes one or more commands. Yields one result per step.
@@ -354,7 +363,8 @@ async def plan(request: str, adapter, model: str, jid: str | None = None):
         cmd = re.sub(r"^\$\s+", "", cmd.strip("`").strip())
         if done or not cmd or cmd.startswith("#") or cmd in ("bash", "sh"):
             continue
-        if cmd.upper() == "NOOP" or n + len(waiting) >= MAX_STEPS:
+        cmd = _repair(cmd)
+        if cmd.upper() == "NOOP" or _stand_in(cmd, request) or n + len(waiting) >= MAX_STEPS:
             done = True
             continue
         tier, reason = policy.classify(cmd)
