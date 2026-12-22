@@ -34,7 +34,7 @@ DIAG = [
     (r"\b(disk|storage|space|nvme|ssd|mount|partition|full)\b",
      ["df -h -x tmpfs -x devtmpfs -x efivarfs", "lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINT"]),
     (r"\b(memory|ram|swap|oom|out of memory)\b",
-     ["free -h", "ps -eo pid,pmem,rss,comm --sort=-rss | head -8"]),
+     ["free -h", "ps -eo pmem,rss,comm --sort=-rss | head -8"]),
     (r"\b(cpu|slow|lag|performance|temp|temperature|fan|thermal|throttl|hot|load)\b",
      ["uptime", "sensors", "cat /sys/firmware/acpi/platform_profile", "ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -8"]),
     (r"\b(battery|charg|power draw|drain)\b",
@@ -199,6 +199,10 @@ async def run(question: str, adapter, model: str, mode: str, reason: str, conver
         yield f"event: step\ndata: {json.dumps({'stage': 'gathered', 'msg': f'{len(cmds)} diagnostics collected'})}\n\n"
 
     pkg = engine.build(question, conversation_id, ctx_window=6144)
+    if evidence:
+        # fresh readings only: remembered answers hold yesterday's numbers, and
+        # the model repeats them as if they were measured now
+        pkg["retrieved"] = []
     transcript: list[dict] = pkg["turns"]
     user_block = question if not evidence else f"{question}\n\n<diagnostics>\n{evidence}\n</diagnostics>"
     transcript = transcript + [{"role": "user", "content": user_block}]

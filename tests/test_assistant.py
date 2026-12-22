@@ -150,3 +150,9 @@ def test_system_tools_do_not_start_in_the_backends_virtualenv(monkeypatch):
     import os, sys
     monkeypatch.setenv("PATH", os.path.join(sys.prefix, "bin") + ":/usr/bin:/bin")
     assert tools._clean_env()["PATH"] == "/usr/bin:/bin"
+
+
+def test_remembered_readings_are_not_mixed_into_a_new_diagnosis(say):
+    say("How much memory is free on this laptop?", "Memory is at ninety-nine percent.")
+    _, _, model = say("How much memory is free on this laptop now?", "ok")
+    assert "ninety-nine" not in model.seen[0].system
