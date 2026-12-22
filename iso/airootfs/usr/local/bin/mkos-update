@@ -60,7 +60,7 @@ as_root() { if [ "$EUID" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
 # switch until it is done: a laptop that suspends or loses power in the middle
 # of an upgrade is how a system ends up half-installed and unbootable.
 SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
-case "${1:-}" in --check|--check-json|--dismiss-restart) MKOS_UPDATE_DETACHED=inline ;; esac
+case "${1:-}" in --check|--check-json|-n|--dismiss-restart) MKOS_UPDATE_DETACHED=inline ;; esac
 if [ "$EUID" -eq 0 ] && [ -z "${MKOS_UPDATE_DETACHED:-}" ] && [ -d /run/systemd/system ] \
    && command -v systemd-run >/dev/null 2>&1 && command -v systemd-inhibit >/dev/null 2>&1 \
    && grep -q "MKOS rolling updater" "$SELF" 2>/dev/null; then
@@ -76,6 +76,8 @@ if [ "$EUID" -eq 0 ] && [ -z "${MKOS_UPDATE_DETACHED:-}" ] && [ -d /run/systemd/
             --why="Installing an update - keep the PC on" --mode=block bash "$SELF" "$@"   # through bash: a downloaded copy is not executable
     rc=$?
     sleep 1; kill "$follower" 2>/dev/null; wait "$follower" 2>/dev/null
+    # a service that ends at once can lose its last words in the journal
+    [ "$rc" = 7 ] && warn "Another update is still running, so this one did not start."
     exit "$rc"
 fi
 
@@ -96,11 +98,21 @@ if [ "$EUID" -eq 0 ]; then
 else
     MKOS_UPDATE_LOCK="${XDG_RUNTIME_DIR:-/tmp}/mkos-update.lock"
 fi
-if exec 9>"$MKOS_UPDATE_LOCK" 2>/dev/null \
-   && command -v flock >/dev/null 2>&1 && ! flock -n 9; then
-    echo -e "\033[1;33m  An update is already running. Wait for it to finish.\033[0m" >&2
-    exit 7
-fi
+# Looking for updates only reads, so a check never takes the lock. Older
+# versions did, and the desktop checks by itself right after login: an update
+# started in that moment was refused. Their check may still be running here,
+# so wait a while before concluding that a real update holds the lock.
+case "${1:-}" in
+    --check|--check-json|-n) ;;
+    *)
+        if exec 9>"$MKOS_UPDATE_LOCK" 2>/dev/null && command -v flock >/dev/null 2>&1 && ! flock -n 9; then
+            info "Waiting for another update or update check to finish…"
+            if ! flock -w "${MKOS_UPDATE_WAIT:-60}" 9; then
+                warn "An update is already running. Wait for it to finish."
+                exit 7
+            fi
+        fi ;;
+esac
 
 RESTART_BEFORE="$(restart_snapshot)"
 

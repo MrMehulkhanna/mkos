@@ -17,3 +17,37 @@ def test_a_downloaded_copy_can_start_its_service(tmp_path):
     copy.chmod(0o644)
     r = subprocess.run(["bash", "-c", f'SELF={copy}; set -- --flag; {m[1]}'], capture_output=True, text=True)
     assert r.stdout.strip() == "started --flag", r.stderr
+
+
+def _lock_part(tmp_path, arg, wait):
+    text = UPDATER.read_text()
+    part = text[text.index('if [ "$EUID" -eq 0 ]; then\n    MKOS_UPDATE_LOCK='):text.index("RESTART_BEFORE=")]
+    script = 'info() { echo "$*"; }; warn() { echo "$*"; }\n' + part + "echo went on"
+    env = {"XDG_RUNTIME_DIR": str(tmp_path), "PATH": "/usr/bin:/bin", "MKOS_UPDATE_WAIT": str(wait)}
+    return subprocess.run(["bash", "-c", script, "mkos-update", *arg], env=env, capture_output=True, text=True)
+
+
+def test_an_update_check_does_not_block_an_update(tmp_path):
+    lock = tmp_path / "mkos-update.lock"
+    # an older version's check holds the lock for a moment: the update waits, then goes on
+    holder = subprocess.Popen(["flock", str(lock), "sleep", "1"])
+    try:
+        while not lock.exists() or subprocess.run(["flock", "-n", str(lock), "true"]).returncode == 0:
+            pass
+        assert "went on" in _lock_part(tmp_path, ["--check-json"], 0).stdout      # a check never waits
+        r = _lock_part(tmp_path, [], 5)
+        assert r.returncode == 0 and "Waiting for another update" in r.stdout and "went on" in r.stdout
+    finally:
+        holder.wait()
+
+
+def test_a_second_update_is_refused_with_a_reason(tmp_path):
+    lock = tmp_path / "mkos-update.lock"
+    holder = subprocess.Popen(["flock", str(lock), "sleep", "2"])
+    try:
+        while not lock.exists() or subprocess.run(["flock", "-n", str(lock), "true"]).returncode == 0:
+            pass
+        r = _lock_part(tmp_path, [], 0.3)
+        assert r.returncode == 7 and "already running" in r.stdout and "went on" not in r.stdout
+    finally:
+        holder.wait()
