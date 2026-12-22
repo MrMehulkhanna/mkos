@@ -513,6 +513,8 @@ cat >>"/home/$USERNAME/.bash_profile" <<'BP'
 if [[ -z "${WAYLAND_DISPLAY:-}" && "$(tty)" == "/dev/tty1" ]]; then
     if command -v uwsm >/dev/null && uwsm check may-start >/dev/null 2>&1; then
         exec uwsm start hyprland.desktop
+    elif command -v start-hyprland >/dev/null; then
+        exec start-hyprland
     else
         exec Hyprland
     fi
@@ -522,8 +524,9 @@ fi
 chown "$USERNAME:$USERNAME" "/home/$USERNAME/.bash_profile"
 if [ "$LOGIN" != password ]; then
     install -d /etc/systemd/system/getty@tty1.service.d
-    printf '[Service]\nExecStart=\nExecStart=-/usr/bin/agetty --autologin %s --noclear %%I 38400 linux\n' "$USERNAME" \
+    printf '[Service]\nExecStart=\nExecStart=-/usr/bin/agetty --skip-login --nonewline --noissue --autologin %s --noclear %%I 38400 linux\n' "$USERNAME" \
         >/etc/systemd/system/getty@tty1.service.d/autologin.conf
+    touch "/home/$USERNAME/.hushlogin"     # no "last login" line before the desktop
 fi
 
 for s in $SERVICES $EXTRA_SERVICES; do systemctl enable "$s" 2>/dev/null || echo "note: could not enable $s"; done
