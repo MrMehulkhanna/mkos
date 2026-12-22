@@ -18,6 +18,9 @@ fi
 #    --check   Show what would be updated without touching the system.
 # ============================================================================
 set -uo pipefail
+# a root shell from a service or rescue console may have no HOME at all
+[ -n "${HOME:-}" ] || HOME=$(getent passwd "$(id -un)" | cut -d: -f6)
+export HOME="${HOME:-/root}"
 
 log() { echo -e "\n\033[1;36m==> $*\033[0m"; }
 
