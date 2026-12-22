@@ -132,14 +132,16 @@ guest "echo $(grep -E '^Server' /etc/pacman.d/mirrorlist | head -n 8 | base64 -w
 if [ -n "$AGE" ] && [ "$DISK" != "$aging" ]; then
     ok "packages are as they were on $AGE (kept from an earlier run)"
 elif [ -n "$AGE" ]; then
-    guest 'rm -f /var/lib/pacman/db.lck /root/age.rc; mv -n /var/cache/pacman/pkg/download-*/*.pkg.tar.zst /var/cache/pacman/pkg/ 2>/dev/null; true' >/dev/null
+    # MKOS sleeps after 20 idle minutes, which froze this step. Until the next boot
+    # only: the update itself must keep the PC awake on its own
+    guest 'systemctl mask --runtime sleep.target suspend.target; rm -f /var/lib/pacman/db.lck /root/age.rc; mv -n /var/cache/pacman/pkg/download-*/*.pkg.tar.zst /var/cache/pacman/pkg/ 2>/dev/null; true' >/dev/null
     echo "    putting the packages back to $AGE"
     # this PC's own package cache often still has that day's versions; the archive is slow
     python3 -m http.server 8090 --bind 127.0.0.1 --directory /var/cache/pacman/pkg >/dev/null 2>&1 &
     CACHE_PID=$!
     guest "cp /etc/pacman.d/mirrorlist /root/mirrorlist.now; echo 'Server = https://archive.archlinux.org/repos/$AGE/\$repo/os/\$arch' > /etc/pacman.d/mirrorlist
            grep -q ^CacheServer /etc/pacman.conf || sed -i 's|^\[core\]|&\nCacheServer = http://10.0.2.2:8090|; s|^\[extra\]|&\nCacheServer = http://10.0.2.2:8090|' /etc/pacman.conf
-           setsid -f bash -c 'for i in 1 2 3 4 5; do pacman -Syyuu --noconfirm --disable-download-timeout && break; sleep 5; done > /root/age.out 2>&1; pacman -Qu > /dev/null; pacman -Dk && ! grep -q \"^error: failed to commit\" <(tail -n 4 /root/age.out); echo \$? > /root/age.rc'" >/dev/null
+           setsid -f bash -c 'for i in 1 2 3 4 5; do pacman -Syyuu --noconfirm --disable-download-timeout && break; sleep 5; done > /root/age.out 2>&1; pacman -Qu > /dev/null; pacman -Dk && ! grep -q \"^error: failed to commit\" <(tail -n 4 /root/age.out); echo \$? > /root/age.rc' </dev/null >/dev/null 2>&1" >/dev/null
     t0=$SECONDS
     while sleep 10; do
         [ -n "$(guest 'cat /root/age.rc 2>/dev/null')" ] && break
@@ -164,9 +166,9 @@ echo "    kernel before: $kern_before   wallpaper: $(guest 'sed -n "s/^still=//p
 echo "━━ 3. update ($VIA) ━━"
 t0=$SECONDS
 if [ "$VIA" = latest ]; then
-    guest 'curl -fsS http://10.0.2.2:8091/mkos-update -o /root/mkos-update && setsid -f bash -c "SUDO_USER=alex MKOS_UPDATE_REPO=git://10.0.2.2/mkos.git bash /root/mkos-update > /root/update.out 2>&1; echo \$? > /root/update.rc"' >/dev/null
+    guest 'curl -fsS http://10.0.2.2:8091/mkos-update -o /root/mkos-update && setsid -f bash -c "SUDO_USER=alex MKOS_UPDATE_REPO=git://10.0.2.2/mkos.git bash /root/mkos-update > /root/update.out 2>&1; echo \$? > /root/update.rc" </dev/null >/dev/null 2>&1' >/dev/null
 else
-    guest 'setsid -f bash -c "runuser -u alex -- sudo -n /usr/local/bin/mkos-update > /root/update.out 2>&1; echo \$? > /root/update.rc"' >/dev/null
+    guest 'setsid -f bash -c "runuser -u alex -- sudo -n /usr/local/bin/mkos-update > /root/update.out 2>&1; echo \$? > /root/update.rc" </dev/null >/dev/null 2>&1' >/dev/null
 fi
 while sleep 20; do
     last=$(guest 'grep -v "^\s*$" /root/update.out | tail -n1' 2>/dev/null)
