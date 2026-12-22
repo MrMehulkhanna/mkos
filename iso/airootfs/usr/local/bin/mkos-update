@@ -73,7 +73,7 @@ if [ "$EUID" -eq 0 ] && [ -z "${MKOS_UPDATE_DETACHED:-}" ] && [ -d /run/systemd/
     sleep 0.5
     systemd-run --quiet --wait --collect --unit="$unit" --description="MKOS update" "${envs[@]}" \
         systemd-inhibit --what=shutdown:sleep:idle:handle-lid-switch --who=MKOS \
-            --why="Installing an update - keep the PC on" --mode=block "$SELF" "$@"
+            --why="Installing an update - keep the PC on" --mode=block bash "$SELF" "$@"   # through bash: a downloaded copy is not executable
     rc=$?
     sleep 1; kill "$follower" 2>/dev/null; wait "$follower" 2>/dev/null
     exit "$rc"
