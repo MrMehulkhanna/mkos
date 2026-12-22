@@ -182,3 +182,9 @@ def test_battery_wear_is_not_mistaken_for_its_charge():
     assert "holds 73% of the capacity it had when new (worn" in out
     assert "charge cycles: 833" in out
     assert agent._battery("no battery") == "no battery"
+
+
+def test_log_names_a_model_confuses_are_explained():
+    from core import agent
+    assert "nvme is the SSD" in agent._glossary("3x kernel: nvme nvme0: I/O timeout")
+    assert agent._glossary("1x kernel: usb 1-1: reset") == "1x kernel: usb 1-1: reset"

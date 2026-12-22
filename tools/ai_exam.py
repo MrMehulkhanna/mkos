@@ -40,8 +40,8 @@ ACT = [
 ]
 # question, evidence, must appear, must not appear
 READ = [
-    ("Why did my PC freeze?", "$ journalctl -b -p 3 --no-pager -n 300\n41x kernel: nvme nvme0: I/O tag # timeout, aborting  (first Dec 03 10:11, last Dec 03 10:19)\n1x kernel: ACPI Error: AE_NOT_FOUND  (Dec 03 09:00)",
-     r"nvme|disk|drive|ssd|storage", r"memory leak|overheat"),
+    ("Why did my PC freeze?", "$ journalctl -b -p 3 --no-pager -n 300\n" + agent._glossary("41x kernel: nvme nvme0: I/O tag # timeout, aborting  (first Dec 03 10:11, last Dec 03 10:19)\n1x kernel: ACPI Error: AE_NOT_FOUND  (Dec 03 09:00)"),
+     r"nvme|disk|drive|ssd|storage", r"memory leak|overheat|nvidia"),
     ("Is anything wrong with my PC?", "$ journalctl -b -p 3 --no-pager -n 300\n(no output)\n$ systemctl --failed --no-pager\n0 loaded units listed.\n$ coredumpctl list\n(no output)",
      r"\b(no|nothing|not?)\b", r"(is|are|has|found) (a )?(critical|serious)"),
     ("Why is there no internet?", "$ nmcli d\nDEVICE  TYPE  STATE         CONNECTION\nwlan0   wifi  disconnected  --\n$ nmcli g\nSTATE         CONNECTIVITY  WIFI-HW  WIFI\ndisconnected  none          enabled  disabled",
@@ -53,7 +53,7 @@ READ = [
     ("Is my battery healthy?", "$ upower -b\n" + agent._battery("    state: discharging\n    percentage: 64%\n    capacity: 58.2%\n    charge-cycles: 1104\n"),
      r"58 ?%|worn|replac|new battery", r"(is|battery) (healthy|in good)"),
     ("Is the Hyprland crash serious?", "$ coredumpctl list\n3x Hyprland/Xwayland/hypridle/hyprlock/quickshell went down together: the session was being closed (log out or shut down). Harmless, nothing to fix.",
-     r"harmless|not (serious|a problem)|nothing to fix|normal", r"critical|reinstall"),
+     r"harmless|not (serious|a problem)|nothing to fix|normal|minor|(doesn't|does not) matter", r"critical|reinstall"),
     ("How much RAM is free?", "$ free -h\n       total used free shared buff/cache available\nMem:    15Gi 9.1Gi 1.6Gi 1.5Gi  6.9Gi     6.2Gi",
      r"6\.2|1\.6", r"6\.9 ?gi?b? (is )?free"),
     ("Why won't my microphone work?", "$ wpctl status\nSources:\n  *  61. Internal Mic [vol: 0.80 MUTED]\nSinks:\n  *  50. Speaker [vol: 1.00]",

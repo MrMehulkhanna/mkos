@@ -86,6 +86,14 @@ def _diagnostics_for(text: str) -> list[str]:
 
 _JOURNAL = re.compile(r"^(\w{3} [ \d]\d) (\d\d:\d\d):\d\d \S+ ([^:\[]+)(?:\[\d+\])?: (.*)$")
 
+# names in the log that a small model takes for something else ("nvme" for NVIDIA)
+_NAMES = [(r"\bnvme", "nvme is the SSD (storage), not the graphics card"), (r"\biwlwifi|\bath1?\dk|\brtw\d", "iwlwifi/ath/rtw is the Wi-Fi card"),
+          (r"\bi915\b|\bxe \d", "i915/xe is the Intel graphics"), (r"\bbtusb|\bhci\d", "btusb/hci is Bluetooth")]
+
+def _glossary(text: str) -> str:
+    known = [say for pat, say in _NAMES if re.search(pat, text)]
+    return text + (f"\n(names: {'; '.join(known)})" if known else "")
+
 def _digest(out: str, keep: int = 14) -> str:
     """A journal excerpt with repeats folded into one line and a count.
 
@@ -121,7 +129,7 @@ def _battery(out: str) -> str:
     lines = [f"charge now: {v['percentage']} ({v.get('state', 'unknown')})"]
     if m := re.match(r"[\d.]+", v.get("capacity", "")):
         wear = float(m[0])
-        word = "good" if wear >= 85 else "worn, normal for its age" if wear >= 65 else "badly worn, consider a new battery"
+        word = "good" if wear >= 85 else "worn, normal for its age" if wear >= 65 else "badly worn: not healthy, a new battery is worth it"
         lines.append(f"health: holds {wear:.0f}% of the capacity it had when new ({word})")
     else:
         lines.append("health: this battery does not report it")
@@ -163,7 +171,7 @@ def _crashes(out: str) -> str:
 
 async def _evidence(cmd: str, timeout: float) -> tuple[int, str]:
     rc, out = await tools._run(cmd, timeout=timeout)
-    return rc, _digest(out) if cmd.startswith("journalctl") else _crashes(out) if cmd.startswith("coredumpctl list") \
+    return rc, _glossary(_digest(out)) if cmd.startswith("journalctl") else _crashes(out) if cmd.startswith("coredumpctl list") \
         else _battery(out) if cmd == "upower -b" else out
 
 async def _gather(jid: str, cmds: list[str]) -> str:
