@@ -38,7 +38,7 @@ DIAG = [
     (r"\b(cpu|slow|lag|performance|temp|temperature|fan|thermal|throttl|hot|load)\b",
      ["uptime", "sensors", "cat /sys/firmware/acpi/platform_profile", "ps -eo pid,pcpu,pmem,comm --sort=-pcpu | head -8"]),
     (r"\b(battery|charg|power draw|drain)\b",
-     ["cat /sys/class/power_supply/BAT0/capacity /sys/class/power_supply/BAT0/status", "powerprofilesctl get",
+     ["upower -b", "powerprofilesctl get",
       "ps -eo pcpu,pmem,comm --sort=-pcpu | head -8", "nvidia-smi --query-gpu=power.draw,utilization.gpu,pstate --format=csv"]),
     (r"\b(bluetooth|bt |pair)\b", ["bluetoothctl show | head -12", "bluetoothctl devices"]),
     (r"\b(hyprland|wayland|window|monitor|screen|workspace|compositor)\b",
@@ -112,6 +112,25 @@ def _digest(out: str, keep: int = 14) -> str:
         lines.append(f"… and {len(top) - keep} other kinds of message")
     return "\n".join(lines + rest[:5])
 
+def _battery(out: str) -> str:
+    """upower's report in words. It calls the charge "percentage" and the wear
+    "capacity"; a small model mixes them up and calls a charged battery healthy."""
+    v = dict(re.findall(r"^\s*([a-z][a-z -]+):\s+(.+?)\s*$", out, re.M))
+    if "percentage" not in v:
+        return out
+    lines = [f"charge now: {v['percentage']} ({v.get('state', 'unknown')})"]
+    if m := re.match(r"[\d.]+", v.get("capacity", "")):
+        wear = float(m[0])
+        word = "good" if wear >= 85 else "worn, normal for its age" if wear >= 65 else "badly worn, consider a new battery"
+        lines.append(f"health: holds {wear:.0f}% of the capacity it had when new ({word})")
+    else:
+        lines.append("health: this battery does not report it")
+    for key, name in (("charge-cycles", "charge cycles"), ("energy-rate", "power use right now"),
+                      ("time to empty", "time left"), ("time to full", "time to full")):
+        if v.get(key, "N/A") != "N/A":
+            lines.append(f"{name}: {v[key]}")
+    return "\n".join(lines)
+
 _SESSION = {"Hyprland", "xdg-desktop-portal-hyprland", "hypridle", "hyprlock", "Xwayland", "quickshell"}
 
 def _crashes(out: str) -> str:
@@ -144,7 +163,8 @@ def _crashes(out: str) -> str:
 
 async def _evidence(cmd: str, timeout: float) -> tuple[int, str]:
     rc, out = await tools._run(cmd, timeout=timeout)
-    return rc, _digest(out) if cmd.startswith("journalctl") else _crashes(out) if cmd.startswith("coredumpctl list") else out
+    return rc, _digest(out) if cmd.startswith("journalctl") else _crashes(out) if cmd.startswith("coredumpctl list") \
+        else _battery(out) if cmd == "upower -b" else out
 
 async def _gather(jid: str, cmds: list[str]) -> str:
     parts, total, ready = [], 0, []

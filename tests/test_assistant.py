@@ -167,3 +167,18 @@ def test_a_terminal_is_not_offered_for_a_missing_app():
     assert tools._stand_in("kitty", "open Photoshop")
     assert not tools._stand_in("kitty", "open a terminal")
     assert not tools._stand_in("firefox", "open the browser")
+
+
+def test_battery_wear_is_not_mistaken_for_its_charge():
+    from core import agent
+    out = agent._battery("""  battery
+    state:               discharging
+    energy-rate:         79.6554 W
+    charge-cycles:       833
+    percentage:          64%
+    capacity:            72.6718%
+""")
+    assert "charge now: 64% (discharging)" in out
+    assert "holds 73% of the capacity it had when new (worn" in out
+    assert "charge cycles: 833" in out
+    assert agent._battery("no battery") == "no battery"

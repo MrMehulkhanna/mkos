@@ -72,7 +72,7 @@ AUTO_PATTERNS = [
     r"^hyprctl\s+(-j\s+)?(monitors|workspaces|clients|activewindow|devices|version|getoption|layers|binds)\b",
     r"^notify-send\s",
     r"^xdg-open\s+https?://",
-    r"^(ls|cat|head|tail|grep|rg|find|fd|wc|du|df|free|uptime|date|cal|whoami|hostname|uname|lscpu|lsblk|lsusb|lspci|ip\s+(-br\s+|-4\s+|-6\s+)*(a|addr|link|route)|ss|nvidia-smi|sensors|top\s+-bn1|ps|pgrep|which|echo|printf|systemctl\s+(--user\s+)?(status|list-units|is-active|--failed)|journalctl|nmcli\s+(d|dev|device|c|con|connection|g|general|r|radio)\s+(show|status|list|wifi\s+list)|bluetoothctl\s+(devices|info|show|paired-devices)|lsmod|resolvectl\s+(status|statistics)|coredumpctl\s+(list|info)|powerprofilesctl\s+(get|list)|pacman\s+-Q[iklmnoqsu]*)\b",
+    r"^(ls|cat|head|tail|grep|rg|find|fd|wc|du|df|free|uptime|date|cal|whoami|hostname|uname|lscpu|lsblk|lsusb|lspci|ip\s+(-br\s+|-4\s+|-6\s+)*(a|addr|link|route)|ss|nvidia-smi|sensors|top\s+-bn1|ps|pgrep|which|echo|printf|systemctl\s+(--user\s+)?(status|list-units|is-active|--failed)|journalctl|nmcli\s+(d|dev|device|c|con|connection|g|general|r|radio)\s+(show|status|list|wifi\s+list)|bluetoothctl\s+(devices|info|show|paired-devices)|lsmod|resolvectl\s+(status|statistics)|coredumpctl\s+(list|info)|upower\s+(-b|-d|-e|-i)|powerprofilesctl\s+(get|list)|pacman\s+-Q[iklmnoqsu]*)\b",
     r"^nmcli\s+(d|g|c|r)$",
     r"^(python3|pip)\s+--version$",
     r"^(git\s+(status|log|diff|branch|show|remote|stash\s+list))\b",
