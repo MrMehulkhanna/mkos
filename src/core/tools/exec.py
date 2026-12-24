@@ -168,7 +168,7 @@ async def _launch(argv: List[str]) -> Tuple[int, str]:
     if not resolved:
         return 127, f"{argv[0]} is not installed"
     cmd, env = [resolved, *map(_expand, argv[1:])], _clean_env()
-    if shutil.which("systemd-run"):
+    if shutil.which("systemd-run") and os.path.exists(f"{env.get('XDG_RUNTIME_DIR')}/systemd/private"):
         keep = [f"--setenv={k}={v}" for k, v in env.items() if k not in ("HOME", "USER")]
         cmd = ["systemd-run", "--user", "--quiet", "--collect", *keep, "--", *cmd]
     try:

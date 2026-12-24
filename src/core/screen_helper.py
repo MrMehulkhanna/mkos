@@ -239,6 +239,15 @@ def focus(x):
     return bool(c and Atspi.Component.grab_focus(c))
 
 
+def address(x, role):
+    """Where a link leads: some sites swallow the press, then the address does it."""
+    try:
+        url = Atspi.Hyperlink.get_uri(x.get_hyperlink(), 0) if role == "link" else ""
+    except (GLib.Error, TypeError):
+        url = ""
+    return url if re.match(r"https?://", url or "") else ""
+
+
 def press(num):
     x, role, name, kind = items[num]
     act = x.get_action_iface()
@@ -249,9 +258,9 @@ def press(num):
         return {"ok": key("Return"), "how": "enter"}
     for v in VERBS:
         if v in names:
-            return {"ok": bool(Atspi.Action.do_action(act, names.index(v))), "how": v}
+            return {"ok": bool(Atspi.Action.do_action(act, names.index(v))), "how": v, "url": address(x, role)}
     if focus(x):
-        return {"ok": key("space" if role in TICKS else "Return"), "how": "key"}
+        return {"ok": key("space" if role in TICKS else "Return"), "how": "key", "url": address(x, role)}
     return {"ok": False, "error": "it cannot be pressed"}
 
 

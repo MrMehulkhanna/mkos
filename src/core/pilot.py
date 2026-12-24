@@ -39,6 +39,10 @@ _HERE = re.compile(r"\b(this|here|current|these|that is open)\b", re.I)
 _STARTS = re.compile(r"(go to|open|search|visit|look up|find|create|make|save|start|launch)\b", re.I)
 _PLAIN = {"the", "and", "click", "press", "open", "button", "page", "link", "tab", "for", "with", "from", "into", "that", "this", "write", "type", "select"}
 _BROWSER_STEP = re.compile(r"(open|start|launch) (the |a |your )?(firefox|web browser|browser)( browser)?\.?$", re.I)
+_FIRST_VIDEO = re.compile(r"(press|play|open|click)( on)? the first (video|result|song)\b", re.I)
+_PASSWORD = re.compile(r"\b(password|passcode|passphrase)\b", re.I)
+SITES = {"youtube": "https://www.youtube.com/results?search_query=", "wikipedia": "https://en.wikipedia.org/w/index.php?search=",
+         "google maps": "https://www.google.com/maps/search/", "github": "https://github.com/search?q="}
 SEARCH = re.compile(r"search|address|find|filter|url|location|look up", re.I)
 
 ACTIONS = {
@@ -50,7 +54,7 @@ ACTIONS = {
     "write": "id = the text box, text = what to put in it",
     "write_enter": "like write, then press Enter (to search, or go to an address)",
     "key": "text = one key: Return, Escape, Tab, Page_Down, Page_Up, ctrl+f, alt+Left",
-    "read": "text = the fact this step asks for, copied exactly from WINDOW TEXT",
+    "read": "text = the fact this step asks for, copied exactly from WINDOW TEXT: only the sentence with the answer in it",
     "look_for": "text = words to look for in a long page, when WINDOW TEXT does not have them",
     "command": "text = one safe command line (mkdir -p ~/Documents/x, wpctl …, mkos-brightness …)",
     "save_file": "path = a new text file in the home folder, text = its full content",
@@ -73,7 +77,8 @@ def step_schema(view: dict, may_skip: bool = True) -> dict:
     if boxes:
         kinds.append(({"enum": ["write", "write_enter"]}, {"id": {"enum": boxes}, "text": text}))
     if view.get("ok"):
-        kinds.append(({"enum": ["read", "key", "look_for"]}, {"text": text}))
+        kinds.append(({"const": "read"}, {"text": {**text, "maxLength": 300}}))
+        kinds.append(({"enum": ["key", "look_for"]}, {"text": text}))
         kinds.append(({"const": "wait"}, {}))
     if may_skip:
         kinds.append(({"const": "skip"}, {}))
@@ -90,7 +95,8 @@ BROWSER_PREFS = {                                   # quiet, readable, and nothi
     "datareporting.policy.dataSubmissionEnabled": False, "browser.sessionstore.resume_from_crash": False, "browser.shell.checkDefaultBrowser": False,
     "browser.startup.page": 0, "browser.newtabpage.enabled": False, "signon.rememberSignons": False, "extensions.formautofill.creditCards.enabled": False,
     "browser.translations.automaticallyPopup": False, "browser.tabs.warnOnClose": False, "permissions.default.desktop-notification": 2,
-    "browser.toolbars.bookmarks.visibility": "never",
+    "browser.toolbars.bookmarks.visibility": "never", "media.autoplay.default": 0, "media.autoplay.blocking_policy": 0,
+    "toolkit.startup.max_resumed_crashes": -1,      # no "Troubleshoot Mode?" window in the way after a power cut
 }
 
 
@@ -135,15 +141,42 @@ PLANNER = (
     "possible. No ids, no key names. One thing per step, in the order it must happen. Keep names, numbers and addresses from the goal exactly. "
     "Leave out what the goal does not need: opening the browser, checking and closing things are not steps. If something has to be found "
     "out, there is a step that reads it. A folder is made with a command, and a file is saved in one step together with its text: no app is "
-    "opened for that. A folder or document is opened by its path, in one step: Open Documents/Work. Look things up with a web search, unless "
+    "opened for that. The goal may have been spoken: correct a word that was plainly misheard (by milk → buy milk). A folder or document is opened by its path, in one step: Open Documents/Work. Look things up with a web search, unless "
     "the goal names a site. Examples: "
     '{"cannot": "", "steps": ["Search the web for the opening hours of the museum", "Read the opening hours", "Save them in Documents/hours.txt"]} '
     '{"cannot": "", "steps": ["Go to example.com/form", "Write Anna in the name field", "Press Subscribe"]} '
+    '{"cannot": "", "steps": ["Search YouTube for rain sounds", "Press the first video"]} '
     '{"cannot": "I have no phone to call your bank with", "steps": ["Tell the user"]} '
     '{"cannot": "", "steps": ["Make the folder Documents/Work", "Save Documents/Work/list.txt with the text: milk, eggs"]}'
 )
 
 waiting: dict[str, "Task"] = {}                     # approval token → the task it holds up
+running: dict[str, "Task"] = {}                     # job id → the task at work, for whoever wants to tell it something
+
+
+def _straight_to_search(steps: list[str]) -> list[str]:
+    """"Go to youtube.com", "Search for x" → one step that opens the results: no box to find, no menu to get lost in."""
+    out = []
+    for s in steps:
+        site = out and re.fullmatch(rf"(?:go to|open|visit) (?:https?://)?(?:www\.|en\.)?({'|'.join(SITES)})(?:\.com|\.org)?/?\.?", out[-1], re.I)
+        want = re.fullmatch(r"(?:search|look) (?:youtube |wikipedia |github |google maps |there )?for (.+?)(?: (?:on|in) (?:youtube|wikipedia|github|google maps|the search (?:box|bar)))?\.?", s, re.I)
+        if site and want:
+            out[-1] = f"Search {site[1]} for {want[1]}"
+        else:
+            out.append(s)
+    return out
+
+
+def _read_before_saving(steps: list[str]) -> list[str]:
+    """Searched, then saved: what was found has to be read in between, or there is nothing true to save."""
+    out = []
+    for s in steps:
+        found = out and re.fullmatch(r"search the (?:web|internet) for (?:the )?(.+?)\.?", out[-1], re.I)
+        if found and re.match(r"(save|write|note|put)\b", s, re.I):
+            out.append(f"Read the {found[1]}")
+            s = re.sub(r"^save (?:the )?(?:web ?)?(?:page|result|results|answer)\b", "Save it", s, flags=re.I)
+        out.append(s)
+    return out
 
 
 class Screen:
@@ -175,6 +208,11 @@ class Screen:
 def _lower(s: str) -> str:
     s = s.strip().rstrip(".")
     return s if re.match(r"I\b", s) else s[:1].lower() + s[1:]
+
+
+def whole(s: str) -> str:
+    """3,776 and 3 776 are the number 3776."""
+    return re.sub(r"(?<=\d)[,\u00a0\u202f ](?=\d{3}(?!\d))", "", s or "")
 
 
 def norm(s: str) -> str:
@@ -225,6 +263,7 @@ class Task:
         self.failed: set[tuple] = set()             # actions that did nothing, for this step
         self.n, self.bad, self.replans, self.used = 0, 0, 0, 0.0
         self.held: dict | None = None               # the step waiting for approval
+        self.told: list[str] = []                   # what the user said since, while it worked
 
     # ── model ─────────────────────────────────────────────────────────────
     async def _ask(self, prompt: str, schema: dict, max_tokens: int, system: str = SYSTEM) -> dict:
@@ -350,6 +389,9 @@ class Task:
                 self.view = await self._look()      # most often the list was old
                 return False, r.get("error", "it did not work")
             self.view, change = await self._settle(before, 6 if a != "write" else 1.5)
+            if a == "press" and not change and r.get("url") and "firefox" in self.app.lower():
+                await self._open(browser(r["url"]), "firefox")          # the page swallowed the press: go where the link leads
+                self.view, change = await self._settle(before, 8)
             if a == "write":
                 return True, change or f"the box now holds “{r['value'][:60]}”"
             return bool(change), change or "nothing changed"
@@ -408,8 +450,8 @@ class Task:
 
     def read(self, fact: str) -> tuple[bool, str]:
         """Keep a fact, if it is really on the page: most of its words, and every number."""
-        page = norm(" ".join([self.view.get("title", ""), *self.view.get("text", []), *(i["name"] + " " + i.get("value", "") for i in self.view.get("items", []))]))
-        words = norm(fact).split()
+        page = norm(whole(" \n ".join([self.view.get("title", ""), *self.view.get("text", []), *(i["name"] + " " + i.get("value", "") for i in self.view.get("items", []))])))
+        words = norm(whole(fact)).split()
         have = set(page.split())
         wrong = [w for w in words if any(c.isdigit() for c in w) and w not in have]
         if not words or wrong or sum(w in have for w in words) < 0.7 * len(words):
@@ -422,14 +464,22 @@ class Task:
         rel = p.relative_to(pathlib.Path.home().resolve()) if not err else None
         if err or p.suffix.lower() not in (".txt", ".md", ".csv"):
             return False, "only .txt, .md or .csv files in the home folder"
-        if p.exists():
-            return False, f"{rel} already exists, and I don't overwrite files: use another name"
         if not text.strip():
             return False, "there is nothing to save"
+        first, k = p, 2
+        while p.exists():                           # never over a file that is there
+            p, k = first.with_stem(f"{first.stem} {k}"), k + 1
+        rel = p.relative_to(pathlib.Path.home().resolve())
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text.rstrip() + "\n")
         tools._audit("pilot", "save_file", str(p), "allow", f"{len(text)} characters")
         return p.read_text().strip() == text.strip(), f"saved ~/{rel} ({len(text.split())} words)"
+
+    @staticmethod
+    def note_path(path: str) -> str:
+        """What it saves is plain text, so that is what the file is called."""
+        path = path.strip()
+        return path if re.search(r"\.(?!html?$|docx?$|odt$|rtf$|note$)\w{1,8}$", path, re.I) else re.sub(r"(\.\w+)?$", ".txt", path, count=1)
 
     @staticmethod
     def home_path(path: str) -> tuple[pathlib.Path, str]:
@@ -478,13 +528,35 @@ class Task:
                 if i: s["id"] = i["id"]
                 yield await self._do(s)
         while self.at < len(self.steps):
+            if self.told:                           # the user's word goes before the plan
+                news, self.told = "; ".join(self.told), []
+                yield {"kind": "told", "text": news}
+                async for ev in self._plan(news): yield ev
+                self.goal += f". Then the user said: {news}"
+                if self.cannot:
+                    yield {"kind": "end", "ok": False, "text": f"I can't do that: {_lower(self.cannot)}. " + self.summary()}
+                    return
+                continue
+            if self._password_wanted(self.steps[self.at]):
+                yield {"kind": "end", "ok": False, "text": self._your_turn()}
+                return
             left = MAX_SECONDS - self.used - (time.time() - t0)
             if self.n >= MAX_STEPS or left <= 0:
                 yield {"kind": "end", "ok": False, "text": "I stopped: " + ("it took more steps than I allow. " if left > 0 else "it took too long. ") + self.summary()}
                 return
+            if _FIRST_VIDEO.match(self.steps[self.at]) and not self.tries and "YouTube" in self.view.get("title", ""):
+                for _ in range(12):                 # the results come in after the page itself
+                    if self._plain_step() or activity.stopped(self.jid):
+                        break
+                    await asyncio.sleep(0.7)
+                    self.view = await self._look()
             s = not self.tries and self._plain_step() or await self._ask(self._prompt(), step_schema(self.view, may_skip=not self.tries), 480)
+            if self.told:                           # said while it was choosing: this step may be the wrong one now
+                continue
             if s.get("action") == "command":        # "mkdir Documents/x": the backend does not run in the home folder
                 s["text"] = re.sub(r"^(mkdir(?: -p)?) (['\"]?)(?:/home/(?:user|username)/)?(?=[A-Za-z])", r"\1 \2~/", s["text"].strip())
+            if s.get("action") == "save_file":
+                s["path"] = self.note_path(s.get("path", ""))
             i = self._item(s) or {}
             what = (s.get("action"), i.get("role"), i.get("name"), s.get("text"))
             if s.get("action") not in ACTIONS:
@@ -526,7 +598,16 @@ class Task:
                 if self.cannot:
                     yield {"kind": "end", "ok": False, "text": f"I could not finish: {_lower(self.cannot)}. " + self.summary()}
                     return
+        if self._password_wanted(self.goal):        # a small model leaves the password out and calls it done
+            yield {"kind": "end", "ok": False, "text": self._your_turn()}
+            return
         yield {"kind": "end", "ok": True, "text": await self._answer()}
+
+    def _password_wanted(self, words: str) -> bool:
+        return bool(_PASSWORD.search(words)) and any(i["kind"] == "secret" for i in self.view.get("items", []))
+
+    def _your_turn(self) -> str:
+        return "The password is yours to type: I never fill in password boxes. The page is open. " + self.summary()
 
     def _plain_step(self) -> dict | None:
         """Steps that say exactly what to do need no model: an address, a web search, a folder that exists."""
@@ -534,8 +615,20 @@ class Task:
         if m := re.fullmatch(r"(?:go to|open|visit) (?:the )?(?:(?:web ?site|site|page) )?((?:https?://)?[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:/\S*)?|https?://\S+)(?: in (?:firefox|the browser))?", step, re.I):
             p = self.home_path(m[1])[0]
             return {"action": "open_path", "path": m[1]} if p.exists() and "//" not in m[1] else {"action": "open_site", "text": m[1]}
+        if m := re.fullmatch(rf"search (?:on )?({'|'.join(SITES)}) for (.+)", step, re.I):
+            return {"action": "open_site", "text": SITES[m[1].lower()] + quote_plus(m[2].strip("'\"“”"))}
         if m := re.fullmatch(r"search the (?:web|internet) for (.+)", step, re.I):
             return {"action": "search_web", "text": m[1].strip("'\"“”")}
+        if m := re.fullmatch(r"(?:make|create) (?:the |a )?(?:new )?folder (?:called |named )?['\"]?([\w][\w .-]*(?:/[\w .-]+)+?)['\"]?", step, re.I):
+            return {"action": "command", "text": f"mkdir -p '~/{m[1]}'" if " " in m[1] else f"mkdir -p ~/{m[1]}"}
+        if _FIRST_VIDEO.match(step) and "YouTube" in self.view.get("title", ""):
+            words = {w for w in norm(self.view["title"].split(" - YouTube")[0]).split() if len(w) > 2}
+            for i in self.view["items"]:            # the first link that is about what was searched for, not the menu beside it
+                if i["role"] == "link" and words & set(norm(i["name"]).split()) and not i["name"].startswith("Go to channel"):
+                    return {"action": "press", "id": i["id"], "step_complete": True}
+        if m := re.fullmatch(r"save (?:the file |it (?:in|as|to) )?([\w][\w /.-]*\.(?:txt|md|csv)) with the text:? (.+)", step, re.I | re.S):
+            if not self.notes:                      # nothing was looked up: the text is all there
+                return {"action": "save_file", "path": m[1], "text": m[2].strip()}
         if m := re.fullmatch(r"open (?:the |my )?(?:folder |file )?['\"]?([\w][\w /.-]*?)['\"]?(?: folder)?(?: in (?:thunar|the file manager|files))?", step, re.I):
             p, err = self.home_path(m[1])
             if not err and p.exists() and p != pathlib.Path.home().resolve():
@@ -554,11 +647,15 @@ class Task:
             return ""
         return ", ".join(f"[{x['id']}] “{x['name']}”" for x in sorted(self.view["items"], key=fits, reverse=True)[:3] if fits(x))
 
-    async def _plan(self):
+    async def _plan(self, news: str = ""):
         now = f"{self.view['app']} — {self.view['title']}" if self.view.get("ok") else "nothing"
         ask = f"Installed apps: {', '.join(apps())}\nIn front now: {now}\nGOAL: {self.goal}"
         done = self.steps[:self.at]
-        if self.steps:
+        if news:
+            ask += ("\n\nAlready done: " + ("; ".join(done) or "nothing") + "\nSteps that were left: " + "; ".join(self.steps[self.at:])
+                    + f"\nNOW THE USER SAYS: {news}\nWrite the steps that were left again, in the same order, and change in them "
+                    "exactly what the user's words change: a file name, a folder, a site, what to look for.")
+        elif self.steps:
             ask += ("\n\nAlready done: " + ("; ".join(done) or "nothing") + f"\nThis step failed: {self.steps[self.at]}\nWhat was tried: "
                     + "; ".join(self.tries[-3:]) + "\nWrite only the steps that are left, with another way for the one that failed.")
         p = await self._ask(ask, PLAN, 240, PLANNER)
@@ -568,6 +665,10 @@ class Task:
         new = [x.strip() for x in p.get("steps") or [self.goal] if x.strip()]
         # the browser opens by itself with the first page
         new = [x for k, x in enumerate(new) if not (len(new) > 1 and _BROWSER_STEP.match(x))]
+        new = _read_before_saving(_straight_to_search(new))
+        if news and (d := re.search(r"\b(?:in|into|to) (?:my |the )?(documents|downloads|desktop|pictures|notes)\b", news, re.I)):
+            # the small model changes the file's name and forgets the folder
+            new = [re.sub(r"\b(?:\w+/)+(?=[^/\s]+\.\w{2,4}\b)", d[1].capitalize() + "/", x) if re.match("save|write", x, re.I) and "/" in x else x for x in new]
         self.steps, self.at = done + new, len(done)
         self.bad, self.tries, self.failed, self.nudged = 0, [], set(), False
         yield {"kind": "plan", "steps": new, "again": bool(done or self.replans)}
@@ -580,8 +681,8 @@ class Task:
         a = await self._ask(f"GOAL: {self.goal}\nWHAT WAS READ:\n{facts}\nWHAT WAS DONE:\n" + "\n".join(self.log[-8:]),
                             ANSWER, 200, "Tell the user the result in one or two short sentences, using only what was read and done.")
         text = a.get("answer", "").strip()
-        known = set(norm(facts + " " + self.goal + " " + " ".join(x for x in self.log if "did not work" not in x)).split())
-        if not text or any(w not in known for w in norm(text).split() if any(c.isdigit() for c in w)):
+        known = set(norm(whole(facts + " " + self.goal + " " + " ".join(x for x in self.log if "did not work" not in x))).split())
+        if not text or any(w not in known for w in norm(whole(text)).split() if any(c.isdigit() for c in w)):
             return facts                            # it changed a number: the page's own words, then
         return text
 
@@ -631,6 +732,23 @@ def refuse(token: str) -> bool:
 _HANDS = re.compile(r"\b(click|press|tap|type|fill (in|out)|tick|untick|select|choose|scroll)\b.{2,}", re.I)
 _LOOKUP = re.compile(r"\b(find|look ?up|search|check|open|go to|read|get)\b.+\b(and|then)\b.+\b(tell|save|write|note|open|click|read|summari[sz]e|copy|show)\b", re.I)
 _TASK = re.compile(r"^\s*(task|agent|do this)\s*[:,]\s*", re.I)
+# one thing after another, said the way people say it: "open youtube and play a song"
+_CHAIN = re.compile(r"(open|launch|go to|visit|search|google|look up|find|play|download|take|copy|move|rename|"
+                    r"(make|create|write|start) (me )?(a |an |the )?(new )?(folder|directory|note|list|reminder|text file)s?)\b.*"
+                    r"(\band\b|\bthen\b|,)\s*(then |also )?(search|find|look|make|create|write|play|watch|save|read|open|type|click|press|send|copy|move|"
+                    r"rename|download|show|summari[sz]e|go|put|add|select|choose|turn|note|check)\b", re.I)
+_ON_SITE = re.compile(rf"(play|watch|search|find|look up|open)\b.+\b(on|in) ({'|'.join(SITES)})$", re.I)
+_NOTE = re.compile(r"(write|make|create|save|take) (me )?(a |an )?(new )?(note|list|reminder)\b.{4,}", re.I)
+_PLANNED = re.compile(r"(make|think of|write) a (plan|strategy)\b.+\b(do|carry|execute|run|then)\b", re.I)
+_POLITE = re.compile(r"^\s*(hey|hi|ok|okay|mkos|computer|assistant|please|now|(can|could|would|will) you|i (want|need) you to|i(’|'| woul)d like you to)\b[\s,]*", re.I)
+
+
+def _said(text: str) -> str:
+    """The request without its politeness. "Can you open X and play Y?" asks for something to be done."""
+    t, was = text.strip(), None
+    while t != was:
+        was, t = t, _POLITE.sub("", t)
+    return t.rstrip(" ?.!") if t != text.strip() else t.rstrip(" .!")
 
 
 def wants(text: str) -> bool:
@@ -638,7 +756,8 @@ def wants(text: str) -> bool:
         return False
     if _TASK.match(text):
         return True
-    return "?" not in text and bool(_HANDS.search(text) or _LOOKUP.search(text))
+    t = _said(text)
+    return "?" not in t and bool(_HANDS.search(t) or _LOOKUP.search(t) or any(r.match(t) for r in (_CHAIN, _ON_SITE, _NOTE, _PLANNED)))
 
 
 def goal(text: str) -> str:

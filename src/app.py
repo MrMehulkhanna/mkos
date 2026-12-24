@@ -139,7 +139,7 @@ def get_settings():
         "budget_mode": gate.mode(), "budget_modes": list(gate.MODES),
         "thinking": bool(db.kv_get("thinking", False)),
         "prefer_cloud_for": router.prefer_cloud_for(),
-        "idle_unload": int(os.environ.get("AIOS_IDLE_UNLOAD", "120")),
+        "idle_unload": int(os.environ.get("AIOS_IDLE_UNLOAD", "300")),
     }
 
 class SettingsPatch(BaseModel):
@@ -177,7 +177,7 @@ def status():
     stats = db.db_stats()
     return {"loaded": LOCAL._loaded if LOCAL else None, "selected_model": selected_model(),
             "budget_mode": gate.mode(), "online": providers.online(), "whisper_loaded": stt.loaded(),
-            "jobs": list(activity.jobs.values()), "idle_unload": os.environ.get("AIOS_IDLE_UNLOAD", "120"), **stats}
+            "jobs": list(activity.jobs.values()), "idle_unload": os.environ.get("AIOS_IDLE_UNLOAD", "300"), **stats}
 
 @app.get("/api/usage")
 def usage():
@@ -257,10 +257,12 @@ async def voice_transcribe(w: Wav):
     return {"text": text, "ms": int((time.time() - t0) * 1000)}
 
 @app.post("/api/voice/warm")
-async def voice_warm():
-    task = asyncio.create_task(stt.warm())
-    _warming.add(task)                              # keep a reference, or it can be collected half way
-    task.add_done_callback(_warming.discard)
+async def voice_warm(think: bool = False):
+    jobs = [stt.warm()] + ([LOCAL.preload(_local_model())] if think and LOCAL else [])
+    for job in jobs:
+        task = asyncio.create_task(job)
+        _warming.add(task)                          # keep a reference, or it can be collected half way
+        task.add_done_callback(_warming.discard)
     return {"warming": True}
 
 _warming: set = set()
@@ -425,6 +427,7 @@ class ChatRequest(BaseModel):
     max_tokens:      int  = 1024
     temperature:     float = 0.7
     images:          list[str] = []
+    progress: bool = False          # also send the plan's steps as data, for a client that draws them
 
 def _pick(req_model: str, text: str, images: list | None = None):
     r = resolve(req_model, text, LOCAL._loaded if LOCAL else None, needs_vision=bool(images))
@@ -557,6 +560,7 @@ async def _action_stream(req: ChatRequest):
 async def _pilot_events(task: pilot.Task, title: str):
     """Run a task as a job that shows in the activity feed and can be stopped."""
     task.jid = activity.new_job("task", title, model=task.model, mode="LOCAL")
+    pilot.running[task.jid] = task
     ok = False
     try:
         async for ev in task.run():
@@ -567,13 +571,29 @@ async def _pilot_events(task: pilot.Task, title: str):
     except activity.Cancelled:
         yield {"kind": "end", "ok": False, "text": "⏹ Stopped. " + task.summary()}
     finally:
+        pilot.running.pop(task.jid, None)
         activity.end_job(task.jid, ok=ok)
+
+class Tell(BaseModel):
+    message: str
+
+@app.post("/api/tell")
+async def tell(req: Tell):
+    """Say something to a task while it works: it changes its plan. → its goal, or null when nothing is running."""
+    task = next(reversed(pilot.running.values()), None)
+    if not task or not req.message.strip():
+        return {"told": None}
+    task.told.append(req.message.strip()[:400])
+    activity.emit(task.jid, "received", f"told: {req.message[:80]}")
+    return {"told": task.goal}
 
 def _pilot_text(ev: dict) -> str:
     if ev["kind"] == "plan":
         return "Plan: " + " → ".join(ev["steps"]) + "\n\n"
     if ev["kind"] == "step":
         return ("✓ " if ev["ok"] else "✗ ") + ev["what"] + ("" if ev["ok"] else f" ({ev['happened']})") + "\n"
+    if ev["kind"] == "told":
+        return f"You said: {ev['text']}\n"
     return "\n" + ev["text"] if ev["kind"] == "end" else "This step needs your OK first."
 
 async def _pilot_stream(req: ChatRequest):
@@ -587,6 +607,8 @@ async def _pilot_stream(req: ChatRequest):
                 yield _sse({"model": model, "mode": "LOCAL", "task": "task", "reason": "doing it step by step", "job": task.jid}, "meta")
             if ev["kind"] == "approve":
                 yield _sse({"cmd": ev["cmd"], "token": ev["token"], "reason": ev["reason"], "tier": "confirm"}, "pending")
+            if req.progress:
+                yield _sse({"steps": task.steps, "at": task.at, "what": ev.get("what", "")}, "task")
             yield _sse(_pilot_text(ev))
     except Exception as e:
         yield _sse(str(e), "error")

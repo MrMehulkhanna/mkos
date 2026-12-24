@@ -273,7 +273,7 @@ _AUTH = {"Authorization": "Bearer " + _mkos_token()}
 
 def _api(path, data=None, timeout=8):
     body = json.dumps(data).encode() if data is not None else None
-    req = _ur.Request("http://127.0.0.1:8778" + path, data=body,
+    req = _ur.Request(os.environ.get("AIOS_API", "http://127.0.0.1:8778") + path, data=body,
                       headers={**_AUTH, "Content-Type": "application/json"} if body else dict(_AUTH))
     with _ur.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read())

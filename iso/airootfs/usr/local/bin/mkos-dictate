@@ -7,6 +7,8 @@
     mkos-dictate --control    say what you want: "open Firefox and go to workspace 2",
                                 "why is my Wi-Fi slow?" — it is done or answered aloud.
                                 Stops by itself when you stop talking          (Super+T)
+                                While it works on a task, press it again to change
+                                the task ("use Wikipedia instead") or say "stop"
     mkos-dictate cancel       stop listening, type nothing
     mkos-dictate status       idle | listening | working
 
@@ -19,8 +21,8 @@ MKOS_DICTATE_MAX seconds (default 60).
 import array, json, os, re, shutil, signal, subprocess, sys, time, urllib.request
 
 RUN = os.path.join(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"), "mkos")
-STATE, PIDF, WAV = (os.path.join(RUN, n) for n in ("dictate.state", "dictate.pid", "dictate.wav"))
-API = "http://127.0.0.1:8778"
+STATE, PIDF, WAV, TASK = (os.path.join(RUN, n) for n in ("dictate.state", "dictate.pid", "dictate.wav", "task.json"))
+API = os.environ.get("AIOS_API", "http://127.0.0.1:8778")
 
 # ── backend auth ────────────────────────────────────────────────────────
 # The API requires a token (see ~/aios/src/core/auth.py). It lives in a
@@ -46,18 +48,52 @@ MAX_S = int(os.environ.get("MKOS_DICTATE_MAX", "60"))
 WHISPER = os.environ.get("AIOS_WHISPER_MODEL", "base")
 
 
-def note(title, body="", icon="audio-input-microphone"):
+_shown = None                                      # the message on screen: the next one takes its place
+
+
+def note(title, body="", icon="audio-input-microphone", seconds=3.5):
+    global _shown
     if shutil.which("notify-send"):
-        subprocess.run(["notify-send", "-a", "Voice typing", "-i", icon, "-t", "3500", title, body],
-                       stderr=subprocess.DEVNULL)
+        r = subprocess.run(["notify-send", "-p", *(["-r", _shown] if _shown else []), "-a", "Voice typing", "-i", icon,
+                            "-t", str(int(seconds * 1000)), title, body], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        _shown = r.stdout.strip() or None
 
 
-def set_state(state, mode="text"):
+def set_state(state, mode="text", owner=0):
+    """owner: the process whose work this is. A second one may be listening to you by the time it ends."""
     os.makedirs(RUN, exist_ok=True)
-    tmp = STATE + ".tmp"
+    tmp = f"{STATE}.{os.getpid()}"
     with open(tmp, "w") as f:
-        f.write(f"state={state}\nmode={mode}\nsince={int(time.time())}\n")
+        f.write(f"state={state}\nmode={mode}\nsince={int(time.time())}\nowner={owner or os.getpid()}\n")
     os.replace(tmp, STATE)
+
+
+def mine():
+    return read_state().get("owner") == str(os.getpid())
+
+
+def show_task(**d):
+    """The plan and where it is, for the panel on screen (DictationOsd.qml)."""
+    os.makedirs(RUN, exist_ok=True)
+    with open(f"{TASK}.{os.getpid()}", "w") as f:
+        json.dump(d, f)
+    os.replace(f"{TASK}.{os.getpid()}", TASK)
+
+
+def task_owner():
+    """The process that has a task at work, or 0."""
+    try:
+        pid = json.load(open(TASK)).get("pid", 0)
+        return pid if pid and is_ours(pid) else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def is_ours(pid):
+    try:
+        return b"mkos-dictate" in open(f"/proc/{int(pid)}/cmdline", "rb").read()
+    except (OSError, ValueError):
+        return False
 
 
 def read_state():
@@ -81,6 +117,20 @@ def recorder_pid():
         return None
 
 
+def remove(path):
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+
+
+def hush(st):
+    """You press Super+T while it is reading an answer aloud: it stops talking and listens."""
+    pid = int(st.get("owner") or 0)
+    if is_ours(pid) and os.getpgid(pid) == pid:     # the listener has a process group of its own, with the voice in it
+        os.killpg(pid, signal.SIGTERM)
+
+
 def start(mode):
     if not shutil.which("pw-record"):
         note("Voice typing needs PipeWire", "pw-record is missing (pipewire package).", "dialog-error")
@@ -89,10 +139,7 @@ def start(mode):
     if shutil.which("wpctl"):
         subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "0"], stderr=subprocess.DEVNULL)
     os.makedirs(RUN, exist_ok=True)
-    try:
-        os.remove(WAV)
-    except FileNotFoundError:
-        pass
+    remove(WAV)
     rec = subprocess.Popen(["pw-record", "--channels=1", "--rate=16000", WAV],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     # a forgotten dictation ends by itself; a spoken command as soon as you stop talking
@@ -103,7 +150,9 @@ def start(mode):
         f.write(f"{rec.pid} {guard.pid}\n")
     set_state("listening", mode)
     try:                                           # get speech recognition ready while you talk
-        urllib.request.urlopen(urllib.request.Request(f"{API}/api/voice/warm", data=b"", headers=_AUTH), timeout=1).close()
+        # a spoken command may need the model as well: it loads while you speak
+        warm = f"{API}/api/voice/warm" + ("?think=true" if mode == "control" else "")
+        urllib.request.urlopen(urllib.request.Request(warm, data=b"", headers=_AUTH), timeout=1).close()
     except OSError:
         pass
     return 0
@@ -166,9 +215,13 @@ def wait_for_silence(path, first=7.0, pause=1.1, longest=20.0):
     return spoke >= 0.2
 
 
+STEP = re.compile(r"(Plan: |[✓✗] |You said: )")
+ENOUGH = re.compile(r"(please )?(stop|cancel|abort|enough|never ?mind|forget it)( (it|that|this|everything|the task|now|please))*", re.I)
+
+
 def ask_ai(text):
-    """→ (reply, a command waiting for approval or None)"""
-    req = urllib.request.Request(f"{API}/api/ask", data=json.dumps({"message": text, "conversation_id": "voice-session"}).encode(),
+    """→ (reply, a command waiting for approval or None). The plan and each step show on the panel as they come."""
+    req = urllib.request.Request(f"{API}/api/ask", data=json.dumps({"message": text, "conversation_id": "voice-session", "progress": True}).encode(),
                                  headers={**_AUTH, "Content-Type": "application/json"})
     out, event, pending = [], "", None
     with urllib.request.urlopen(req, timeout=300) as r:
@@ -182,13 +235,26 @@ def ask_ai(text):
                 d = json.loads(line[6:])
                 if event == "pending":
                     pending = d
+                elif event == "task":
+                    show_task(pid=os.getpid(), said=text, **d)
                 elif event in ("", "error") and isinstance(d, str):
                     out.append(d)
     return "".join(out).strip(), pending
 
 
+def tell(text):
+    """Change the task at work. False: there is none any more."""
+    try:
+        req = urllib.request.Request(f"{API}/api/tell", data=json.dumps({"message": text}).encode(),
+                                     headers={**_AUTH, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return bool(json.loads(r.read())["told"])
+    except OSError:
+        return False
+
+
 def stop_tasks():
-    """Super+X, or Super+T while it works: end whatever the assistant is doing."""
+    """Super+X, or a spoken "stop": end whatever the assistant is doing."""
     try:
         req = urllib.request.Request(f"{API}/api/stop", data=b"{}", headers={**_AUTH, "Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=5) as r:
@@ -203,24 +269,44 @@ def control(heard):
     voice = os.path.join(os.environ.get("AIOS_HOME", os.path.expanduser("~/aios")), "voice")
     sys.path.insert(0, voice)
     import security
+    if (busy := task_owner()):                      # said while a task is at work
+        if ENOUGH.fullmatch(heard.strip(" .!")):
+            stop_tasks()
+            return
+        if security.understood(heard):              # "volume 40": done on the side
+            reply = security.run(heard)["reply"]
+        elif tell(heard):
+            reply = "Changing the plan."
+        else:
+            busy = 0                                # it ended just now
+        if busy:
+            note(f"“{heard}”", reply)
+            if is_ours(busy) and task_owner():
+                set_state("working", "control", owner=busy)
+            return
     r = security.run(heard)
     reply, pending = r["reply"], None
     if r["kind"] == "question":
         try:
+            show_task(pid=os.getpid(), said=heard)
             reply, pending = ask_ai(heard)
         except OSError:
             note("The AI is off", f"Heard: “{heard}”. Turn the AI on in Control Center for questions.", "dialog-warning")
             return
         if pending:
             reply = f"{reply}\n{pending['cmd']}\n{security.arm_token(pending['cmd'], pending['token'])}".strip()
-    note(f"“{heard}”", reply[:400] or "Done")
-    if os.environ.get("MKOS_VOICE_QUIET") != "1" and reply:
+    note(f"“{heard}”", (reply if len(reply) <= 400 else "…" + reply[-400:]) if STEP.match(reply) else reply[:400] or "Done",
+         seconds=min(15, 3.5 + len(reply) / 25))
+    show_task()
+    if os.environ.get("MKOS_VOICE_QUIET") != "1" and reply and mine():       # not while you are talking again
         set_state("speaking", "control")
         try:
             from voice_speak import speak
             # commands are for reading, not for listening to
             done = reply.startswith("✓") and "✗" not in reply and not pending
-            speak("Done" if done else re.sub(r"[`*_#✓✗]", "", reply))
+            # after a task: how it ended, not the list of steps
+            words = "\n".join(x for x in reply.splitlines() if not STEP.match(x)) if reply.startswith("Plan: ") else reply
+            speak("Done" if done else re.sub(r"[`*_#✓✗]", "", words).strip())
         except Exception:
             pass                                    # the reply is on screen either way
 
@@ -351,6 +437,7 @@ def finish(mode):
     set_state("working", mode)
     try:
         heard = transcribe()
+        remove(WAV)                                 # the next recording may start while this is being done
         if heard.strip().lower() in NOISE:
             note("Didn't catch that", "Nothing was done. Press Super+T and speak a little louder or closer." if mode == "control"
                  else "Nothing was typed. Press Super+H and speak a little louder or closer.")
@@ -376,11 +463,9 @@ def finish(mode):
         note("Voice typing failed", str(e), "dialog-error")
         return 1
     finally:
-        set_state("idle", mode)
-        try:
-            os.remove(WAV)
-        except FileNotFoundError:
-            pass
+        if mine():
+            set_state("idle", mode)
+            show_task()
 
 
 def main(argv):
@@ -416,9 +501,13 @@ def main(argv):
         if st["state"] == "listening":
             return finish(st.get("mode", mode)) if verb == "toggle" else 0
         if st["state"] in ("working", "speaking"):
-            if mode == "control":                  # pressed again while it works: enough
+            if mode != "control":
+                return 0                           # still typing the last one
+            if st["state"] == "speaking":
+                hush(st)
+            elif not task_owner():                 # one answer or command, not a task that can be changed
                 stop_tasks()
-            return 0                               # still typing the last one
+                return 0
         return start(mode)
     print(__doc__.strip(), file=sys.stderr)
     return 2

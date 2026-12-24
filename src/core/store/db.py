@@ -8,7 +8,7 @@ except ImportError:
     _HAS_VEC = False
 
 HOME = pathlib.Path(os.environ.get("AIOS_HOME", pathlib.Path.home() / "aios"))
-DB_PATH = HOME / "aios.db"
+DB_PATH = pathlib.Path(os.environ.get("AIOS_DB") or HOME / "aios.db")
 
 _local = threading.local()
 

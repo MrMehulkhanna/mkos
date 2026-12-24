@@ -1590,7 +1590,7 @@ OverlayWindow {
                 Segmented { options: [{ value: "ZERO_COST", label: "₹0 local" }, { value: "FREE_ONLINE", label: "Free tiers" }, { value: "APPROVAL", label: "Ask first" }, { value: "UNRESTRICTED", label: "Open" }]; value: Aios.budgetMode === "LOCAL_ONLY" ? "ZERO_COST" : Aios.budgetMode; onSelected: v => Aios.setBudget(v) } }
             H { text: "BEHAVIOUR" }
             SettingRow { label: "Deep thinking"; description: "Qwen3 reasoning mode. Much better on hard questions, several times slower."; Toggle { checked: Aios.thinking; onToggled: v => Aios.setThinking(v) } }
-            SettingRow { label: "Model in VRAM"; description: Aios.loadedModel ? Aios.loadedModel + " is loaded (auto-unloads after 2 min idle)" : "Nothing loaded — VRAM is free"
+            SettingRow { label: "Model in VRAM"; description: Aios.loadedModel ? Aios.loadedModel + " is loaded (leaves by itself after 5 min idle)" : "Nothing loaded — VRAM is free"
                 Btn { visible: Aios.loadedModel !== ""; icon: "gpu"; label: "Free VRAM now"; onClicked: Aios.unload() } }
             SettingRow { label: "Memory & usage"; description: Aios.memoryObjects + " objects in the context store · " + Aios.runs + " model runs in the ledger · `ai usage` for per-model tokens, latency and failure rate"
                 Row { spacing: 6

@@ -20,7 +20,7 @@ HOME     = pathlib.Path(os.environ.get("AIOS_HOME", pathlib.Path.home() / "aios"
 _LOCAL_BIN = HOME / "llama-server"
 BIN = _LOCAL_BIN if _LOCAL_BIN.exists() else pathlib.Path(shutil.which("llama-server") or _LOCAL_BIN)
 PORT     = int(os.environ.get("LLAMA_PORT", "8779"))
-IDLE_SEC = int(os.environ.get("AIOS_IDLE_UNLOAD", "120"))
+IDLE_SEC = int(os.environ.get("AIOS_IDLE_UNLOAD", "300"))
 # generation threads: about half the CPU, leaving the rest for the desktop
 THREADS  = int(os.environ.get("AIOS_THREADS", max(2, min(8, (os.cpu_count() or 4) // 2 - 2))))
 # on battery: half of that, and no busy-polling between work items — a laptop
@@ -390,6 +390,19 @@ class LlamaAdapter:
                             yield tok
                     except Exception:
                         continue
+
+    async def preload(self, model: str):
+        """Load a model before it is asked anything: the voice key was pressed, so
+        words are coming, and loading takes as long as saying them. Not on
+        battery, where most spoken commands never need the model."""
+        if model not in PROFILES or _on_battery():
+            return
+        try:
+            await self._ensure(model)
+        except Exception:                           # the request itself will say what is wrong
+            return
+        self._answering -= 1
+        self._last_used = time.time()
 
     async def unload_now(self):
         await self._unload()
