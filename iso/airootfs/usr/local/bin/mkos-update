@@ -59,6 +59,9 @@ as_root() { if [ "$EUID" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
 # through a transaction. systemd-inhibit holds off sleep, shutdown and the lid
 # switch until it is done: a laptop that suspends or loses power in the middle
 # of an upgrade is how a system ends up half-installed and unbootable.
+# An older updater that fetched this one hands over with its lock still open (9).
+# Kept, the service started below would wait for a lock its own parent holds.
+exec 9>&-
 SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
 case "${1:-}" in --check|--check-json|-n|--dismiss-restart) MKOS_UPDATE_DETACHED=inline ;; esac
 if [ "$EUID" -eq 0 ] && [ -z "${MKOS_UPDATE_DETACHED:-}" ] && [ -d /run/systemd/system ] \

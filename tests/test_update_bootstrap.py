@@ -76,3 +76,14 @@ def test_updating_the_backend_keeps_what_belongs_to_the_user(tmp_path):
     assert got == files | {k: v for k, v in mine.items() if k != "src/app.py"}
     assert (old / ".previous/src/app.py").read_text() == "old"
     assert (old / "run.sh").stat().st_mode & 0o111
+
+
+def test_the_lock_of_an_older_updater_is_let_go(tmp_path):
+    # the old button: the old updater takes the lock, then exec's the new one, which
+    # starts a service and waits for it while (once) still holding that lock itself
+    text = UPDATER.read_text()
+    head = text[text.index("# An older updater that fetched"):text.index("SELF=$(readlink")]
+    lock, new = tmp_path / "lock", tmp_path / "new"
+    new.write_text(head + f'flock -n {lock} echo "the service got the lock"\n')
+    r = subprocess.run(["bash", "-c", f"exec 9>{lock}; flock -n 9; exec bash {new}"], capture_output=True, text=True)
+    assert "the service got the lock" in r.stdout

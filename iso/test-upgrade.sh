@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-#  test-upgrade.sh OLD.iso [--via latest|button] [--reuse] [--age YYYY/MM/DD] — the update an installed PC
+#  test-upgrade.sh OLD.iso [--via latest|button|button-local] [--reuse] [--age YYYY/MM/DD] — the update an installed PC
 #  gets, rehearsed in QEMU before it ships.
 #
 #    sudo iso/test-upgrade.sh ~/.cache/mkos-iso/out/mkos-2026.11.18-x86_64.iso
@@ -21,6 +21,8 @@
 #               pulling this checkout's commit from a git daemon on the host
 #       button  the old PC's own updater, as the Update button runs it; it
 #               pulls github.com/MrMehulkhanna/mkos main (push first)
+#       button-local  the same button, with GitHub's address answered by this
+#               checkout's commit: what the button will do after a push
 #  4. checks the result, reboots, and checks that the PC still comes up:
 #     the desktop session, the shell staying up, no failed units, a clean
 #     package database, the newest kernel running, the new defaults.
@@ -94,7 +96,7 @@ if grep -q "installed from the live system" "$LOG" && [ -f "$W/target.img" ]; th
 else bad "the old release did not install"; tail -n 20 "$LOG"; exit 1; fi
 grep -E "✗" "$LOG" | sed 's/^/    (old release) /'
 
-if [ "$VIA" = latest ]; then
+if [ "$VIA" != button ]; then
     # this checkout's commit, served the way GitHub serves main
     SRV=$(mktemp -d /var/tmp/mkos-upgrade-srv.XXXX)
     git clone -q --bare "$REPO" "$SRV/mkos.git"
@@ -168,6 +170,7 @@ t0=$SECONDS
 if [ "$VIA" = latest ]; then
     guest 'curl -fsS http://10.0.2.2:8091/mkos-update -o /root/mkos-update && setsid -f bash -c "SUDO_USER=alex MKOS_UPDATE_REPO=git://10.0.2.2/mkos.git bash /root/mkos-update > /root/update.out 2>&1; echo \$? > /root/update.rc" </dev/null >/dev/null 2>&1' >/dev/null
 else
+    [ "$VIA" = button-local ] && guest 'git config --system url.git://10.0.2.2/mkos.git.insteadOf https://github.com/MrMehulkhanna/mkos.git'
     guest 'setsid -f bash -c "runuser -u alex -- sudo -n /usr/local/bin/mkos-update > /root/update.out 2>&1; echo \$? > /root/update.rc" </dev/null >/dev/null 2>&1' >/dev/null
 fi
 while sleep 20; do
