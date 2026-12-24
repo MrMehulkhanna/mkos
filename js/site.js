@@ -1,266 +1,101 @@
-// MKOS — site motion. Lenis smooths the scroll; GSAP ScrollTrigger ties each
-// section's animation to scroll position, so moving the wheel *is* moving
-// the animation (scrubbed), never a timer racing ahead of the reader.
+/* The page around the desktop: one camera that scrolls through it, and the sections after. */
 (() => {
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const $ = (s, r = document) => r.querySelector(s);
-  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)], root = document.documentElement;
+  const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+  const calm = store.get('calm') ? store.get('calm') === '1' : matchMedia('(prefers-reduced-motion: reduce)').matches, small = innerWidth <= 860;
+  root.classList.toggle('calm-on', calm);
+  const cb = $('.calm'); cb.setAttribute('aria-pressed', calm); cb.onclick = () => { store.set('calm', calm ? '0' : '1'); location.reload(); };
 
-  // copy the build commands (works with or without motion)
-  const copy = $('.copy');
-  if (copy) copy.addEventListener('click', () => {
-    const txt = $$('.get-code code span').map(x => x.textContent).join('\n');
-    navigator.clipboard.writeText(txt).then(() => { copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy'; }, 1600); });
-  });
+  // ── the desktop in the hero ──
+  const os = window.os = new MKOS($('#os-main'), { dock: false, design: small ? 820 : 1440 }), all = [os];
+  os.el.classList.add('nobar'); os.reset([]); os.at = 'clean';
+  const paint = id => {
+    const [, acc, wash] = MKOS.WALLS[id];
+    root.style.setProperty('--acc', acc); root.style.setProperty('--wash', wash); $('meta[name=theme-color]').content = wash;
+    $$('[data-pick]').forEach(b => { b.classList.toggle('on', b.dataset.pick === id); b.setAttribute('aria-pressed', b.dataset.pick === id); });
+    all.forEach(o => { if (o.s.wall !== id) o.wall(id); });
+  };
+  const pick = (id, k) => `<button type="button" data-pick="${id}" aria-label="${MKOS.WALLS[id][0]} wallpaper" ${k ? `style="background-image:url(assets/walls/${id}-s.webp)"` : ''}>${k ? '' : `<img src="assets/walls/${id}-s.webp" alt="" width="480" height="270" loading="lazy"><span>${MKOS.WALLS[id][0]}</span>`}</button>`;
+  const ids = Object.keys(MKOS.WALLS);
+  $('.dots').innerHTML = (small ? ids.slice(0, 7) : ids).map(i => pick(i, 1)).join('');
+  $('.plane').innerHTML = [...ids, ...ids.slice(3, 5)].map(i => pick(i)).join('');
+  document.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) paint(b.dataset.pick); });
+  os.addEventListener('wall', e => paint(e.detail.id)); paint('terraces');
 
-  if (reduce || !window.gsap || !window.ScrollTrigger) {
-    document.documentElement.classList.add('js-done');
-    return;
-  }
+  // more desktops, only when they come near
+  const near = (el, f) => new IntersectionObserver((es, o) => { if (es[0].isIntersecting) { o.disconnect(); f(); } }, { rootMargin: '700px' }).observe(el);
+  const seen = (el, f, m = '-30% 0px') => new IntersectionObserver(es => es.forEach(e => f(e.isIntersecting)), { rootMargin: m }).observe(el);
+  const add = (q, start) => near($(q), () => { const o = new MKOS($(q), { dock: q === '#os-try', design: small ? 820 : q === '#os-ai' ? 1180 : 1440 }); o.wall(os.s.wall); o.addEventListener('wall', e => e.detail.byHand && paint(e.detail.id)); all.push(o); start(o); });
+  add('#os-ai', o => { o.reset([], { panel: 'ai' }); let ran; seen(o.el, v => { if (v && !ran) { ran = 1; o.at = 0; o.scene('task'); } }); });
+  add('#os-try', o => { o.scene('home'); window.osTry = o; });
+  $$('.battery video').forEach(v => { if (!calm) seen(v, on => { v.dataset.on = on ? 1 : ''; on && !v.dataset.off ? v.play().catch(() => {}) : v.pause(); }, '100px'); });
+
+  // ── this page's own requests ──
+  const count = () => {
+    const r = [{ name: location.href, transferSize: 0 }, ...performance.getEntriesByType('resource')].filter(x => /^http/.test(x.name)), out = r.filter(x => new URL(x.name).origin !== location.origin);
+    $('#rq').textContent = r.length; $('#rx').textContent = out.length;
+    $('.reqs').innerHTML = r.slice(-14).reverse().map(x => { const u = new URL(x.name); return `<li><span>${u.pathname.replace(/^.*\/(?=[^/]+\/[^/]*$)/, '')}</span><span>${u.origin === location.origin ? 'this site' : u.host}</span></li>`; }).join('');
+  };
+  seen($('.proof'), v => v && count(), '0px');
+
+  // ── the bar: sections are workspaces ──
+  const links = $$('.spaces a'), secs = links.map(a => $(a.hash));
+  let lenis = null;
+  const where = () => { const y = innerHeight * .45; let k = 0; secs.forEach((s, i) => { if (s.getBoundingClientRect().top <= y) k = i; }); if (where.k !== k) { where.k = k; links.forEach((a, i) => { a.classList.toggle('on', i === k); i === k ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); }); $('.where').textContent = links[k].dataset.t; } };
+  addEventListener('scroll', where, { passive: true }); where();
+  document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a || !lenis) return; const t = $(a.hash); if (!t) return; e.preventDefault(); history.replaceState(null, '', a.hash); const far = Math.abs(t.getBoundingClientRect().top) > innerHeight * 6; lenis.scrollTo(t, { duration: far ? 1.7 : 1.1, force: true }); });
+
+  $('.copy').onclick = async e => { try { await navigator.clipboard.writeText($('.needs code').textContent); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Select and copy'; } setTimeout(() => { e.target.textContent = 'Copy'; }, 1600); };
+
+  if (calm || !window.gsap) { root.classList.add('calm-on'); $$('.reads div').forEach(d => d.classList.add('off')); $('.hz b').textContent = 60; return; }
+
+  // ── motion ──
   gsap.registerPlugin(ScrollTrigger);
+  lenis = new Lenis({ lerp: .11, anchors: false, prevent: n => !!n.closest?.('.win-b,.ai .log,.set main') && n.closest('.frame') });
+  lenis.on('scroll', ScrollTrigger.update); gsap.ticker.add(t => lenis.raf(t * 1000)); gsap.ticker.lagSmoothing(0);
 
-  // ── smooth scroll, one clock for Lenis and GSAP ──
-  const lenis = new Lenis({ lerp: 0.085, smoothWheel: true, wheelMultiplier: 0.95 });
-  lenis.on('scroll', ScrollTrigger.update);
-  gsap.ticker.add(t => lenis.raf(t * 1000));
-  gsap.ticker.lagSmoothing(0);
-  // A section link fades the page out, lands on the section, and fades back
-  // in. A smooth scroll would replay every pinned scene on the way there.
-  const veil = $('.veil');
-  let jumping = false;
-  $$('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
-    const t = $(a.getAttribute('href'));
-    if (!t) return;
-    e.preventDefault();
-    if (jumping) return;
-    jumping = true;
-    gsap.timeline({ onComplete: () => { jumping = false; } })
-      .to(veil, { opacity: 1, duration: 0.32, ease: 'power2.in' })
-      .fromTo('.veil img', { scale: 0.8, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.3, ease: 'power2.out' }, 0.05)
-      .add(() => { lenis.scrollTo(t, { immediate: true, force: true }); ScrollTrigger.update(); })
-      .to('.veil img', { scale: 1.15, opacity: 0, duration: 0.3, ease: 'power2.in' }, '+=0.12')
-      .to(veil, { opacity: 0, duration: 0.55, ease: 'power2.out' }, '<0.1');
-  }));
+  // boot, once a visit; a page opened further down starts there
+  const top = scrollY < 40 && !location.hash;
+  if (top && !sessionStorage.getItem('b')) { try { sessionStorage.setItem('b', 1); } catch { /* fine */ } os.boot(); gsap.from('.hero h1 span', { yPercent: 60, opacity: 0, duration: 1.3, stagger: .13, ease: 'expo.out', delay: 1.75 }); gsap.from('.hero > :not(h1)', { y: 26, opacity: 0, duration: 1, stagger: .08, ease: 'power3.out', delay: 2.15 }); gsap.from('.bar', { yPercent: -160, duration: 1, ease: 'expo.out', delay: 1.6 }); }
 
-  // ── text decode: characters scramble, then settle left to right ──
-  const glyphs = '!<>-_\\/[]{}—=+*^?#0123456789ABCDEF';
-  function decode(el, dur = 0.9) {
-    const final = el.dataset.text || el.textContent;
-    const o = { p: 0 };
-    return gsap.to(o, {
-      p: 1, duration: dur, ease: 'none',
-      onUpdate() {
-        const n = Math.floor(o.p * final.length);
-        let s = final.slice(0, n);
-        for (let i = n; i < final.length; i++) s += final[i] === ' ' ? ' ' : glyphs[(Math.random() * glyphs.length) | 0];
-        el.textContent = s;
-      },
-      onComplete() { el.textContent = final; }
-    });
-  }
-
-  // ── intro: logo strokes draw, counter runs, then the curtain lifts ──
-  const paths = $$('.intro-mark .draw');
-  paths.forEach(p => { const l = p.getTotalLength(); p.style.strokeDasharray = l; p.style.strokeDashoffset = l; });
-  lenis.stop();
-  const count = { v: 0 };
-  const intro = gsap.timeline({ onComplete: () => { document.documentElement.classList.add('js-done'); lenis.start(); } });
-  intro
-    .to(paths, { strokeDashoffset: 0, duration: 1.1, ease: 'power2.inOut', stagger: 0.12 })
-    .to(count, { v: 100, duration: 1.3, ease: 'power1.inOut', onUpdate: () => { $('.intro-count').textContent = String(Math.round(count.v)).padStart(3, '0'); } }, 0)
-    .to('.intro-mark', { scale: 0.86, opacity: 0, duration: 0.45, ease: 'power2.in' }, '+=0.15')
-    .to('.intro', { yPercent: -100, duration: 0.9, ease: 'expo.inOut' }, '-=0.1')
-    // hero: words rise out of their lines, label decodes
-    .from('.hero-title .word', { yPercent: 110, duration: 1.1, ease: 'expo.out', stagger: 0.07 }, '-=0.45')
-    .add(() => decode($('.hero-label')), '<')
-    .from('.hero-foot > *', { opacity: 0, y: 18, duration: 0.8, ease: 'power3.out', stagger: 0.1 }, '-=0.7');
-
-  // hero: the chrome mark floats in, turns toward the pointer, and sinks
-  // back as you scroll away
-  gsap.from('.hero-art', { opacity: 0, scale: 0.85, duration: 1.6, ease: 'expo.out', delay: 2.1 });
-  gsap.to('.hero-mark', { y: -14, duration: 3.2, ease: 'sine.inOut', yoyo: true, repeat: -1 });
-  const tiltX = gsap.quickTo('.hero-mark', 'rotationY', { duration: 0.9, ease: 'power3.out' });
-  const tiltY = gsap.quickTo('.hero-mark', 'rotationX', { duration: 0.9, ease: 'power3.out' });
-  addEventListener('pointermove', e => {
-    tiltX((e.clientX / innerWidth - 0.5) * 22);
-    tiltY(-(e.clientY / innerHeight - 0.5) * 16);
+  // the camera. Each stop: where the screen stands (scale, x, y in % of the window, tilt) and what it looks at (zoom, focus)
+  const caps = $$('.caps li'), n = caps.length;
+  const wide = [{ s: .66, x: 13.6, ry: -9, z: 1.42, fx: .5, fy: .2 }, { s: .66, x: 13.6, ry: -6, z: 1, fx: .5, fy: .5 }, { s: .7, x: 14, ry: 0, rx: 9, z: 1, fx: .5, fy: .5 }, { s: .66, x: 13.6, ry: -10, z: 1.75, fx: 1, fy: 0 }, { s: .66, x: 13.6, ry: -4, z: 1.12, fx: .5, fy: .5 }];
+  const tall = wide.map((w, i) => ({ s: .65, x: 0, y: -11, ry: 0, z: 1, fx: .5, fy: .5, rx: i === 2 ? 8 : 0 })), stops = small ? tall : wide;
+  const scr = $('.screen'), cam = $('.cam');
+  gsap.set(scr, { transformPerspective: 1800 });
+  const foc = o => ({ scale: o.z, xPercent: -(o.z - 1) * o.fx * 100, yPercent: -(o.z - 1) * o.fy * 100 });
+  const tl = gsap.timeline({ defaults: { ease: 'power2.inOut' } });
+  tl.to('.hero', { opacity: 0, y: -50, duration: .5, ease: 'power1.in' }, 0).set('.hero', { visibility: 'hidden' }, .5);
+  stops.forEach((o, i) => {
+    const t = i + .08;
+    tl.to(scr, { scale: o.s, xPercent: o.x, yPercent: o.y || 0, rotationY: o.ry, rotationX: o.rx || 0, borderRadius: 30, duration: .62 }, t).to(cam, { ...foc(o), duration: .62 }, t);
+    tl.fromTo(caps[i], { opacity: 0, y: 46 }, { opacity: 1, y: 0, duration: .26, ease: 'power2.out' }, t + .36);
+    if (i < n - 1) tl.to(caps[i], { opacity: 0, y: -46, duration: .2, ease: 'power2.in' }, i + .98);
   });
-  gsap.to('.hero-art', {
-    yPercent: -30, scale: 0.8, opacity: 0, ease: 'none',
-    scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true }
-  });
+  tl.to({}, { duration: .35 });
+  let step = -1;
+  const at = p => { const t = p * tl.duration(), k = t < .3 ? -1 : Math.min(n - 1, Math.floor(t - .3)); if (k !== step) { step = k; os.scene(k < 0 ? 'clean' : caps[k].dataset.scene); os.el.classList.toggle('nobar', k < 0); caps.forEach((c, i) => { c.inert = i !== k; }); $('.hero').inert = k >= 0; } };
+  ScrollTrigger.create({ trigger: '.stage', start: 'top top', end: 'bottom bottom', scrub: .5, animation: tl, onUpdate: s => at(s.progress), onToggle: s => { os.off = !s.isActive; os.el.classList.toggle('still', !s.isActive); } });
 
-  // a soft light follows the pointer around the page
-  const glow = $('.glow-cursor');
-  const gx = gsap.quickTo(glow, 'x', { duration: 1.1, ease: 'power3.out' });
-  const gy = gsap.quickTo(glow, 'y', { duration: 1.1, ease: 'power3.out' });
-  addEventListener('pointermove', e => { gx(e.clientX); gy(e.clientY); gsap.to(glow, { opacity: 1, duration: 0.6, overwrite: 'auto' }); });
+  // the hero wallpaper leans with the pointer
+  if (!small) { const w = $('#os-main .os-wall'), mx = gsap.quickTo(w, 'x', { duration: 1.1, ease: 'power3' }), my = gsap.quickTo(w, 'y', { duration: 1.1, ease: 'power3' }); gsap.set(w, { scale: 1.035 }); addEventListener('pointermove', e => { if (step < 0) { mx((.5 - e.clientX / innerWidth) * 34); my((.5 - e.clientY / innerHeight) * 22); } }, { passive: true }); }
 
-  // 3D icons rise into place with a little turn as their block arrives
-  $$('.steps .icon3d, .col .icon3d').forEach(ic => gsap.from(ic, { rotateY: -70, rotateZ: -12, scale: 0.6, opacity: 0, duration: 1.2,
-    ease: 'back.out(1.6)', transformPerspective: 600, scrollTrigger: { trigger: ic, start: 'top 90%', once: true } }));
-
-  // numbers count up once they are on screen
-  $$('.stat-n').forEach(el => {
-    const to = +el.dataset.to, suf = el.dataset.suffix || '', o = { v: 0 };
-    ScrollTrigger.create({ trigger: el, start: 'top 90%', once: true, onEnter: () =>
-      gsap.to(o, { v: to, duration: 1.4, ease: 'power3.out',
-        onUpdate: () => { el.textContent = Math.round(o.v) + suf; } }) });
-    el.textContent = '0' + suf;
-  });
-
-  // hero leaves: title drifts up and fades as you scroll away
-  gsap.to('.hero-title', {
-    yPercent: -18, opacity: 0.15, ease: 'none',
-    scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true }
-  });
-
-  // ── layers: the desktop floats apart in 3D, then folds flat as you scroll ──
-  if ($('.assemble') && !matchMedia('(max-width: 760px)').matches) {
-    const depth = { '.asm-desk': 0, '.asm-bar': 140, '.asm-wid': 220, '.asm-launch': 380, '.asm-cc': 300 };
-    gsap.set('.asm-scene', { rotateX: 52, rotateZ: -24, scale: 0.74, y: 40 });
-    Object.entries(depth).forEach(([sel, z]) => gsap.set(sel, { z }));
-    // panels drift a little while the scene waits, so it never looks frozen
-    gsap.to(['.asm-wid', '.asm-launch', '.asm-cc'], { y: -12, duration: 2.6, ease: 'sine.inOut', yoyo: true, repeat: -1, stagger: 0.4 });
-    const atl = gsap.timeline({ scrollTrigger: { trigger: '.assemble', start: 'top top', end: '+=220%', scrub: 0.8, pin: true } });
-    atl.to({}, { duration: 0.25 })
-       .to('.asm-scene', { rotateX: 0, rotateZ: 0, scale: 1, y: 0, duration: 1, ease: 'power2.inOut' })
-       .to(['.asm-wid', '.asm-launch', '.asm-cc'], { z: 0, opacity: 0, duration: 0.8, ease: 'power2.in', stagger: 0.12 }, '<0.15')
-       .to('.asm-bar', { z: 0, duration: 0.8, ease: 'power2.inOut' }, '<')
-       .to('.asm-tag', { opacity: 0, duration: 0.3 }, '<')
-       .from('.asm-cap', { opacity: 0, y: 14, duration: 0.3 }, '>-0.1')
-       .to({}, { duration: 0.3 });
-  }
-
-  // ── 01: pinned, each word replaces the last as you scroll ──
-  const words = $$('.stack-word');
-  gsap.set(words, { yPercent: 105, opacity: 0 });
-  gsap.set(words[0], { yPercent: 0, opacity: 1 });
-  const wtl = gsap.timeline({
-    scrollTrigger: { trigger: '.pin-words', start: 'top top', end: '+=260%', scrub: 0.8, pin: true }
-  });
-  words.forEach((w, i) => {
-    if (i === 0) return;
-    wtl.to(words[i - 1], { yPercent: -105, opacity: 0, duration: 1, ease: 'power2.inOut' })
-       .to(w, { yPercent: 0, opacity: 1, duration: 1, ease: 'power2.inOut' }, '<');
-  });
-  wtl.to('.pin-progress span', { scaleX: 1, ease: 'none', duration: wtl.duration() }, 0);
-  // the contour render behind the words settles in as they change
-  wtl.to('.pin-bg img', { opacity: 0.85, scale: 1, ease: 'power1.out', duration: wtl.duration() }, 0);
-  gsap.to('.pin-words', {   // the page darkens slightly while pinned
-    backgroundColor: '#070707', ease: 'none',
-    scrollTrigger: { trigger: '.pin-words', start: 'top top', end: '+=260%', scrub: true }
-  });
-
-  // ── 02: the big word assembles letter by letter with scroll ──
-  const big = $('.split-big');
-  big.innerHTML = big.textContent.split('').map(c => `<span class="ch">${c}</span>`).join('');
-  gsap.from('.split-big .ch', {
-    yPercent: 100, ease: 'power3.out', stagger: 0.06,
-    scrollTrigger: { trigger: '.split-big', start: 'top 92%', end: 'top 35%', scrub: 0.6 }
-  });
-
-  // ── generic: blocks rise in, one after another, labels decode ──
-  $$('.reveal').forEach(el => {
-    gsap.from(el, {
-      y: 46, opacity: 0, duration: 1.1, ease: 'expo.out',
-      scrollTrigger: { trigger: el, start: 'top 88%', once: true,
-        onEnter: () => $$('.scramble', el).forEach(s => decode(s, 1.1)) }
-    });
-  });
-
-  // ── 03: the screenshot opens from a slit to full width ──
-  gsap.timeline({ scrollTrigger: { trigger: '.shot', start: 'top 85%', end: 'center 45%', scrub: 0.6 } })
-    .to('.shot-frame', { clipPath: 'inset(0% 0% 0% 0% round 0px)', ease: 'none' })
-    .to('.shot-frame img', { scale: 1, filter: 'grayscale(0) contrast(1)', ease: 'none' }, 0);
-  // ticker drifts with scroll direction
-  gsap.to('.ticker-track', {
-    xPercent: -50, ease: 'none',
-    scrollTrigger: { trigger: '.ticker', start: 'top bottom', end: 'bottom top', scrub: 1 }
-  });
-
-  // ── 03b: pinned tour, each step wipes the next screen up over the last ──
-  const tourShots = $$('.tour-screen img'), tourItems = $$('.tour-list li');
-  const isMobile = matchMedia('(max-width: 760px)').matches;
-  if (!isMobile) {
-    const ttl = gsap.timeline({ scrollTrigger: { trigger: '.tour', start: 'top top', end: '+=' + (tourShots.length * 70) + '%',
-      scrub: 0.6, pin: true,
-      onUpdate: st => { const k = Math.min(tourItems.length - 1, Math.floor(st.progress * tourItems.length * 0.999));
-        tourItems.forEach((li, i) => li.classList.toggle('on', i === k)); } } });
-    tourShots.forEach((img, i) => { if (i) ttl.to(img, { clipPath: 'inset(0% 0 0 0)', duration: 1, ease: 'power2.inOut' }, i - 0.5); });
-    ttl.to({}, { duration: 0.5 });
-  }
-  gsap.from('.tour-screen', { y: 80, rotateX: 8, transformPerspective: 1400, opacity: 0, duration: 1.2, ease: 'expo.out',
-    scrollTrigger: { trigger: '.tour', start: 'top 75%', once: true } });
-
-  // ── up close: tiles rise in, then lean toward the pointer with a sheen ──
-  $$('.b').forEach((b, i) => {
-    gsap.from(b, { y: 70, rotateX: 22, opacity: 0, duration: 1.2, ease: 'expo.out', delay: (i % 3) * 0.08,
-      transformPerspective: 1200, scrollTrigger: { trigger: b, start: 'top 92%', once: true } });
-    const rx = gsap.quickTo(b, 'rotationX', { duration: 0.6, ease: 'power3.out' });
-    const ry = gsap.quickTo(b, 'rotationY', { duration: 0.6, ease: 'power3.out' });
-    b.addEventListener('pointermove', e => {
-      const r = b.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-      ry((x - 0.5) * 8); rx(-(y - 0.5) * 8);
-      b.style.setProperty('--mx', x * 100 + '%'); b.style.setProperty('--my', y * 100 + '%');
-    });
-    b.addEventListener('pointerleave', () => { rx(0); ry(0); });
-  });
-
-  // ── 04: vertical scroll drives the cards sideways ──
-  const track = $('.hscroll-track');
-  gsap.to(track, {
-    x: () => -(track.scrollWidth - innerWidth),
-    ease: 'none',
-    scrollTrigger: { trigger: '.hscroll', start: 'top top', end: () => '+=' + (track.scrollWidth - innerWidth),
-      scrub: 0.8, pin: true, invalidateOnRefresh: true }
-  });
-  $$('.card').forEach((c, i) => gsap.from(c, {
-    rotate: 3 - i, y: 60, opacity: 0.2, ease: 'none',
-    scrollTrigger: { trigger: '.hscroll', start: 'top 70%', end: 'top top', scrub: true }
-  }));
-
-  // ── 05: the live wallpaper opens up and plays only while visible ──
-  const vid = $('.look-video');
-  gsap.to('.look-stage', { clipPath: 'inset(0% 0% 0% 0% round 22px)', ease: 'none',
-    scrollTrigger: { trigger: '.look-stage', start: 'top 90%', end: 'center 55%', scrub: 0.6 } });
-  ScrollTrigger.create({ trigger: '.look-stage', start: 'top bottom', end: 'bottom top',
-    onToggle: s => s.isActive ? vid.play().catch(() => {}) : vid.pause() });
-  // two rows of stills slide past each other
-  gsap.fromTo('.look-row.r1', { x: 0 }, { x: () => -innerWidth * 0.25, ease: 'none',
-    scrollTrigger: { trigger: '.look-rows', start: 'top bottom', end: 'bottom top', scrub: 1, invalidateOnRefresh: true } });
-  gsap.fromTo('.look-row.r2', { x: () => -innerWidth * 0.2 }, { x: 0, ease: 'none',
-    scrollTrigger: { trigger: '.look-rows', start: 'top bottom', end: 'bottom top', scrub: 1, invalidateOnRefresh: true } });
-
-  // the starfield plays only while the closing section is on screen
-  const endVid = $('.end-bg video');
-  ScrollTrigger.create({ trigger: '.end', start: 'top bottom', end: 'bottom top',
-    onToggle: st => st.isActive ? (endVid.preload = 'auto', endVid.play().catch(() => {})) : endVid.pause() });
-  gsap.fromTo('.end-bg video', { scale: 1.25 }, { scale: 1, ease: 'none',
-    scrollTrigger: { trigger: '.end', start: 'top bottom', end: 'bottom bottom', scrub: true } });
-
-  // ── 06: last words rise as the page ends ──
-  gsap.from('.end-title .word', {
-    yPercent: 110, ease: 'expo.out', duration: 1.2, stagger: 0.08,
-    scrollTrigger: { trigger: '.end', start: 'top 70%', once: true }
-  });
-
-  // ── the floating rail follows the section you are in ──
-  const links = $$('.rail a'), bar = $('.rail-bar');
-  function moveBar(a) {
-    links.forEach(l => l.classList.toggle('on', l === a));
-    gsap.to(bar, { x: a.offsetLeft - 6, width: a.offsetWidth, duration: 0.55, ease: 'expo.out' });
-  }
-  links.forEach(a => {
-    const sec = $(a.getAttribute('href'));
-    ScrollTrigger.create({ trigger: sec, start: 'top 55%', end: 'bottom 55%',
-      onToggle: s => s.isActive && moveBar(a) });
-  });
-  gsap.from('.rail', { y: 90, opacity: 0, duration: 1, ease: 'expo.out',
-    scrollTrigger: { trigger: '.pin-words', start: 'top 80%', once: true } });
-
-  // positions depend on image heights: measure again whenever one arrives
-  addEventListener('load', () => ScrollTrigger.refresh());
-  $$('img').forEach(img => img.complete || img.addEventListener('load', () => ScrollTrigger.refresh(), { once: true }));
-  intro.eventCallback('onComplete', () => { document.documentElement.classList.add('js-done'); lenis.start(); ScrollTrigger.refresh(); });
+  // wallpapers fly past
+  gsap.fromTo('.plane', { x: small ? 90 : 260, yPercent: -14 }, { x: small ? -90 : -260, yPercent: -52, ease: 'none', scrollTrigger: { trigger: '.wall3d', start: 'top bottom', end: 'bottom top', scrub: .6 } });
+  // zero
+  gsap.from('.z', { scale: 2.6, xPercent: 30, opacity: 0, transformOrigin: '50% 60%', ease: 'power2.out', scrollTrigger: { trigger: '.private', start: 'top 85%', end: 'top 5%', scrub: .5 } });
+  // unplug
+  const drop = small ? 34 : Math.max(16, Math.min(118, $('.rig').clientHeight / 2 - 62)), pull = small ? 16 : 64, cable = $('.cable').getBoundingClientRect();
+  const ex = Math.round(400 - pull / cable.width * 400), ey = Math.round(60 + drop / cable.height * 120); // where the plug ends up, in the drawing's own units
+  const lid = $('.battery video'), hz = $('.hz b'), rd = $$('.reads div');
+  ScrollTrigger.create({ trigger: '.battery', start: 'top top', end: 'bottom bottom', scrub: .4, animation: gsap.timeline().to('.plug', { x: -pull, y: drop, rotation: 38, duration: .5, ease: 'power2.in' }, .15).to('.wire', { attr: { d: `M0 60C120 60 40 ${ey - 7} ${ex - 160} ${ey + 4}S${ex - 70} ${ey - 46} ${ex} ${ey}` }, duration: .5, ease: 'power2.in' }, .15).to({}, { duration: .35 }),
+    onUpdate: s => { const p = s.progress; rd.forEach((r, i) => r.classList.toggle('off', p > .34 + i * .07)); const off = p > .34; hz.textContent = off ? 60 : 120; if (off !== !!lid.dataset.off) { lid.dataset.off = off ? 1 : ''; off ? lid.pause() : lid.play().catch(() => {}); } } });
+  // a window walks to the other laptop
+  ScrollTrigger.create({ trigger: '.pcs', start: 'top top', end: 'bottom bottom', scrub: .4, animation: gsap.timeline().from('.link', { scaleX: 0, duration: .2 }, 0).to('.mover', { left: small ? '61%' : '65%', duration: .6, ease: 'power1.inOut' }, .22).to('.mover', { y: -26, scale: 1.07, duration: .3, yoyo: true, repeat: 1, ease: 'sine.inOut' }, .22).to({}, { duration: .15 }) });
+  // the disk makes room
+  if (!small) gsap.from('.mk-p', { width: '0%', paddingLeft: 0, paddingRight: 0, ease: 'none', scrollTrigger: { trigger: '.disk', start: 'top 88%', end: 'top 32%', scrub: .5 } });
+  gsap.from('.frame.wide', { scale: .8, rotationX: 24, transformPerspective: 1500, transformOrigin: '50% 0', ease: 'none', scrollTrigger: { trigger: '.frame.wide', start: 'top 96%', end: 'top 26%', scrub: .5 } });
+  // cheap when out of sight
+  $$('.frame .os-host').forEach(el => seen(el, v => { const o = all.find(x => x.el === el); if (o) { o.off = !v; el.classList.toggle('still', !v); } }, '80px'));
 })();

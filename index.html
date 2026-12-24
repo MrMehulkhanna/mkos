@@ -1,300 +1,160 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="calm-on">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>MKOS — fast, private, yours. A Linux desktop that installs beside Windows</title>
-  <meta name="description" content="MKOS is a Linux desktop built for how it feels: smooth at 120 Hz, private by default, gentle on battery, and it installs beside Windows. A local assistant is there when you want one.">
-  <meta name="author" content="Mehul Khanna">
-  <link rel="canonical" href="https://mrmehulkhanna.github.io/mkos/">
-  <meta name="theme-color" content="#0c0c0c">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="MKOS — fast, private, yours">
-  <meta property="og:description" content="A smooth, private Linux desktop with its own shell. Installs beside Windows without touching it.">
-  <meta property="og:url" content="https://mrmehulkhanna.github.io/mkos/">
-  <meta property="og:image" content="https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="MKOS — fast, private, yours">
-  <meta property="og:site_name" content="MKOS">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg">
-  <meta name="robots" content="index, follow, max-image-preview:large">
-  <link rel="icon" type="image/svg+xml" href="assets/mkos.svg">
-  <link rel="apple-touch-icon" href="assets/mkos-logo.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
-  <script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "MKOS",
-  "alternateName": "MKOS Linux",
-  "applicationCategory": "OperatingSystem",
-  "operatingSystem": "Linux (x86_64)",
-  "description": "A fast, private Linux desktop with its own shell: smooth at 120 Hz, zero telemetry, gentle on battery, with an optional local assistant. Installs beside Windows without touching it.",
-  "url": "https://mrmehulkhanna.github.io/mkos/",
-  "image": "https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg",
-  "screenshot": "https://mrmehulkhanna.github.io/mkos/assets/os/desktop.webp",
-  "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "USD"
-  },
-  "license": "https://opensource.org/licenses/MIT",
-  "author": {
-    "@type": "Person",
-    "name": "Mehul Khanna",
-    "url": "https://github.com/MrMehulkhanna"
-  },
-  "codeRepository": "https://github.com/MrMehulkhanna/mkos"
-}
-  </script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MKOS: a fast, private Linux desktop that installs beside Windows</title>
+<meta name="description" content="MKOS is a free Linux desktop that is smooth at 120 Hz, has no telemetry and no account, and installs beside Windows. Try the whole desktop in your browser first.">
+<meta name="author" content="Mehul Khanna">
+<link rel="canonical" href="https://mrmehulkhanna.github.io/mkos/">
+<meta name="theme-color" content="#1c0f26">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:type" content="website"><meta property="og:site_name" content="MKOS">
+<meta property="og:title" content="MKOS. Fast. Private. Yours."><meta property="og:description" content="A free Linux desktop you can try in your browser. No telemetry, no account, and it installs beside Windows.">
+<meta property="og:url" content="https://mrmehulkhanna.github.io/mkos/"><meta property="og:image" content="https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="MKOS. Fast. Private. Yours.">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg">
+<link rel="icon" type="image/svg+xml" href="assets/mkos.svg"><link rel="apple-touch-icon" href="assets/mkos-logo.png">
+<link rel="preload" href="fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/walls/terraces.webp" as="image" media="(min-width:861px)">
+<link rel="stylesheet" href="css/os.css"><link rel="stylesheet" href="css/site.css">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"MKOS","alternateName":"MKOS Linux","applicationCategory":"OperatingSystem","operatingSystem":"Linux (x86_64)","description":"A free, private Linux desktop with its own shell. Smooth at 120 Hz, no telemetry, no account, installs beside Windows.","url":"https://mrmehulkhanna.github.io/mkos/","image":"https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","author":{"@type":"Person","name":"Mehul Khanna","url":"https://github.com/MrMehulkhanna"},"codeRepository":"https://github.com/MrMehulkhanna/mkos"}
+</script>
+<script>document.documentElement.className='js'</script>
 </head>
 <body>
+<a class="skip" href="#get">Skip to download</a>
 
-  <!-- intro: the logo draws itself, then lifts away -->
-  <div class="intro" aria-hidden="true">
-    <svg class="intro-mark" viewBox="0 0 64 64">
-      <path class="draw" d="M46 14 A20 20 0 1 0 50 44" />
-      <path class="draw" d="M15 42 V22 L24 32 L33 22 V42" />
-      <path class="draw" d="M33 42 V22 M33 33 L45 22 M33 33 L45 44" />
-    </svg>
-    <span class="intro-count mono">000</span>
-  </div>
-
-  <!-- rail jumps cross-fade through this instead of scrolling past everything -->
-  <div class="veil" aria-hidden="true"><img src="assets/mkos.svg" alt="" width="40" height="40"></div>
-
-  <div class="grain" aria-hidden="true"></div>
-  <div class="glow-cursor" aria-hidden="true"></div>
-
-  <header class="top">
-    <a class="brand" href="#top" aria-label="MKOS home">
-      <img src="assets/mkos.svg" alt="" width="28" height="28">
-      <span>MKOS</span>
-    </a>
-    <nav class="top-links mono"><a href="features/">Features</a><a class="top-cta" href="#get">Get MKOS&nbsp;→</a></nav>
-  </header>
-
-  <!-- floating section rail, like a lens readout: follows where you are -->
-  <nav class="rail" aria-label="Sections">
-    <a href="#private" class="mono">Private</a>
-    <a href="#ai" class="mono">Assist</a>
-    <a href="#desktop" class="mono">Desktop</a>
-    <a href="#look" class="mono">Look</a>
-    <a href="#safe" class="mono">Install</a>
-    <span class="rail-bar"></span>
+<!-- the page's header is the MKOS top bar: every section is a workspace -->
+<header class="bar">
+  <a class="logo" href="#top" aria-label="MKOS, top of the page"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M46 14A20 20 0 1 0 50 44M15 42V22L24 32L33 22V42M33 33L45 22M33 33L45 44"/><circle cx="48" cy="29" r="3.4"/></svg></a>
+  <nav class="spaces" aria-label="Sections">
+    <a href="#top" data-t="Desktop">1</a><a href="#yours" data-t="Wallpapers">2</a><a href="#private" data-t="Private">3</a><a href="#battery" data-t="Battery">4</a><a href="#two" data-t="Two PCs">5</a><a href="#assistant" data-t="Assistant">6</a><a href="#install" data-t="Install">7</a>
   </nav>
+  <span class="where" aria-hidden="true">Desktop</span>
+  <span class="sp"></span>
+  <button class="calm" type="button" aria-pressed="false" title="Less motion, lighter page">Calm</button>
+  <a class="lnk" href="features/">Features</a>
+  <a class="lnk" href="try/">Try it</a>
+  <a class="go" href="#get">Get MKOS</a>
+</header>
 
-  <main id="top">
+<main>
+<!-- 1: the hero is the desktop; scrolling steps back from it and walks through it -->
+<section class="stage" id="top" aria-label="The MKOS desktop">
+  <div class="pin">
+    <div class="screen"><div class="cam"><div class="os-host" id="os-main"></div></div></div>
+    <div class="hero">
+      <h1><span>Fast.</span> <span>Private.</span> <span>Yours.</span></h1>
+      <p>A free Linux desktop that installs beside Windows. This page is running a copy of it.</p>
+      <div class="cta"><a class="btn" href="#get">Get MKOS</a><a class="btn alt" href="try/">Try it right here</a></div>
+      <div class="dots" role="group" aria-label="Pick a wallpaper"></div>
+    </div>
+    <ol class="caps">
+      <li data-scene="launcher"><h2>Tap Super, type, go.</h2><p>Apps, files, settings and actions in one box. Start with <kbd>&gt;</kbd> to run a command, or <kbd>?</kbd> to ask.</p></li>
+      <li data-scene="tiles"><h2>Windows find their own place.</h2><p>Open one more and the rest make room. Tiles, master or columns, and halves or thirds when you want them.</p></li>
+      <li data-scene="overview"><h2>See every workspace at once.</h2><p>The overview draws each window live, so you find things by looking.</p></li>
+      <li data-scene="cc"><h2>Every switch in one panel.</h2><p>Wi-Fi, Bluetooth, sound, brightness, focus and power. Two taps from anywhere.</p></li>
+      <li data-scene="widgets"><h2>A quiet board for the day.</h2><p>Time, calendar, battery, weather and music, when you ask for it.</p></li>
+    </ol>
+  </div>
+</section>
 
-    <!-- 00 hero -->
-    <section class="hero">
-      <div class="hero-art" aria-hidden="true">
-        <div class="hero-glow"></div>
-        <img class="hero-mark" src="assets/render/mk-chrome.png" alt="" width="1200" height="1200">
-      </div>
-      <p class="hero-label mono scramble" data-text="MKOS LINUX · V2026.12">MKOS LINUX · V2026.12</p>
-      <h1 class="hero-title" aria-label="Fast. Private. Yours.">
-        <span class="line"><span class="word">Fast.</span> <span class="word">Private.</span></span>
-        <span class="line"><span class="word dim">Yours.</span></span>
-      </h1>
-      <div class="hero-foot">
-        <p class="hero-sub">A Linux desktop built for how it feels — smooth, quiet and private. It installs beside Windows and stays out of your way.</p>
-        <span class="scroll-hint mono">Scroll ↓</span>
-      </div>
-    </section>
+<!-- 2 -->
+<section class="yours" id="yours">
+  <div class="yh"><h2>Pick a wallpaper. <em>The page follows.</em></h2><p>Ten new ones, modelled and lit in 3D for the next update. Click any of them.</p></div>
+  <div class="wall3d"><div class="plane"></div></div>
+</section>
 
-    <!-- numbers, counted up as they arrive -->
-    <section class="stats" aria-label="MKOS in numbers">
-      <div class="stat reveal"><span class="stat-n" data-to="0">0</span><span class="mono">bytes sent home</span></div>
-      <div class="stat reveal"><span class="stat-n" data-to="120" data-suffix=" Hz">0</span><span class="mono">smooth desktop</span></div>
-      <div class="stat reveal"><span class="stat-n" data-to="18">0</span><span class="mono">features built in</span></div>
-      <div class="stat reveal"><span class="stat-n" data-to="0">0</span><span class="mono">accounts needed</span></div>
-    </section>
+<!-- 3 -->
+<section class="private" id="private">
+  <div class="big0"><span class="z">0</span><h2>bytes sent home. <em>No telemetry, no account, no ads.</em></h2></div>
+  <div class="proof">
+    <div><h3>This page keeps the same promise.</h3><p>It has loaded <b id="rq">0</b> files, and <b id="rx">0</b> of them came from anyone else. No fonts, scripts or counters from other companies.</p></div>
+    <ul class="reqs mono" aria-hidden="true"></ul>
+  </div>
+  <div class="three">
+    <p><b>The firewall is on from the start.</b> Nothing on café or campus Wi-Fi can reach in.</p>
+    <p><b>SSH takes keys, never passwords.</b> Nobody can guess their way in.</p>
+    <p><b>It goes online when you do.</b> Updates, the weather, the clock and your browser. None of it reports to us.</p>
+  </div>
+</section>
 
-    <!-- the desktop, layer by layer: floats apart in 3D, folds flat as you scroll -->
-    <section class="assemble" aria-label="The MKOS desktop, layer by layer">
-      <div class="asm-copy">
-        <p class="kicker mono">Built in layers</p>
-        <h2 class="h2">Every layer, made&nbsp;here.</h2>
-      </div>
-      <div class="asm-stage">
-        <div class="asm-scene">
-          <div class="asm-l asm-desk"><img src="assets/os/desktop.webp" alt="The MKOS desktop" width="2880" height="1620"><span class="asm-tag mono">Desktop · Hyprland</span></div>
-          <div class="asm-l asm-wid"><img src="assets/os/widgets.webp" alt="" width="2000" height="1250"><span class="asm-tag mono">Widgets</span></div>
-          <div class="asm-l asm-launch"><img src="assets/os/launcher.webp" alt="" width="1320" height="550"><span class="asm-tag mono">Launcher</span></div>
-          <div class="asm-l asm-cc"><img src="assets/os/cc.webp" alt="" width="840" height="1330"><span class="asm-tag mono">Control Center</span></div>
-          <div class="asm-l asm-bar"><img src="assets/os/bar.webp" alt="" width="2880" height="76"><span class="asm-tag mono">Top bar</span></div>
-        </div>
-      </div>
-      <p class="asm-cap mono">One shell, written for this desktop — not a theme on someone else's.</p>
-    </section>
+<!-- 4 -->
+<section class="battery" id="battery">
+  <div class="pin">
+    <div class="bt"><h2>Pull the plug <em>and it calms down.</em></h2><p>Battery saver turns itself on when the charger comes out, and off when it goes back in.</p></div>
+    <div class="rig">
+      <div class="lap"><div class="lid"><video src="assets/live/ripple.mp4" poster="assets/live/ripple.jpg" muted loop playsinline preload="none"></video><span class="hz"><b>120</b> Hz</span></div><div class="deck"></div></div>
+      <svg class="cable" preserveAspectRatio="none" viewBox="0 0 400 120" aria-hidden="true"><path class="wire" d="M0 60C120 60 110 100 220 78S330 60 400 60"/></svg>
+      <div class="plug"><i></i><i></i></div><div class="socket"><i></i><i></i></div>
+    </div>
+    <dl class="reads">
+      <div><dt>Screen</dt><dd><span>120 Hz</span><span>60 Hz</span></dd></div><div><dt>Live wallpaper</dt><dd><span>moving</span><span>still</span></dd></div><div><dt>Power</dt><dd><span>full</span><span>saving</span></dd></div><div><dt>AI model</dt><dd><span>ready</span><span>unloaded</span></dd></div>
+    </dl>
+  </div>
+</section>
 
-    <!-- 01 private: pinned, words replace each other as you scroll -->
-    <section class="pin-words" id="private">
-      <div class="pin-bg" aria-hidden="true"><img src="assets/wallpapers/mk-contour-ember.jpg" alt=""></div>
-      <div class="pin-inner">
-        <p class="kicker mono"><img class="icon3d kicker-icon" src="assets/icons/eye-off-ember.png" alt="" width="44" height="44">01 / Private by construction</p>
-        <div class="word-stack" aria-label="Zero telemetry. Zero cloud. Zero ads.">
-          <span class="stack-word">Zero telemetry.</span>
-          <span class="stack-word">Zero cloud.</span>
-          <span class="stack-word">Zero ads.</span>
-        </div>
-        <p class="pin-note">Nothing leaves your machine unless you send it. No account, no tracking service running in the background, no "recommended" apps in a start menu.</p>
-        <div class="pin-progress"><span></span></div>
-      </div>
-    </section>
+<section class="gm"><h2>Or give it all to the game. <em><kbd>Super</kbd> <kbd>G</kbd> stops effects and notifications and leaves the whole GPU to one window.</em></h2></section>
 
-    <!-- 02 ai: big letters assemble one by one -->
-    <section class="letters" id="ai">
-      <p class="kicker mono">02 / Helpful, and it stays here</p>
-      <h2 class="split-big" aria-label="Offline">OFFLINE</h2>
-      <div class="cols">
-        <div class="col reveal">
-          <img class="icon3d" src="assets/icons/chip-silver.png" alt="" width="72" height="72">
-          <p class="mono label scramble" data-text="ASSISTANT · WHEN YOU ASK">ASSISTANT · WHEN YOU ASK</p>
-          <p>Ask from the launcher or the terminal. It runs on your own GPU, and one tap in Control Center turns it off completely.</p>
-        </div>
-        <div class="col reveal">
-          <img class="icon3d" src="assets/icons/mic-silver.png" alt="" width="72" height="72">
-          <p class="mono label scramble" data-text="VOICE TYPING · ONE KEY">VOICE TYPING · ONE KEY</p>
-          <p>Press one key anywhere and speak. Speech becomes text on this computer; no recording is ever uploaded.</p>
-        </div>
-        <div class="col reveal">
-          <img class="icon3d" src="assets/icons/scan-silver.png" alt="" width="72" height="72">
-          <p class="mono label scramble" data-text="COPY TEXT OFF THE SCREEN">COPY TEXT OFF THE SCREEN</p>
-          <p>Select any part of the screen — a video, a PDF, an error — and copy its words. It never leaves the machine.</p>
-        </div>
-      </div>
-    </section>
+<!-- 5 -->
+<section class="pcs" id="two">
+  <div class="pin">
+    <div class="th"><h2>Two laptops, one desk.</h2><p>Connect a second MKOS laptop with a cable and it becomes an extra screen, with one mouse, one keyboard and one clipboard.</p></div>
+    <div class="desk"><div class="lap a"><div class="lid"></div><div class="deck"></div></div><div class="lap b"><div class="lid"></div><div class="deck"></div></div><div class="link"></div>
+      <div class="mover"><header>ripple.mp4</header><img src="assets/live/ripple.jpg" alt="" loading="lazy" width="640" height="360"></div></div>
+  </div>
+</section>
 
-    <!-- 03 desktop: the screenshot opens from a slit to full width -->
-    <section class="showcase" id="desktop">
-      <p class="kicker mono">03 / A desktop that moves well</p>
-      <h2 class="h2 reveal">Spring physics. Live overview. 120&nbsp;Hz.</h2>
-      <figure class="shot">
-        <div class="shot-frame"><img src="assets/screenshots/settings-wallpaper.jpg" alt="MKOS Settings, wallpaper page"></div>
-      </figure>
-      <div class="ticker" aria-hidden="true">
-        <div class="ticker-track mono">
-          <span><img src="assets/icons/screens-ember.png" alt="" width="28" height="28">Live window overview</span><span><img src="assets/icons/wifi-ember.png" alt="" width="28" height="28">Wi-Fi hotspot</span><span><img src="assets/icons/screens-ember.png" alt="" width="28" height="28">Second-screen sharing</span><span><img src="assets/icons/sparkle-ember.png" alt="" width="28" height="28">Speakers in sync</span><span><img src="assets/icons/game-ember.png" alt="" width="28" height="28">Game mode</span><span><img src="assets/icons/bolt-ember.png" alt="" width="28" height="28">Battery saver</span>
-          <span><img src="assets/icons/screens-ember.png" alt="" width="28" height="28">Live window overview</span><span><img src="assets/icons/wifi-ember.png" alt="" width="28" height="28">Wi-Fi hotspot</span><span><img src="assets/icons/screens-ember.png" alt="" width="28" height="28">Second-screen sharing</span><span><img src="assets/icons/sparkle-ember.png" alt="" width="28" height="28">Speakers in sync</span><span><img src="assets/icons/game-ember.png" alt="" width="28" height="28">Game mode</span><span><img src="assets/icons/bolt-ember.png" alt="" width="28" height="28">Battery saver</span>
-        </div>
-      </div>
-    </section>
+<!-- 6 -->
+<section class="assistant" id="assistant">
+  <div class="ah"><h2>An assistant, if you want one. <em>It lives on your PC and works offline.</em></h2>
+    <p>Give it a task and it makes a plan, works through your apps and checks each step. Before it sends, buys or deletes anything, it asks. One tap in Control Center turns it off completely.</p>
+    <p class="note">Carrying out whole tasks is new and arrives with the next update.</p></div>
+  <div class="frame"><div class="os-host" id="os-ai"></div></div>
+</section>
 
-    <!-- 03b tour: pinned; each scroll step swaps the screen and its caption -->
-    <section class="tour" aria-label="A tour of Settings">
-      <div class="tour-inner">
-        <ol class="tour-list">
-          <li class="on"><span class="mono">01</span><div><h3>Wallpaper</h3><p>Stills and live loops drawn from the MK mark. Live ones pause on battery.</p></div></li>
-          <li><span class="mono">02</span><div><h3>Appearance</h3><p>Accent colour, glass, corner radius and how lively the motion feels.</p></div></li>
-          <li><span class="mono">03</span><div><h3>Power</h3><p>Battery saver that turns itself on when the charger comes out.</p></div></li>
-          <li><span class="mono">04</span><div><h3>Shortcuts</h3><p>Over a hundred, searchable, every one of them yours to change.</p></div></li>
-        </ol>
-        <div class="tour-screen">
-          <img src="assets/screenshots/settings-wallpaper.jpg" alt="Settings, Wallpaper">
-          <img src="assets/screenshots/settings-appearance.jpg" alt="Settings, Appearance">
-          <img src="assets/screenshots/settings-power.jpg" alt="Settings, Power">
-          <img src="assets/screenshots/settings-shortcuts.jpg" alt="Settings, Shortcuts">
-        </div>
-      </div>
-    </section>
+<!-- your turn -->
+<section class="turn" id="try"><h2>Your turn.</h2><p>Drag a window. Open the launcher. Break something.</p>
+  <div class="frame wide"><div class="os-host" id="os-try"></div></div>
+  <a class="btn alt" href="try/">Open it full screen</a></section>
 
-    <!-- up close: crops of the real UI, tilting toward the pointer -->
-    <section class="closeup" aria-label="MKOS up close">
-      <p class="kicker mono">Up close</p>
-      <h2 class="h2 reveal">The details are the product.</h2>
-      <div class="bento">
-        <figure class="b b-bar"><img src="assets/os/bar.webp" alt="The MKOS top bar" width="2880" height="76" loading="lazy"><figcaption class="mono">Top bar · status, media, AI</figcaption></figure>
-        <figure class="b b-cc"><img src="assets/os/cc-toggles.webp" alt="Control Center toggles" width="840" height="410" loading="lazy"><figcaption class="mono">Control Center</figcaption></figure>
-        <figure class="b b-stats"><img src="assets/os/activity-stats.webp" alt="Live system stats" width="880" height="150" loading="lazy"><figcaption class="mono">Live system stats</figcaption></figure>
-        <figure class="b b-power"><img src="assets/os/power-modes.webp" alt="Battery saver and game mode" width="1463" height="340" loading="lazy"><figcaption class="mono">Battery saver · Game mode</figcaption></figure>
-        <figure class="b b-wid"><img src="assets/os/widgets.webp" alt="The widget board" width="2000" height="1250" loading="lazy"><figcaption class="mono">Widget board</figcaption></figure>
-        <figure class="b b-ai"><img src="assets/os/ai.webp" alt="The AI panel" width="890" height="1350" loading="lazy"><figcaption class="mono">AI panel · local model</figcaption></figure>
-      </div>
-      <a class="more mono" href="features/">See every feature, one by one&nbsp;→</a>
-    </section>
+<!-- everything -->
+<section class="all" id="all">
+  <h2>And the rest. <em>All of it is built in.</em></h2>
+  <div class="cols">
+    <div><h3>Windows</h3>
+      <p><b>Snap.</b> Halves, thirds and full, each one shortcut away.</p><p><b>Layouts.</b> Tiles, master and columns, one shortcut apart.</p><p><b>Workspaces.</b> Nine of them, with a scratchpad for the window you keep needing.</p><p><b>Gestures.</b> Three fingers sideways, up for the overview, down for the launcher.</p><p><b>Window buttons.</b> In the bar, on the side you like.</p></div>
+    <div><h3>Screens and sound</h3>
+      <p><b>Display changes without fear.</b> Anything you don't confirm in 15 seconds undoes itself.</p><p><b>Project.</b> <kbd>Super</kbd> <kbd>P</kbd> switches between PC only, duplicate, extend and second screen.</p><p><b>Eye Comfort.</b> Warmer colours in the evening.</p><p><b>Speakers in sync.</b> Play on several at once.</p><p><b>Headphones take over</b> as soon as they connect.</p></div>
+    <div><h3>Everyday tools</h3>
+      <p><b>Voice typing.</b> Speak into any text box. It is transcribed on your PC.</p><p><b>Copy text off the screen.</b> From a video, a PDF or an error.</p><p><b>Clipboard history,</b> emoji picker, colour picker and quick notes.</p><p><b>Screen recording</b> and screenshots of any area.</p><p><b>Hotspot.</b> Share your Wi-Fi and stay on it yourself.</p></div>
+    <div><h3>Staying healthy</h3>
+      <p><b>Freeze shield.</b> A runaway program is stopped before the desktop locks up.</p><p><b>Task manager.</b> CPU and GPU for every process.</p><p><b>mkos doctor.</b> Says what needs fixing, and how.</p><p><b>Updates you start.</b> No forced restarts, and every boot image is checked first.</p><p><b>Drivers chosen for you.</b> Intel, AMD, NVIDIA and laptops with two GPUs.</p></div>
+  </div>
+  <a class="btn alt" href="features/">See each one working</a>
+</section>
 
-    <!-- 04 features: a horizontal strip driven by vertical scroll -->
-    <section class="hscroll">
-      <div class="hscroll-track">
-        <article class="card"><div class="card-media"><img src="assets/os/activity-stats.webp" alt="" width="880" height="150" loading="lazy" class="fit"></div><span class="mono num">01</span><h3>Freeze shield</h3><p>A watchdog ends the runaway program before the whole desktop locks up.</p></article>
-        <article class="card"><div class="card-media"><img src="assets/os/share.webp" alt="" width="1400" height="1400" loading="lazy"></div><span class="mono num">02</span><h3>One machine, two PCs</h3><p>Use a second laptop as an extra screen over a cable, with your mouse and keyboard.</p></article>
-        <article class="card"><div class="card-media"><div class="mini-term mono"><b>~ ❯</b> mkos harden status<br>firewall: <em>on</em><br>ssh password login: <em>no</em></div></div><span class="mono num">03</span><h3>Firewall on by default</h3><p>Nothing on café or campus Wi-Fi can reach in. SSH takes keys, never passwords.</p></article>
-        <article class="card"><div class="card-media"><img src="assets/os/update.webp" alt="" width="1380" height="1160" loading="lazy"></div><span class="mono num">04</span><h3>Updates you choose</h3><p>No forced restarts. Update when you want; every boot image is checked first.</p></article>
-        <article class="card"><div class="card-media"><img src="assets/os/boot.webp" alt="" width="2880" height="1620" loading="lazy" class="center"></div><span class="mono num">05</span><h3>Repair from USB</h3><p>If firmware forgets its boot entry, the live USB puts it back in one step.</p></article>
-        <article class="card"><div class="card-media"><div class="mini-card"><span><strong>Wi-Fi hotspot</strong><small>MKOS-mk · 2 devices</small></span><i class="tog"></i></div></div><span class="mono num">06</span><h3>Hotspot, kept online</h3><p>Share your connection with a phone or another PC while staying on Wi-Fi yourself.</p></article>
-        <article class="card"><div class="card-media"><img src="assets/os/power-modes.webp" alt="" width="1463" height="340" loading="lazy" class="fit"></div><span class="mono num">07</span><h3>Battery saver</h3><p>Pull the charger and the screen drops to 60 Hz, effects pause and the AI model unloads.</p></article>
-        <article class="card"><div class="card-media"><img src="assets/os/cc-toggles.webp" alt="" width="840" height="410" loading="lazy" class="fit"></div><span class="mono num">08</span><h3>Game mode</h3><p>One switch hands the whole GPU to the game: no effects, no notifications.</p></article>
-      </div>
-    </section>
+<!-- 7 -->
+<section class="install" id="install">
+  <h2>Windows keeps every file. <em>MKOS moves in next door.</em></h2>
+  <div class="disk" aria-hidden="true"><div class="win-p"><b>Windows</b><span>your files, untouched</span></div><div class="mk-p"><b>MKOS</b><span>from 30 GB, you choose</span></div></div>
+  <ol><li><b>It shrinks Windows, never formats it,</b> and only after checking that it is safe.</li><li><b>You confirm the exact drive</b> by name and size. Nothing is written before that.</li><li><b>You choose at every start.</b> Windows or MKOS, from one boot menu.</li></ol>
+</section>
 
-    <!-- 05 look: wallpapers drawn from the mark -->
-    <section class="look" id="look">
-      <p class="kicker mono">05 / Drawn from one line</p>
-      <h2 class="h2 reveal">The mark stays. The world behind it moves.</h2>
-      <div class="look-stage">
-        <video class="look-video" src="assets/wallpapers/live-mk-ripple.mp4" poster="assets/wallpapers/live-mk-ripple.jpg" muted loop playsinline preload="metadata"></video>
-        <span class="look-tag mono">● Live wallpaper</span>
-      </div>
-      <div class="look-rows" aria-hidden="true">
-        <div class="look-row r1">
-          <img src="assets/wallpapers/mk-chrome.jpg" alt=""><img src="assets/wallpapers/mk-neon.jpg" alt=""><img src="assets/wallpapers/mk-mesh-dusk.jpg" alt=""><img src="assets/wallpapers/mk-echo.jpg" alt=""><img src="assets/wallpapers/mk-blueprint.jpg" alt="">
-        </div>
-        <div class="look-row r2">
-          <img src="assets/wallpapers/mk-contour-ice.jpg" alt=""><img src="assets/wallpapers/mk-chrome-gold.jpg" alt=""><img src="assets/wallpapers/mk-mesh-lagoon.jpg" alt=""><img src="assets/wallpapers/mk-ink.jpg" alt=""><img src="assets/wallpapers/live-mk-prism.jpg" alt="">
-        </div>
-      </div>
-    </section>
+<section class="get" id="get">
+  <h2>Boot it today.</h2>
+  <p>Free and open source. Write it to a USB stick and try the whole desktop before you install anything.</p>
+  <div class="cta"><a class="btn" href="https://github.com/MrMehulkhanna/mkos/releases/latest">Download the ISO, 1.7 GB</a><a class="btn alt" href="https://github.com/MrMehulkhanna/mkos">Source on GitHub</a></div>
+  <div class="needs"><p><b>You need</b> a 64-bit Intel or AMD PC with UEFI, Secure Boot off, and an empty USB stick. The checksum is on the download page.</p>
+    <details><summary>Build it yourself</summary><p>On a PC that already runs MKOS:</p><pre class="mono"><code>git clone https://github.com/MrMehulkhanna/mkos
+cd mkos
+bash iso/build.sh</code></pre><button class="copy" type="button">Copy</button></details></div>
+  <footer><span>MKOS, by Mehul Khanna. MIT licence.</span><span><a href="features/">Features</a><a href="https://github.com/MrMehulkhanna/mkos/issues">Report a problem</a><a href="mailto:mehulkhanna277@gmail.com">Contact</a></span></footer>
+</section>
+</main>
 
-    <!-- 06 install: Windows stays -->
-    <section class="safe" id="safe">
-      <p class="kicker mono">06 / Install beside Windows</p>
-      <h2 class="h2 reveal">Windows keeps every file.</h2>
-      <ol class="steps">
-        <li class="reveal"><img class="icon3d step-icon" src="assets/icons/disk-silver.png" alt="" width="56" height="56"><span class="mono">01</span>Shrinks the Windows partition — never formats it.</li>
-        <li class="reveal"><img class="icon3d step-icon" src="assets/icons/check-silver.png" alt="" width="56" height="56"><span class="mono">02</span>Asks you to confirm the exact drive by name and size.</li>
-        <li class="reveal"><img class="icon3d step-icon" src="assets/icons/undo-silver.png" alt="" width="56" height="56"><span class="mono">03</span>Writes nothing until you say so; removable in one step.</li>
-      </ol>
-    </section>
-
-    <!-- 07 download -->
-    <section class="end">
-      <div class="end-bg" aria-hidden="true">
-        <video src="assets/wallpapers/live-mk-stars.mp4" poster="assets/wallpapers/live-mk-stars.jpg" muted loop playsinline preload="none"></video>
-      </div>
-      <h2 class="end-title"><span class="line"><span class="word">Boot</span> <span class="word">it</span></span><span class="line"><span class="word">today.</span></span></h2>
-      <div class="end-cta">
-        <a class="btn" href="https://github.com/MrMehulkhanna/mkos/releases/latest"><img src="assets/icons/download-silver.png" alt="" width="26" height="26">Download the ISO · 1.7 GB</a>
-        <a class="btn ghost" href="https://github.com/MrMehulkhanna/mkos"><img src="assets/icons/code-ember.png" alt="" width="26" height="26">Source on GitHub</a>
-      </div>
-      <div class="get" id="get">
-        <div class="get-head">
-          <img class="icon3d" src="assets/icons/terminal-ember.png" alt="" width="56" height="56">
-          <div><p class="mono label">Or build it yourself</p><p class="get-note">The ready-made ISO is on the <a href="https://github.com/MrMehulkhanna/mkos/releases/latest">releases page</a>, with its checksum. Three commands on an Arch-based machine build the same image from source.</p></div>
-        </div>
-        <div class="get-code">
-          <pre><code><span>git clone https://github.com/MrMehulkhanna/mkos</span>
-<span>cd mkos</span>
-<span>bash iso/build.sh</span></code></pre>
-          <button class="copy mono" type="button">Copy</button>
-        </div>
-      </div>
-      <footer class="foot mono">
-        <span>MKOS · MIT licensed · built by Mehul Khanna</span>
-        <span><a href="https://github.com/MrMehulkhanna/mkos/issues">Issues</a> · <a href="mailto:mehulkhanna277@gmail.com">Contact</a></span>
-      </footer>
-    </section>
-  </main>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
-  <script src="js/site.js"></script>
+<script src="js/vendor/gsap.min.js" defer></script><script src="js/vendor/ScrollTrigger.min.js" defer></script><script src="js/vendor/lenis.min.js" defer></script>
+<script src="js/os.js" defer></script><script src="js/site.js" defer></script>
 </body>
 </html>

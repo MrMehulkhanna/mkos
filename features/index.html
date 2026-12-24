@@ -1,86 +1,53 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>MKOS features — every part of the desktop, one by one</title>
-  <meta name="description" content="A tour of every MKOS feature: live overview, launcher, control center, widgets, an optional local assistant, screen share, wallpapers, battery saver, firewall, hotspot and more.">
-  <meta name="author" content="Mehul Khanna">
-  <link rel="canonical" href="https://mrmehulkhanna.github.io/mkos/features/">
-  <meta name="theme-color" content="#0c0c0c">
-  <meta property="og:type" content="website">
-  <meta property="og:title" content="MKOS features — every part of the desktop">
-  <meta property="og:description" content="Every MKOS feature, one by one, in real screenshots.">
-  <meta property="og:url" content="https://mrmehulkhanna.github.io/mkos/features/">
-  <meta property="og:image" content="https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg">
-  <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="MKOS — fast, private, yours">
-  <meta property="og:site_name" content="MKOS">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg">
-  <meta name="robots" content="index, follow, max-image-preview:large">
-  <link rel="icon" type="image/svg+xml" href="../assets/mkos.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/style.css">
-  <link rel="stylesheet" href="features.css">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Every MKOS feature, running in your browser</title>
+<meta name="description" content="24 parts of the MKOS Linux desktop, each one running next to its description: launcher, tiling windows, overview, battery saver, voice typing, firewall and more.">
+<link rel="canonical" href="https://mrmehulkhanna.github.io/mkos/features/"><meta name="theme-color" content="#1c0f26"><meta name="robots" content="index, follow, max-image-preview:large">
+<meta property="og:title" content="Every MKOS feature, running in your browser"><meta property="og:type" content="website"><meta property="og:url" content="https://mrmehulkhanna.github.io/mkos/features/"><meta property="og:image" content="https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="../assets/mkos.svg"><link rel="preload" href="../fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../css/os.css"><link rel="stylesheet" href="../css/site.css"><link rel="stylesheet" href="features.css">
 </head>
-<body class="fx">
-  <div class="grain" aria-hidden="true"></div>
-
-  <header class="top">
-    <a class="brand" href="../" aria-label="MKOS home">
-      <img src="../assets/mkos.svg" alt="" width="28" height="28">
-      <span>MKOS</span>
-    </a>
-    <nav class="top-links mono">
-      <a href="../">Home</a>
-      <a href="../#get" class="top-cta">Get MKOS&nbsp;→</a>
-    </nav>
-  </header>
-
-  <main>
-    <!-- intro: the headline builds word by word -->
-    <section class="fx-intro">
-      <p class="mono kicker">Features · <span class="fx-count">18</span> parts of one desktop</p>
-      <h1 class="fx-title">
-        <span class="line"><span class="word">Every</span> <span class="word">feature.</span></span>
-        <span class="line"><span class="word dim">One</span> <span class="word dim">by</span> <span class="word dim">one.</span></span>
-      </h1>
-      <p class="fx-sub">Scroll. Each part of MKOS steps forward on its own — real screenshots, taken on the machine it was built on.</p>
-      <span class="scroll-hint mono">Scroll ↓</span>
-    </section>
-
-    <!-- the list: pinned, an arrow walks down it while the screen on the right changes -->
-    <section class="fx-pin" aria-label="Feature list">
-      <div class="fx-inner">
-        <div class="fx-listwrap"><ol class="fx-list" id="fx-list"></ol></div>
-        <div class="fx-stage" id="fx-stage" aria-live="polite">
-          <div class="fx-glow"></div>
-          <div class="fx-floor"></div>
-        </div>
-      </div>
-      <div class="fx-progress mono"><span class="fx-now">01</span> / <span class="fx-total">18</span></div>
-    </section>
-
-    <section class="fx-end">
-      <h2 class="h2">Now try it on your own machine.</h2>
-      <div class="end-cta">
-        <a class="btn" href="../#get">Get MKOS</a>
-        <a class="btn ghost" href="https://github.com/MrMehulkhanna/mkos">Source on GitHub</a>
-      </div>
-      <footer class="foot mono">
-        <span>MKOS · MIT licensed · built by Mehul Khanna</span>
-        <span><a href="../">Home</a> · <a href="https://github.com/MrMehulkhanna/mkos/issues">Issues</a></span>
-      </footer>
-    </section>
-  </main>
-
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script>
-  <script src="features.js"></script>
+<body>
+<header class="bar"><a class="logo" href="../" aria-label="MKOS home"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M46 14A20 20 0 1 0 50 44M15 42V22L24 32L33 22V42M33 33L45 22M33 33L45 44"/><circle cx="48" cy="29" r="3.4"/></svg></a><span class="where">Features</span><span class="sp"></span><a class="lnk" href="../">Home</a><a class="lnk" href="../try/">Try it</a><a class="go" href="../#get">Get MKOS</a></header>
+<main class="fx">
+<div class="fh"><h1>Every feature, <em>running.</em></h1><p>Scroll, and the desktop beside the text does what it says. It's live, so you can also reach in and use it.</p><nav aria-label="Groups"><a href="#the-desktop">The desktop</a><a href="#windows">Windows</a><a href="#your-look">Your look</a><a href="#power-and-screens">Power and screens</a><a href="#everyday-tools">Everyday tools</a><a href="#safe-and-healthy">Safe and healthy</a><a href="#the-assistant">The assistant</a></nav></div>
+<div class="fb"><div class="fl">
+<h2 class="fg" id="the-desktop">The desktop</h2>
+<article id="launcher" data-scene="launcher"><h3>Search and launch</h3><p>One box for apps, files, settings and actions. Start with &gt; to run a command, or ? to ask the assistant.</p><p class=k><kbd>Tap</kbd> <kbd>Super</kbd></p></article>
+<article id="cc" data-scene="cc"><h3>Control Center</h3><p>Wi-Fi, Bluetooth, focus, power profile, sound, brightness and music in one panel.</p><p class=k><kbd>Super</kbd> <kbd>O</kbd></p></article>
+<article id="overview" data-scene="overview"><h3>Live overview</h3><p>Every workspace at once, with each window drawn live. Click one to go there.</p><p class=k><kbd>Super</kbd> <kbd>Tab</kbd></p></article>
+<article id="widgets" data-scene="widgets"><h3>Widget board</h3><p>Time, calendar, battery, system, weather and music. It appears when you ask and leaves when you're done.</p><p class=k><kbd>Super</kbd> <kbd>B</kbd></p></article>
+<article id="files" data-scene="files"><h3>Files</h3><p>A quick file manager with the places you use down the side.</p><p class=k><kbd>Super</kbd> <kbd>E</kbd></p></article>
+<h2 class="fg" id="windows">Windows</h2>
+<article id="tiles" data-scene="tiles"><h3>They tile themselves</h3><p>Open a window and the others make room. Nothing hides behind anything.</p></article>
+<article id="snap" data-scene="snap"><h3>Snap</h3><p>Halves with the arrows, thirds with Super Alt 1, 2 or 3, and up for full.</p><p class=k><kbd>Super</kbd> <kbd>←</kbd> <kbd>→</kbd></p></article>
+<article id="windows" data-scene="windows"><h3>Three layouts</h3><p>Tiles, one big window with the rest beside it, or columns. Switch whenever the work changes.</p><p class=k><kbd>Super</kbd> <kbd>Alt</kbd> <kbd>M</kbd></p></article>
+<h2 class="fg" id="your-look">Your look</h2>
+<article id="wallpaper" data-scene="wallpaper"><h3>Wallpapers</h3><p>Stills, live ones that move, and ten new 3D scenes in the next update. Live wallpapers pause on battery.</p></article>
+<article id="appearance" data-scene="appearance"><h3>Accent, corners and motion</h3><p>Choose the colour, how round the corners are, and how lively everything feels.</p></article>
+<article id="comfort" data-scene="comfort"><h3>Eye Comfort</h3><p>Warmer colours for the evening, one tap away.</p></article>
+<h2 class="fg" id="power-and-screens">Power and screens</h2>
+<article id="saver" data-scene="saver"><h3>Battery saver</h3><p>Turns itself on when the charger comes out: 60 Hz, a still wallpaper, and the AI model unloaded.</p></article>
+<article id="game" data-scene="game"><h3>Game mode</h3><p>No effects and no notifications. The whole GPU goes to one window.</p><p class=k><kbd>Super</kbd> <kbd>G</kbd></p></article>
+<article id="display" data-scene="display"><h3>Display changes you can't get stuck in</h3><p>If a new resolution or refresh rate goes wrong, wait 15 seconds and it undoes itself.</p></article>
+<h2 class="fg" id="everyday-tools">Everyday tools</h2>
+<article id="voice" data-scene="voice"><h3>Voice typing</h3><p>Speak into any text box. Your words are turned into text on your own PC.</p><p class=k><kbd>Super</kbd> <kbd>H</kbd></p></article>
+<article id="ocr" data-scene="ocr"><h3>Copy text off the screen</h3><p>Draw a box around a video, a PDF or an error message, and paste its words.</p><p class=k><kbd>Super</kbd> <kbd>Shift</kbd> <kbd>O</kbd></p></article>
+<article id="music" data-scene="music"><h3>Sound that follows you</h3><p>Headphones take over when they connect, and several speakers can play in sync.</p></article>
+<article id="shortcuts" data-scene="shortcuts"><h3>Shortcuts you can change</h3><p>More than a hundred, searchable, and every one of them can be yours.</p></article>
+<h2 class="fg" id="safe-and-healthy">Safe and healthy</h2>
+<article id="freeze" data-scene="freeze"><h3>Freeze shield</h3><p>When a program runs away with the memory, it is stopped before the desktop locks up.</p></article>
+<article id="doctor" data-scene="doctor"><h3>mkos doctor</h3><p>Checks services, disk, memory, network and power, and says what to do about each problem.</p></article>
+<article id="harden" data-scene="harden"><h3>Firewall from the start</h3><p>Nothing on a shared network can reach in, and SSH only takes keys.</p></article>
+<article id="lock" data-scene="lock"><h3>Lock screen</h3><p>Quick, quiet, and it locks by itself after ten minutes away.</p><p class=k><kbd>Super</kbd> <kbd>L</kbd></p></article>
+<h2 class="fg" id="the-assistant">The assistant</h2>
+<article id="ask" data-scene="ask"><h3>Ask about your PC</h3><p>It takes real readings first, then answers. The model runs on your own GPU, offline.</p><p class=k><kbd>Super</kbd> <kbd>I</kbd></p></article>
+<article id="task" data-scene="task"><h3>Hand over a task</h3><p>It plans, works through your apps and checks each step, and asks before sending, buying or deleting. New, and coming with the next update.</p></article>
+</div><div class="fs"><div class="frame"><div class="os-host" id="os"></div></div><p class="now" aria-hidden="true"></p></div></div>
+<div class="fe"><h2>Now on your own PC.</h2><div class="cta"><a class="btn" href="../#get">Get MKOS</a><a class="btn alt" href="../try/">Try all of it</a></div><footer><span>MKOS, by Mehul Khanna. MIT licence.</span><span><a href="../">Home</a><a href="https://github.com/MrMehulkhanna/mkos/issues">Report a problem</a></span></footer></div>
+</main>
+<script src="../js/os.js" defer></script><script src="features.js" defer></script>
 </body>
 </html>
