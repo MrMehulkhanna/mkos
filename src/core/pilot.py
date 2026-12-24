@@ -320,6 +320,8 @@ class Task:
 
     def say(self, s: dict) -> str:
         a, i, t = s["action"], self._item(s) or {}, s.get("text", "")
+        if a == "command" and (m := re.fullmatch(r"mkdir(?: -p)? ['\"]?(~/.+?)['\"]?", t.strip())):
+            return f"make the folder {m[1]}"
         return {"open_app": f"open {t}", "open_site": f"go to {t}", "search_web": f"search the web for “{t}”",
                 "press": f"press “{i.get('name', '?')}”", "write": f"write “{t[:60]}” into “{i.get('name', '?')}”",
                 "write_enter": f"write “{t[:60]}” into “{i.get('name', '?')}” and press Enter", "key": f"press {t}",

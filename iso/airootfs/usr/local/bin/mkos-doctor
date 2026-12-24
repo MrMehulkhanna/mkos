@@ -12,7 +12,8 @@ Looks at: failed services, disk space and caches, memory protection and
 pressure, what keeps the NVIDIA GPU awake, power and battery, temperatures,
 the AI backend and its model server, network, updates waiting for a restart,
 the desktop (Hyprland config errors, shell memory, crashes) and security
-leftovers from the live USB. Nothing is changed without --fix.
+leftovers from the live USB, open ports and the firewall, and errors that
+repeat in the system log. Nothing is changed without --fix.
 """
 import glob, json, os, re, shutil, subprocess, sys, time
 
@@ -384,8 +385,77 @@ def check_security():
                 "systemctl disable --now sshd", root=True)
 
 
+def open_ports(ss_out):
+    """`ss -tulnH` → ports other computers could reach: {"tcp 22", …}. Loopback and
+    Tailscale's own addresses are left out."""
+    seen = set()
+    for l in ss_out.splitlines():
+        p = l.split()
+        if len(p) < 5:
+            continue
+        addr, _, port = p[4].rpartition(":")
+        addr = addr.strip("[]")
+        if addr.startswith("127.") or addr == "::1" or addr.endswith("%lo") or "tailscale" in addr or addr.startswith(("100.", "fd7a:", "224.", "ff")):
+            continue
+        # a program's own outgoing UDP sockets look like listeners: high ports on one address
+        if p[0] == "udp" and int(port) >= 32768 and addr not in ("0.0.0.0", "*", "::") or port == "41641":
+            continue
+        seen.add(f"{p[0]} {port}")
+    return seen
+
+
+def check_exposure():
+    if LIVE:
+        return
+    names = {"tcp 22": "SSH", "udp 5353": "device discovery", "udp 5355": "LLMNR name lookups", "tcp 5355": "LLMNR name lookups",
+             "tcp 631": "printing", "tcp 445": "file sharing", "tcp 5432": "PostgreSQL", "tcp 3306": "MySQL"}
+    found = sorted(open_ports(sh(["ss", "-tulnH"])[1]), key=lambda x: int(x.split()[1]))
+    text = ", ".join(f"{p} ({names[p]})" if p in names else p for p in found) or "nothing"
+    fw = any(sh(["systemctl", "is-active", u])[1] == "active" for u in ("mkos-firewall", "firewalld", "ufw", "nftables"))
+    risky = [p for p in found if p != "udp 5353"]
+    if fw or not risky:
+        add("ports", "Security", "ok", "Nothing on this PC can be reached from the network" if not risky else "The firewall is on", f"Listening: {text}")
+    else:
+        add("ports", "Security", "warn", "No firewall, and these can be reached from the network: " + ", ".join(names.get(p, p) for p in risky),
+            f"Listening: {text}. Everyone on the same Wi-Fi can try them.",
+            "Turn on the MKOS firewall (the direct cable, your hotspot and Tailscale keep working)", "mkos-harden", root=True)
+
+
+# ── the system log ───────────────────────────────────────────────────────────
+# Seen on most PCs and nothing anyone can fix from here.
+_HARMLESS = re.compile(r"ACPI|TDX|nl80211|duplicate name|random.seed|world accessible|^\s*$|dumped core", re.I)
+
+
+def log_groups(lines):
+    """journalctl -o json lines → [(times, program, message)], most frequent first."""
+    count = {}
+    for l in lines:
+        try:
+            d = json.loads(l)
+        except ValueError:
+            continue
+        m = d.get("MESSAGE")
+        if not isinstance(m, str) or _HARMLESS.search(m):
+            continue
+        k = (d.get("SYSLOG_IDENTIFIER") or "?", re.sub(r"\s+", " ", m)[:140])
+        count[k] = count.get(k, 0) + 1
+    return sorted(((n, *k) for k, n in count.items()), key=lambda x: -x[0])
+
+
+def check_log():
+    _, out, _ = sh(["journalctl", "-b", "-p", "3", "-n", "3000", "-o", "json", "--output-fields=MESSAGE,SYSLOG_IDENTIFIER", "--no-pager"], timeout=10)
+    g = log_groups(out.splitlines())
+    if not g:
+        add("log", "System", "ok", "No errors in the system log since this start")
+        return
+    loud = g[0][0] >= 50
+    add("log", "System", "warn" if loud else "info",
+        f"{g[0][1]} repeats the same error ({g[0][0]} times since this start)" if loud else f"{len(g)} kinds of errors in the system log since this start",
+        "\n".join(f"{n}× {who}: {m}" for n, who, m in g[:4]), "The program named there is the one to look at" if loud else "")
+
+
 CHECKS = [check_units, check_disk, check_updates, check_memory, check_gpu, check_power, check_temps,
-          check_ai, check_network, check_desktop, check_security]
+          check_ai, check_network, check_desktop, check_security, check_exposure, check_log]
 
 
 def run_fixes(ids):

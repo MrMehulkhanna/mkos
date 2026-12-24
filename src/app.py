@@ -12,6 +12,7 @@ from core.gateway import gate
 from core.perms import policy
 from core import auth
 from core.tools import exec as tools
+from core import audit as pc_audit
 from core import activity, router, providers, hardware, agent, pilot, rag
 from core.voice import transcribe as stt
 from adapters.local.llama import LlamaAdapter, boost_off, list_models, PROFILES, DEFAULT_MODEL
@@ -591,10 +592,24 @@ async def _pilot_stream(req: ChatRequest):
         yield _sse(str(e), "error")
     yield _sse({}, "done")
 
+async def _audit_stream(req: ChatRequest):
+    jid = activity.new_job("audit", req.message, mode="INSTANT")
+    yield _sse({"model": "", "mode": "INSTANT", "task": "audit", "reason": "measured, not guessed", "job": jid}, "meta")
+    yield _sse({"stage": "gather", "msg": "checking services, disk, memory, network, security and the log"}, "step")
+    try:
+        yield _sse(pc_audit.report(await pc_audit.findings()))
+        activity.end_job(jid)
+    except Exception as e:
+        activity.end_job(jid, ok=False, msg=str(e))
+        yield _sse(f"The check could not finish: {e}", "error")
+    yield _sse({}, "done")
+
 @app.post("/api/ask")
 async def ask(req: ChatRequest):
     if not req.images and _known_command(req.message):
         return StreamingResponse(_command_stream(req.message), media_type="text/event-stream")
+    if not req.images and pc_audit.wants(req.message):
+        return StreamingResponse(_audit_stream(req), media_type="text/event-stream")
     if not req.images and LOCAL and pilot.wants(req.message):
         return StreamingResponse(_pilot_stream(req), media_type="text/event-stream")
     if not req.images and _wants_action(req.message):
