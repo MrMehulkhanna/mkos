@@ -28,6 +28,8 @@ THREADS  = int(os.environ.get("AIOS_THREADS", max(2, min(8, (os.cpu_count() or 4
 # the desktop stops responding while an answer is generated
 THREADS_BATTERY = int(os.environ.get("AIOS_THREADS_BATTERY", max(2, THREADS // 2)))
 LOG = HOME / "logs" / "llama-server.log"
+# another model is asked for while one is answering: wait at most this long for it
+SWITCH_WAIT = 180
 # On battery an idle model gives the GPU back sooner, so a hybrid laptop's
 # NVIDIA GPU can power down between questions.
 IDLE_SEC_BATTERY = int(os.environ.get("AIOS_IDLE_UNLOAD_BATTERY", "30"))
@@ -198,7 +200,8 @@ class LlamaAdapter:
         self._proc:      asyncio.subprocess.Process | None = None
         self._loaded:    str | None = None
         self._last_used: float = 0.0
-        self._active = 0                  # requests streaming right now
+        self._active = 0                  # requests waiting or streaming right now
+        self._answering = 0               # of those, the ones the loaded model is answering
         self._lock = asyncio.Lock()
 
     def capabilities(self) -> Capability:
@@ -241,8 +244,16 @@ class LlamaAdapter:
                 and self._proc is not None
                 and self._proc.returncode is None
             ):
+                self._answering += 1
                 return  # already running, nothing to do
 
+            # another model is wanted: let the answers in progress finish first.
+            # Stopping the server under them broke whatever they were part of,
+            # a task half-way through its steps for example.
+            waited = time.time()
+            while self._answering > 0 and self._proc is not None and self._proc.returncode is None \
+                    and time.time() - waited < SWITCH_WAIT:
+                await asyncio.sleep(0.05)
             await self._unload()
             self._last_used = time.time()
             p = PROFILES[model]
@@ -311,6 +322,7 @@ class LlamaAdapter:
                         r = await c.get(f"http://127.0.0.1:{PORT}/health")
                         if r.status_code == 200:
                             self._loaded = model
+                            self._answering += 1
                             return
                     except Exception:
                         pass
@@ -336,7 +348,14 @@ class LlamaAdapter:
                 boost_off()                       # not awaited: this also runs when the request is cancelled
 
     async def _run(self, model: str, req: Request):
-        await self._ensure(model)
+        await self._ensure(model)                   # counts this request as being answered
+        try:
+            async for tok in self._stream(req):
+                yield tok
+        finally:
+            self._answering -= 1
+
+    async def _stream(self, req: Request):
         self._last_used = time.time()
 
         body = {
