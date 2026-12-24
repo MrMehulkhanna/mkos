@@ -148,7 +148,12 @@ def test_crashes_at_log_out_are_explained_and_real_ones_kept():
 
 def test_system_tools_do_not_start_in_the_backends_virtualenv(monkeypatch):
     import os, sys
-    monkeypatch.setenv("PATH", os.path.join(sys.prefix, "bin") + ":/usr/bin:/bin")
+    monkeypatch.setattr(sys, "prefix", "/opt/backend/.venv")
+    monkeypatch.setenv("PATH", "/opt/backend/.venv/bin:/usr/bin:/bin")
+    assert tools._clean_env()["PATH"] == "/usr/bin:/bin"
+    # run by the system's own Python there is no virtualenv to leave out
+    monkeypatch.setattr(sys, "prefix", sys.base_prefix)
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
     assert tools._clean_env()["PATH"] == "/usr/bin:/bin"
 
 

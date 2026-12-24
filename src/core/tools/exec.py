@@ -81,7 +81,7 @@ def _clean_env() -> Dict[str, str]:
         clean["PATH"] = "/usr/local/bin:/usr/bin:/bin"
     # not the backend's own virtualenv: system tools written in Python
     # (powerprofilesctl, …) would start with it and miss their modules
-    own = os.path.join(sys.prefix, "bin")
+    own = os.path.join(sys.prefix, "bin") if sys.prefix != sys.base_prefix else None
     clean["PATH"] = ":".join(d for d in clean["PATH"].split(":") if d and d != own) or "/usr/bin"
     return clean
 
