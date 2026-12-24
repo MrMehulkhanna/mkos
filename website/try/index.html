@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Try MKOS in your browser</title>
+<meta name="description" content="A working copy of the MKOS desktop in your browser. Move windows, open the launcher, change the wallpaper, give the assistant a task. Nothing to install.">
+<link rel="canonical" href="https://mrmehulkhanna.github.io/mkos/try/">
+<meta property="og:title" content="Try MKOS in your browser"><meta property="og:image" content="https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg">
+<meta name="theme-color" content="#1c0f26">
+<link rel="icon" type="image/svg+xml" href="../assets/mkos.svg">
+<link rel="stylesheet" href="../css/os.css">
+<style>
+html,body{margin:0;height:100%;background:#0b0d12;overflow:hidden}
+#os{position:fixed;inset:0;height:100dvh}
+.exit{position:fixed;z-index:99;left:14px;bottom:14px;display:flex;gap:8px;font:500 13px/1 "Inter",sans-serif}
+.exit a,.exit button{font:inherit;cursor:pointer;color:#edf2f7;text-decoration:none;background:rgba(12,14,21,.9);border:1px solid rgba(255,255,255,.14);border-radius:17px;height:34px;padding:0 14px;display:flex;align-items:center}
+.exit a:hover,.exit button:hover{background:#1f2532}
+@media(max-width:760px){#os{height:calc(100dvh - 46px)}.exit{left:8px;bottom:6px}.exit button{display:none}}
+</style>
+</head>
+<body>
+<main id="os"><noscript>This page is a working desktop and needs JavaScript. <a href="../features/">Read about every feature instead.</a></noscript></main>
+<nav class="exit"><a href="../">Back to the site</a><button type="button" id="fs">Full screen</button></nav>
+<script src="../js/os.js"></script>
+<script>
+const os = new MKOS(document.getElementById('os'), { base: '../', dock: true });
+window.os = os;
+const w = new URLSearchParams(location.search).get('w'); if (MKOS.WALLS[w]) os.wall(w);
+os.boot(() => { os.reset([{ app: 'term', d: { run: 'fetch' } }, { app: 'files', d: { dir: 'home' } }]); os.osd('star', 'It is all clickable. Drag the windows around.'); });
+document.getElementById('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); os.byHand = true; os.show('launcher'); } });
+</script>
+</body>
+</html>
