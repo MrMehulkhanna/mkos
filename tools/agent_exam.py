@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the task agent really get things done? Real tasks, real apps, checked by code.
 
-    ~/aios/.venv/bin/python tools/agent_exam.py [-v] [words of a task name …]
+    ~/aios/.venv/bin/python tools/agent_exam.py [-v] [--model=ID] [words of a task name …]
 
 Runs in an invisible desktop of its own (tools/test-desktop.sh), so it never
 touches the windows or files of whoever is using the PC. Web pages come from a
@@ -25,6 +25,7 @@ from core import activity, pilot                           # noqa: E402
 from core.tools import exec as tools                       # noqa: E402
 
 VERBOSE = "-v" in sys.argv
+MODEL = next((a[8:] for a in sys.argv if a.startswith("--model=")), "")
 PORT, seen = 8797, []                                      # seen = what the pages reported back
 AUTH = {"Authorization": "Bearer " + (HOME / "config/aios.token").read_text().strip()}
 PAGES = {
@@ -54,7 +55,10 @@ class Page(http.server.BaseHTTPRequestHandler):
 
 async def warm():
     async with httpx.AsyncClient(timeout=120) as c:
-        await c.post("http://127.0.0.1:8778/api/chat", headers=AUTH, json={"message": "hi", "conversation_id": "exam-warm", "max_tokens": 2})
+        if MODEL:                                              # --model=ID: compare models without changing the selected one
+            await c.post("http://127.0.0.1:8778/v1/chat/completions", headers=AUTH, json={"model": MODEL, "max_tokens": 2, "messages": [{"role": "user", "content": "hi"}]})
+        else:
+            await c.post("http://127.0.0.1:8778/api/chat", headers=AUTH, json={"message": "hi", "conversation_id": "exam-warm", "max_tokens": 2})
 
 
 class Model:

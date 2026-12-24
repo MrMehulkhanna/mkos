@@ -10,7 +10,9 @@ import "root:/components"
 // a scaled picture of its screen with each window shown live, where it really
 // sits, so you see what is happening in it, not just its title. Click a
 // window to go straight to it, empty space to switch to that workspace, the
-// last tile for a fresh one. Capture runs only while the overview is open.
+// last tile for a fresh one. Drag a window onto another tile to move it there:
+// an app, or a video that keeps playing, to another workspace or screen.
+// Capture runs only while the overview is open.
 OverlayWindow {
     id: win
     name: "ws"
@@ -29,11 +31,40 @@ OverlayWindow {
         (height * 0.72 - (rows - 1) * (gap + 30)) / rows / aspect)
     readonly property real tileH: tileW * aspect
 
+    // the window being dragged: { address, title, wayland, w, h }, and where
+    property var  carried: null
+    property real carryX: 0
+    property real carryY: 0
+    property int  over: -1                          // the tile under it
+    readonly property bool manyScreens: Hyprland.monitors.values.length > 1
+
+    function carry(px, py) {
+        carryX = px; carryY = py
+        over = -1
+        for (let i = 0; i < tiles.count; i++) {
+            const t = tiles.itemAt(i), q = t ? t.tile.mapFromItem(carryLayer, px, py) : null
+            if (q && q.x >= 0 && q.y >= 0 && q.x <= t.tile.width && q.y <= t.tile.height) { over = i; return }
+        }
+    }
+    function drop() {
+        const c = carried, to = over >= 0 ? slots[over] : null
+        carried = null; over = -1
+        if (!c || !to || to.id === c.from) return
+        HyprOpts.dispatch(`hl.dsp.window.move({ workspace = ${to.id}, follow = false, window = "address:${c.address}" })`)
+        settle.restart()
+    }
+    // Hyprland needs a moment before it reports the window's new place
+    Timer { id: settle; interval: 160; onTriggered: { Hyprland.refreshWorkspaces(); Hyprland.refreshToplevels(); rebuilt.restart() } }
+    Timer { id: rebuilt; interval: 120; onTriggered: if (win.open) win.build() }
+    onOpenChanged: if (!open) { carried = null; over = -1 }
+
     function build() {
         const focusedId = Hyprland.focusedWorkspace ? Hyprland.focusedWorkspace.id : 1
         const used = {}
+        // what each screen shows now, even when it is empty: a place to drop
+        const shown = Hyprland.monitors.values.map(m => m.activeWorkspace ? m.activeWorkspace.id : 0)
         for (const w of Hyprland.workspaces.values)
-            if (w.id > 0 && w.id <= 12 && (w.toplevels.values.length > 0 || w.id === focusedId)) used[w.id] = w
+            if (w.id > 0 && w.id <= 12 && (w.toplevels.values.length > 0 || w.id === focusedId || shown.includes(w.id))) used[w.id] = w
         const out = Object.keys(used).map(Number).sort((a, b) => a - b)
             .map(id => ({ id: id, ws: used[id], focused: id === focusedId, fresh: false }))
         let fresh = 1
@@ -63,9 +94,12 @@ OverlayWindow {
             rowSpacing: win.gap
 
             Repeater {
+                id: tiles
                 model: win.slots
                 Column {
                     id: slot
+                    property alias tile: screenTile
+                    readonly property bool target: win.over === index && win.carried !== null && win.carried.from !== modelData.id
                     required property var modelData
                     required property int index
                     spacing: 8
@@ -80,10 +114,10 @@ OverlayWindow {
                         radius: Theme.radiusMd
                         clip: true
                         color: slot.modelData.fresh ? "transparent" : Theme.alpha(Theme.bg, 0.92)
-                        border.width: slot.modelData.focused ? 2 : 1
-                        border.color: slot.modelData.focused ? Theme.accent
+                        border.width: slot.target ? 3 : slot.modelData.focused ? 2 : 1
+                        border.color: slot.target || slot.modelData.focused ? Theme.accent
                             : tileHover.hovered ? Theme.alpha(Theme.text, 0.45) : Theme.alpha(Theme.text, 0.14)
-                        scale: tileHover.hovered ? 1.025 : 1
+                        scale: slot.target ? 1.05 : tileHover.hovered && !win.carried ? 1.025 : 1
                         Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
                         Behavior on border.color { ColorAnimation { duration: Theme.fast } }
                         HoverHandler { id: tileHover }
@@ -103,8 +137,12 @@ OverlayWindow {
                                 required property var modelData
                                 readonly property var ipc: modelData.lastIpcObject || ({})
                                 readonly property var m: modelData.monitor ? modelData.monitor.lastIpcObject : null
-                                readonly property real sx: screenTile.width / win.monW
-                                readonly property real sy: screenTile.height / win.monH
+                                // measured against its own screen, which may be another size
+                                readonly property real sx: screenTile.width / (m ? m.width / (m.scale || 1) : win.monW)
+                                readonly property real sy: screenTile.height / (m ? m.height / (m.scale || 1) : win.monH)
+                                readonly property string address: ipc.address || ("0x" + String(modelData.address).replace(/^0x/, ""))
+                                opacity: win.carried && win.carried.address === address ? 0.3 : 1
+                                Behavior on opacity { NumberAnimation { duration: Theme.fast } }
                                 visible: !!(ipc.at && ipc.size)
                                 x: visible ? (ipc.at[0] - (m ? m.x : 0)) * sx : 0
                                 y: visible ? (ipc.at[1] - (m ? m.y : 0)) * sy : 0
@@ -138,11 +176,30 @@ OverlayWindow {
                                     font.family: Theme.font; font.pixelSize: Theme.fontXs
                                 }
                                 MouseArea {
+                                    id: grab
+                                    property real downX: 0
+                                    property real downY: 0
+                                    property bool moved: false
                                     anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
+                                    preventStealing: true
+                                    cursorShape: moved ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                                    onPressed: m => { moved = false; downX = m.x; downY = m.y }
+                                    onPositionChanged: m => {
+                                        if (!pressed) return
+                                        if (!moved && Math.hypot(m.x - downX, m.y - downY) < 8) return
+                                        if (!moved) {
+                                            moved = true
+                                            win.carried = { address: winTile.address, title: winTile.modelData.title || "", wayland: winTile.modelData.wayland,
+                                                            w: winTile.width, h: winTile.height, from: slot.modelData.id }
+                                        }
+                                        const q = mapToItem(carryLayer, m.x, m.y)
+                                        win.carry(q.x, q.y)
+                                    }
+                                    onReleased: if (moved) win.drop()
+                                    onCanceled: { win.carried = null; win.over = -1 }
                                     onClicked: {
-                                        const a = winTile.ipc.address || ("0x" + String(winTile.modelData.address).replace(/^0x/, ""))
-                                        HyprOpts.dispatch(`hl.dsp.focus({ window = "address:${a}" })`)
+                                        if (moved) return
+                                        HyprOpts.dispatch(`hl.dsp.focus({ window = "address:${winTile.address}" })`)
                                         Shell.closeAll()
                                     }
                                 }
@@ -176,7 +233,8 @@ OverlayWindow {
                             anchors.verticalCenter: parent.verticalCenter
                         }
                         Text {
-                            text: slot.modelData.fresh ? "New workspace" : "Workspace " + slot.modelData.id
+                            text: (slot.modelData.fresh ? "New workspace" : "Workspace " + slot.modelData.id)
+                                + (win.manyScreens && slot.modelData.ws && slot.modelData.ws.monitor ? "  ·  " + slot.modelData.ws.monitor.name : "")
                             color: Theme.text
                             font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold
                         }
@@ -195,9 +253,44 @@ OverlayWindow {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Click a window to open it  ·  Esc to close"
+            text: win.manyScreens ? "Drag a window to another workspace or screen  ·  Click to open  ·  Esc to close"
+                                  : "Drag a window to another workspace  ·  Click to open  ·  Esc to close"
             color: Theme.text2
             font.family: Theme.font; font.pixelSize: Theme.fontXs
+        }
+    }
+
+    Item {
+        id: carryLayer
+        anchors.fill: parent
+        z: 10
+        Rectangle {
+            visible: win.carried !== null
+            width: win.carried ? win.carried.w * 0.72 : 0
+            height: win.carried ? win.carried.h * 0.72 : 0
+            x: win.carryX - width / 2
+            y: win.carryY - height / 2
+            radius: 8
+            clip: true
+            color: Theme.surface2
+            border.width: 2; border.color: Theme.accent
+            ScreencopyView {
+                id: carriedLive
+                anchors { fill: parent; margins: 2 }
+                captureSource: win.carried ? win.carried.wayland : null
+                live: win.carried !== null
+                paintCursor: false
+            }
+            Text {
+                visible: !carriedLive.hasContent
+                anchors.centerIn: parent
+                width: parent.width - 12
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                text: win.carried ? win.carried.title : ""
+                color: Theme.text2
+                font.family: Theme.font; font.pixelSize: Theme.fontXs
+            }
         }
     }
 }

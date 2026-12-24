@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "root:/Config"
 
 // Live Hyprland options (read via hyprctl getoption, written via keyword).
 Singleton {
