@@ -8,6 +8,8 @@ import "windows"
 ShellRoot {
     // Ambient background layer — 3 drifting glow orbs, reacts to CPU/mem/time.
     Variants { model: Quickshell.screens; AmbientLayer {} }
+    // the home screen: apps, files and widgets on the wallpaper of the first screen
+    Variants { model: [Quickshell.screens[0]]; HomeLayer {} }
     Variants { model: Quickshell.screens; TopBar {} }
     Variants {
         model: Settings.dockAllScreens ? Quickshell.screens : [Quickshell.screens[0]]

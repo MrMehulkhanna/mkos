@@ -16,3 +16,4 @@ singleton Battery 1.0 Battery.qml
 singleton Modes 1.0 Modes.qml
 singleton Share 1.0 Share.qml
 singleton Updates 1.0 Updates.qml
+singleton Home 1.0 Home.qml

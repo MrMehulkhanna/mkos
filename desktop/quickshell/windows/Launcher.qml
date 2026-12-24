@@ -83,6 +83,10 @@ OverlayWindow {
 
     function activate(i) {
         const r = results[i]
+        if (Home.picking) {                         // opened from the home screen to choose an app for it
+            if (r && r.kind === "app") { Home.add("app", r.entry.id); Shell.closeAll() }
+            return
+        }
         if (!r) {
             if (mode === "control") { Aios.control(query.slice(1)); Shell.open("ai") }
             else if (mode === "ask") { Aios.send(query.slice(1)); Shell.open("ai") }
@@ -154,7 +158,7 @@ OverlayWindow {
                 Text {
                     anchors.fill: parent; verticalAlignment: Text.AlignVCenter
                     visible: !input.text
-                    text: "Search apps  ·  > control PC  ·  ? ask AI"
+                    text: Home.picking ? "Which app goes on the home screen?" : "Search apps  ·  > control PC  ·  ? ask AI"
                     color: Theme.muted; font: input.font
                 }
                 Keys.onDownPressed: list.currentIndex = Math.min(list.count - 1, list.currentIndex + 1)
@@ -250,15 +254,19 @@ OverlayWindow {
                 }
                 Text {
                     anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
-                    text: win.confirmIndex === index ? "Enter again to confirm" : index === list.currentIndex ? "↵" : ""
+                    text: win.confirmIndex === index ? "Enter again to confirm" : rowMa.containsMouse && modelData.kind === "app" && !Home.picking ? "right-click: home screen" : index === list.currentIndex ? "↵" : ""
                     color: win.confirmIndex === index ? Theme.yellow : Theme.muted
                     font.family: Theme.font; font.pixelSize: Theme.fontXs
                 }
                 MouseArea {
                     id: rowMa
                     anchors.fill: parent; hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onEntered: list.currentIndex = index
-                    onClicked: win.activate(index)
+                    onClicked: m => {
+                        if (m.button === Qt.LeftButton) win.activate(index)
+                        else if (modelData.kind === "app") { Home.add("app", modelData.entry.id); Shell.closeAll() }     // right-click: onto the home screen
+                    }
                 }
             }
         }

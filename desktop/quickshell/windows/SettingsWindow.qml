@@ -342,6 +342,8 @@ OverlayWindow {
                 Segmented { options: [{ value: 0, label: "Off" }, { value: 0.7, label: "Snappy" }, { value: 1, label: "Normal" }, { value: 1.5, label: "Slow" }]; value: Settings.animations; onSelected: v => Settings.animations = v } }
             SettingRow { label: "Window animations"; description: "Smooth motion when windows open, close and move"
                 Toggle { checked: HyprOpts.animations; onToggled: v => HyprOpts.set("animations:enabled", v ? 1 : 0) } }
+            SettingRow { label: "Home screen items"; description: "Apps, files and widgets on the wallpaper. Right-click the wallpaper to add some."
+                Toggle { checked: Settings.homeVisible; onToggled: v => Settings.homeVisible = v } }
             SettingRow { label: "Ambient glow"; description: "Soft light behind windows that follows the time of day. Pauses on battery and under fullscreen apps."
                 Toggle { checked: Settings.ambientEnabled; onToggled: v => Settings.ambientEnabled = v } }
         }

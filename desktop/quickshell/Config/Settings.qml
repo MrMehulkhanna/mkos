@@ -24,6 +24,8 @@ Singleton {
     property alias ambientEnabled: s.ambientEnabled
     property alias dockAllScreens: s.dockAllScreens
     property alias dockFavorites:  s.dockFavorites
+    property alias homeVisible:    s.homeVisible
+    property alias homeItems:      s.homeItems      // what is on the home screen (Services/Home.qml)
     property alias barStats:       s.barStats
     property alias wallpaper:      s.wallpaper
     property alias liveOnBattery:  s.liveOnBattery
@@ -73,6 +75,8 @@ Singleton {
             property var dockFavorites: [
                 "firefox", "kitty", "thunar"
             ]
+            property bool   homeVisible: true
+            property var    homeItems: []
             property string barStats: "auto"           // auto | on | off
             property string wallpaper: ""
             property bool   focusFollowsMouse: false
