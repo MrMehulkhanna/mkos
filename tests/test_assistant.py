@@ -196,3 +196,13 @@ def test_log_names_a_model_confuses_are_explained():
     ("mkdir ~/x ~/.ssh2", "confirm"), ("mkdir -p ~/a && rm ~/b", "confirm"), ("mkdir -m 777 ~/x", "confirm")])
 def test_new_folders_in_home_need_no_approval(cmd, tier):
     assert policy.classify(cmd)[0] == tier
+
+
+def test_commands_use_a_model_that_is_downloaded(monkeypatch):
+    # after a restart nothing is loaded; the default model may never have been downloaded
+    ids = list(backend.PROFILES)[:3]
+    monkeypatch.setattr(backend, "LOCAL", None)
+    monkeypatch.setattr(backend, "list_models", lambda: [{"id": i, "available": i == ids[1]} for i in ids])
+    for chosen in ("auto", ids[1], "openrouter/x"):
+        monkeypatch.setattr(backend, "selected_model", lambda c=chosen: c)
+        assert backend._local_model() == ids[1]

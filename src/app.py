@@ -333,7 +333,16 @@ async def _steps(text: str, jid: str, model: str):
 
 def _local_model() -> str:
     # routing/classification is ALWAYS local — never spend cloud tokens on it
-    return LOCAL._loaded if LOCAL and LOCAL._loaded in PROFILES else DEFAULT_MODEL
+    if LOCAL and LOCAL._loaded in PROFILES:
+        return LOCAL._loaded
+    # nothing loaded (after a restart, or idle): the chosen one, or the best that is
+    # really downloaded. The default may not be: then every spoken command failed.
+    here = [m for m in list_models() if m["available"]]
+    chosen = selected_model()
+    if any(m["id"] == chosen for m in here):
+        return chosen
+    best = max(here, key=lambda m: (PROFILES[m["id"]].get("quality", 0), not PROFILES[m["id"]].get("vision")), default=None)
+    return best["id"] if best else DEFAULT_MODEL
 
 @app.post("/api/tool/propose")
 async def tool_propose(req: ToolRequest):
