@@ -211,6 +211,10 @@ def _h_window_to_ws(m, manifest):
     _run(["hyprctl", "dispatch", f"hl.dsp.window.move({{ workspace = {ws} }})"])
     return f"Moved to workspace {ws}"
 
+def _h_stop(m, manifest):
+    n = _api("/api/stop", {})["stopped"]
+    return "Stopped" if n else "Nothing is running"
+
 def _h_time(m, manifest):
     return time.strftime("It's %H:%M, %A %-d %B")
 
@@ -375,7 +379,7 @@ HANDLERS = {
     "status_gpu": _safe(_h_status_gpu), "status_cpu": _safe(_h_status_cpu), "status_mem": _safe(_h_status_mem),
     "status_bat": _safe(_h_status_bat), "status_disk": _safe(_h_status_disk), "status_temp": _safe(_h_status_temp),
     "perf_mode": _safe(_h_perf_mode), "svc": _h_svc, "dev_env": _h_dev_env, "panel": _h_panel,
-    "open_installed": _h_open_installed, "action": _h_action, "window_to_ws": _h_window_to_ws, "time": _h_time,
+    "open_installed": _h_open_installed, "action": _h_action, "window_to_ws": _h_window_to_ws, "time": _h_time, "stop": _safe(_h_stop),
 }
 
 
@@ -491,11 +495,15 @@ def route(transcript: str) -> dict:
         if text in CONFIRM_WORDS and pending.get("token"):
             _clear_pending()                        # a command the AI proposed; the backend holds it
             try:
-                r = _api("/api/tool/exec", {"token": pending["token"]}, timeout=60)
+                r = _api("/api/tool/exec", {"token": pending["token"]}, timeout=300)
             except Exception as e:
                 r = {"executed": False, "output": str(e)[:80]}
             out = (r.get("output") or "").strip().splitlines()
             reply = "Done" if r.get("executed") and not r.get("rc") else "That didn't work" + (f": {out[0][:120]}" if out else "")
+            if r.get("pending"):                    # a longer task, now at its next question
+                reply = f"{r['pending']['cmd']}\n{arm_token(r['pending']['cmd'], r['pending']['token'])}"
+            elif r.get("executed") and len(out) > 1:
+                reply = out[-1][:400]               # a task ends with its answer
             _audit({"transcript": transcript, "kind": "confirmed_ai_command", "command_id": r.get("cmd", ""), "reply": reply})
             return {"kind": "command", "reply": reply, "spoken": reply, "executed": bool(r.get("executed"))}
         if text in CONFIRM_WORDS:

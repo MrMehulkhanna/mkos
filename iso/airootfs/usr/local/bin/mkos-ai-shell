@@ -51,7 +51,7 @@ def api(path: str, data=None):
     req = urllib.request.Request(BASE + path, data=body,
         method="POST" if body else "GET",
         headers={**_AUTH, "Content-Type": "application/json"} if body else dict(_AUTH))
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with urllib.request.urlopen(req, timeout=300) as r:
         return r.read().decode()
 
 
@@ -66,6 +66,9 @@ def approve(p: dict) -> str:
         api("/api/tool/cancel", {"token": p.get("token", "")})
         return "Not run."
     r = json.loads(api("/api/tool/exec", {"token": p.get("token", "")}))
+    if r.get("pending"):                            # a longer task, now at its next question
+        print(r.get("output", ""))
+        return approve(r["pending"])
     return (r.get("output") or "Done.") if r.get("executed") else f"Not run: {r.get('output')}"
 
 

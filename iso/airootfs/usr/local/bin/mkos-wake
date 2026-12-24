@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# mkos-wake — what happens when the PC wakes up (hypridle's after_sleep_cmd).
+#
+# Turns the screen on, then watches for a minute. Some USB disks wake a PC a few
+# seconds after it falls asleep. Nobody is there, the idle timer has already
+# fired, and it would stay on, locked, until the battery is empty. So: still
+# locked and not one key or pointer move in that minute → back to sleep.
+# It gives up after five times in an hour, and leaves a line in the log.
+RUN=${XDG_RUNTIME_DIR:-/tmp}
+LOG=$RUN/mkos-wake.log
+if [ "${1:-}" = again ]; then
+    pidof hyprlock >/dev/null || exit 0
+    [ "$(awk -v t="$(date +%s)" '$1 > t - 3600 && $2 == "again"' "$LOG" 2>/dev/null | wc -l)" -lt 5 ] || exit 0
+    echo "$(date +%s) again" >>"$LOG"
+    logger -t mkos-wake "woke up with nobody there: back to sleep"
+    exec systemctl suspend
+fi
+hyprctl dispatch 'hl.dsp.dpms({action = "on"})' >/dev/null 2>&1
+exec 9>"$RUN/mkos-wake.lock"
+flock -n 9 || exit 0
+echo "$(date +%s) woke" >>"$LOG"
+cat >"$RUN/mkos-wake.conf" <<CONF
+listener {
+    timeout = 60
+    on-timeout = $(readlink -f "$0") again
+}
+CONF
+# a watcher of its own: the running hypridle has already fired and stays quiet until a key is pressed
+timeout 64 hypridle -c "$RUN/mkos-wake.conf" >/dev/null 2>&1 9>&-
+exit 0

@@ -7,6 +7,13 @@
   },
   "commands": [
     {
+      "id": "stop_task",
+      "pattern": "^(stop( it| that| task| this| everything| working)?|cancel (task|that|it))$",
+      "tier": "auto",
+      "handler": "stop",
+      "description": "stop what the assistant is doing"
+    },
+    {
       "id": "volume_set",
       "pattern": "^(set )?volume (to )?(\\d+)%?$",
       "tier": "auto",

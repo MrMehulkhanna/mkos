@@ -654,6 +654,12 @@ if [ -d "$SRC_REPO/iso/airootfs/usr/local/bin" ]; then
         if [ "$EUID" -eq 0 ]; then rm -f /etc/udev/rules.d/80-mkos-nvidia-pm.rules
         else sudo rm -f /etc/udev/rules.d/80-mkos-nvidia-pm.rules; fi
     fi
+    # only takes effect where NVIDIA's service exists
+    if [ -d "$SRC_REPO/iso/airootfs/etc/systemd/system/nvidia-powerd.service.d" ]; then
+        copy_tree_sudo "$SRC_REPO/iso/airootfs/etc/systemd/system/nvidia-powerd.service.d" /etc/systemd/system/nvidia-powerd.service.d
+        if [ "$EUID" -eq 0 ]; then systemctl daemon-reload 2>/dev/null || true
+        elif command -v sudo >/dev/null 2>&1; then sudo systemctl daemon-reload 2>/dev/null || true; fi
+    fi
     if [ -d "$SRC_REPO/iso/airootfs/etc/udev/rules.d" ]; then
         copy_tree_sudo "$SRC_REPO/iso/airootfs/etc/udev/rules.d" /etc/udev/rules.d
         if [ "$EUID" -eq 0 ]; then

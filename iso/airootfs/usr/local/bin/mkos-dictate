@@ -171,7 +171,7 @@ def ask_ai(text):
     req = urllib.request.Request(f"{API}/api/ask", data=json.dumps({"message": text, "conversation_id": "voice-session"}).encode(),
                                  headers={**_AUTH, "Content-Type": "application/json"})
     out, event, pending = [], "", None
-    with urllib.request.urlopen(req, timeout=180) as r:
+    with urllib.request.urlopen(req, timeout=300) as r:
         for raw in r:
             line = raw.decode().rstrip("\n")
             if line.startswith("event: "):
@@ -185,6 +185,17 @@ def ask_ai(text):
                 elif event in ("", "error") and isinstance(d, str):
                     out.append(d)
     return "".join(out).strip(), pending
+
+
+def stop_tasks():
+    """Super+X, or Super+T while it works: end whatever the assistant is doing."""
+    try:
+        req = urllib.request.Request(f"{API}/api/stop", data=b"{}", headers={**_AUTH, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            n = json.loads(r.read())["stopped"]
+        note("Stopped" if n else "Nothing to stop", "The assistant ended what it was doing." if n else "The assistant is not doing anything.")
+    except OSError:
+        note("The AI is off", "There is nothing to stop.")
 
 
 def control(heard):
@@ -383,6 +394,9 @@ def main(argv):
     if verb == "status":
         print(st["state"])
         return 0
+    if verb == "stop-task":
+        stop_tasks()
+        return 0
     if verb == "cancel":
         stop_recorder()
         set_state("idle", st.get("mode", "text"))
@@ -402,6 +416,8 @@ def main(argv):
         if st["state"] == "listening":
             return finish(st.get("mode", mode)) if verb == "toggle" else 0
         if st["state"] in ("working", "speaking"):
+            if mode == "control":                  # pressed again while it works: enough
+                stop_tasks()
             return 0                               # still typing the last one
         return start(mode)
     print(__doc__.strip(), file=sys.stderr)

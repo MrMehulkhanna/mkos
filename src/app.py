@@ -12,7 +12,7 @@ from core.gateway import gate
 from core.perms import policy
 from core import auth
 from core.tools import exec as tools
-from core import activity, router, providers, hardware, agent, rag
+from core import activity, router, providers, hardware, agent, pilot, rag
 from core.voice import transcribe as stt
 from adapters.local.llama import LlamaAdapter, boost_off, list_models, PROFILES, DEFAULT_MODEL
 
@@ -374,9 +374,24 @@ class ToolToken(BaseModel):
 
 @app.post("/api/tool/exec")
 async def tool_exec(t: ToolToken):
+    task = pilot.claim(t.token)
+    if task:                                        # a task that waited for this OK: carry on to its end, or to the next question
+        what, out, pending, ok = task.held["_say"], [], None, False
+        async for ev in _pilot_events(task, task.goal):
+            out.append(_pilot_text(ev))
+            ok = ev.get("ok", ok)
+            if ev["kind"] == "approve":
+                pending = {"cmd": ev["cmd"], "token": ev["token"], "reason": ev["reason"], "tier": "confirm"}
+        return {"executed": ok or bool(pending), "output": "".join(out).strip(), "cmd": what, "rc": 0 if ok else 1, "pending": pending}
     r = await tools.execute(t.token)
     activity.emit(None, "executed" if r.get("executed") else "error", r.get("cmd") or r.get("output", ""))
     return r
+
+@app.post("/api/stop")
+async def stop_everything():
+    """The Stop key, and a spoken "stop": whatever the assistant is doing ends now."""
+    ids = list(activity.jobs)
+    return {"stopped": sum(activity.cancel_job(j) for j in ids)}
 
 @app.post("/api/jobs/{jid}/cancel")
 async def job_cancel(jid: str):
@@ -389,7 +404,7 @@ async def job_cancel(jid: str):
 @app.post("/api/tool/cancel")
 def tool_cancel(t: ToolToken):
     activity.emit(None, "cancelled", "user cancelled a proposed command")
-    return {"cancelled": tools.cancel(t.token)}
+    return {"cancelled": pilot.refuse(t.token) or tools.cancel(t.token)}
 
 # ── chat ────────────────────────────────────────────────────────────────
 class ChatRequest(BaseModel):
@@ -529,10 +544,50 @@ async def _action_stream(req: ChatRequest):
                    "brightness, control music, make folders, search the web, and check what is wrong with this PC.")
     yield _sse({}, "done")
 
+async def _pilot_events(task: pilot.Task, title: str):
+    """Run a task as a job that shows in the activity feed and can be stopped."""
+    task.jid = activity.new_job("task", title, model=task.model, mode="LOCAL")
+    ok = False
+    try:
+        async for ev in task.run():
+            if ev["kind"] == "plan": activity.emit(task.jid, "generate", "plan: " + " → ".join(ev["steps"]))
+            if ev["kind"] == "approve": activity.emit(task.jid, "approval", ev["cmd"])
+            ok = ev.get("ok", ok) or ev["kind"] == "approve"
+            yield ev
+    except activity.Cancelled:
+        yield {"kind": "end", "ok": False, "text": "⏹ Stopped. " + task.summary()}
+    finally:
+        activity.end_job(task.jid, ok=ok)
+
+def _pilot_text(ev: dict) -> str:
+    if ev["kind"] == "plan":
+        return "Plan: " + " → ".join(ev["steps"]) + "\n\n"
+    if ev["kind"] == "step":
+        return ("✓ " if ev["ok"] else "✗ ") + ev["what"] + ("" if ev["ok"] else f" ({ev['happened']})") + "\n"
+    return "\n" + ev["text"] if ev["kind"] == "end" else "This step needs your OK first."
+
+async def _pilot_stream(req: ChatRequest):
+    goal, model = pilot.goal(req.message), _local_model()
+    task = pilot.Task(goal, LOCAL, model, "")
+    started = False
+    try:
+        async for ev in _pilot_events(task, goal):
+            if not started:                         # the job id, for the Stop button
+                started = True
+                yield _sse({"model": model, "mode": "LOCAL", "task": "task", "reason": "doing it step by step", "job": task.jid}, "meta")
+            if ev["kind"] == "approve":
+                yield _sse({"cmd": ev["cmd"], "token": ev["token"], "reason": ev["reason"], "tier": "confirm"}, "pending")
+            yield _sse(_pilot_text(ev))
+    except Exception as e:
+        yield _sse(str(e), "error")
+    yield _sse({}, "done")
+
 @app.post("/api/ask")
 async def ask(req: ChatRequest):
     if not req.images and _known_command(req.message):
         return StreamingResponse(_command_stream(req.message), media_type="text/event-stream")
+    if not req.images and LOCAL and pilot.wants(req.message):
+        return StreamingResponse(_pilot_stream(req), media_type="text/event-stream")
     if not req.images and _wants_action(req.message):
         return StreamingResponse(_action_stream(req), media_type="text/event-stream")
     cls = router.classify(req.message)

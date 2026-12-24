@@ -11,6 +11,7 @@ class Request:
     fanout:      bool  = False   # ONLY the "Ask Multiple" button sets this True
     think:       bool  = False   # reasoning mode (Qwen3 <think>); slow, off by default
     images:      list  = field(default_factory=list)   # local file paths attached to the last user turn
+    schema:      dict | None = None  # the answer must be JSON of this shape (local models only)
 
 @dataclass
 class Capability:

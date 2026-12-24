@@ -221,6 +221,19 @@ echo "PROJ|$(hyprctl -j monitors all 2>/dev/null | tr '\n' ' ')"`]
         Settings.idleMode = mode
         applyIdle()
     }
+    // the times the settings page shows are worked out here, so the text can't drift from what runs
+    function idleTimes() {
+        const sleep = Settings.sleepTimeout > 0 ? Settings.sleepTimeout * 60 : 0
+        return { sleep: sleep,
+                 dim: sleep ? Math.max(30, Math.min(240, Math.round(sleep * 0.4))) : 240,
+                 lock: sleep ? Math.max(60, Math.min(600, Math.round(sleep * 0.7))) : 600,
+                 off: sleep ? Math.max(90, Math.min(sleep - 30, Math.round(sleep * 0.85))) : 660 }
+    }
+    function idleText(screenOff) {
+        const t = idleTimes(), mins = s => s < 90 ? s + " s" : Math.round(s / 60) + " min"
+        return "Dims after " + mins(t.dim) + ", locks after " + mins(t.lock)
+             + (screenOff ? ", turns the screen off after " + mins(t.off) : "") + (t.sleep ? ", sleeps after " + mins(t.sleep) : ", never sleeps") + "."
+    }
     function applyIdle() {
         const m = Settings.idleMode
         const sleepMins = Settings.sleepTimeout
@@ -230,17 +243,14 @@ echo "PROJ|$(hyprctl -j monitors all 2>/dev/null | tr '\n' ' ')"`]
             careLater.start()
             return
         }
-        const sleepSec = sleepMins > 0 ? sleepMins * 60 : 0
         const isScreenOff = m === "screenoff"
-        const lockSec = sleepSec > 0 ? Math.max(60, Math.min(600, Math.round(sleepSec * 0.7))) : 600
-        const dimSec = sleepSec > 0 ? Math.max(30, Math.min(240, Math.round(sleepSec * 0.4))) : 240
-        const offSec = sleepSec > 0 ? Math.max(90, Math.min(sleepSec - 30, Math.round(sleepSec * 0.85))) : 660
+        const { sleep: sleepSec, lock: lockSec, dim: dimSec, off: offSec } = idleTimes()
 
         let confLines = [
             "general {",
             "    lock_cmd = pidof hyprlock || hyprlock",
             "    before_sleep_cmd = loginctl lock-session",
-            "    after_sleep_cmd = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'",
+            "    after_sleep_cmd = mkos-wake",
             "    ignore_dbus_inhibit = false",
             "}",
             "",

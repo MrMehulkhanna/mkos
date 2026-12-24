@@ -349,6 +349,8 @@ class LlamaAdapter:
                 *attach_images(req.messages, req.images),
             ],
         }
+        if req.schema:                              # enforced while generating, so it always parses
+            body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": req.schema}}
         async with httpx.AsyncClient(timeout=httpx.Timeout(None, connect=5)) as c:
             async with c.stream(
                 "POST",

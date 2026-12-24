@@ -620,13 +620,13 @@ OverlayWindow {
                     SettingRow {
                         visible: Display.hasOled
                         label: "Burn-in protection  ★ recommended"
-                        description: "Dims after 4 min (wakes instantly), locks after 12, suspends on battery after 25. Never blanks the panel. This protects the panel from burn-in — it does not change colour; the rows above do."
+                        description: Display.idleText(false) + " Never blanks the panel: this protects it from burn-in and does not change colour; the rows above do."
                         Toggle { checked: Display.hypridleOn; onToggled: v => Display.setIdle(v ? "oled" : "off") }
                     }
                     SettingRow {
                         visible: !Display.hasOled
                         label: "Screen off when idle"
-                        description: "Dims after 5 min, locks after 10, turns the screen off after 11, and on battery suspends after 25. Stays on after a restart."
+                        description: Display.idleText(true) + " Stays on after a restart."
                         Toggle { checked: Display.hypridleOn; onToggled: v => Display.setIdle(v ? "screenoff" : "off") }
                     }
                 }
@@ -1193,7 +1193,8 @@ OverlayWindow {
                         spacing: 6
                         Btn { visible: modelData.connected; icon: "x"; label: "Disconnect"; onClicked: modelData.disconnect() }
                         Btn { visible: !modelData.connected && modelData.paired; icon: "check"; label: "Connect"; onClicked: modelData.connect() }
-                        Btn { visible: !modelData.paired; icon: "plus"; label: modelData.pairing ? "Pairing…" : "Pair"; onClicked: modelData.pair() }
+                        Btn { visible: !modelData.paired; icon: "plus"; label: modelData.pairing ? "Pairing…" : "Pair"
+                              onClicked: { modelData.trusted = true; modelData.pair() } }   // trusted: it reconnects by itself later
                         Btn {
                             visible: !modelData.paired
                             icon: "key"

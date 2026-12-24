@@ -39,6 +39,8 @@ swappy
 cliphist
 wl-clipboard
 wtype
+at-spi2-core
+python-gobject
 deskflow
 lan-mouse
 gparted

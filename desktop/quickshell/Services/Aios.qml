@@ -271,7 +271,7 @@ Singleton {
     }
     function confirmPending() {
         if (!pending) return
-        execProc.command = ["curl", "-s", "-m", "60", "-H", root.authHeader, "-X", "POST", root.base + "/api/tool/exec",
+        execProc.command = ["curl", "-s", "-m", "300", "-H", root.authHeader, "-X", "POST", root.base + "/api/tool/exec",
                             "-H", "Content-Type: application/json", "-d", JSON.stringify({ token: pending.token })]
         execProc.running = true
         addMessage("sys", "…", "$ " + pending.cmd)
@@ -290,6 +290,7 @@ Singleton {
             onStreamFinished: {
                 let r; try { r = JSON.parse(this.text) } catch (e) { return }
                 const i = root.messages.count - 1
+                if (r.pending) root.pending = r.pending     // a longer task, now at its next question
                 root.messages.setProperty(i, "text", (r.executed ? "✓ Ran" : "⚠ " + r.output) + (r.executed && r.output ? "\n" + r.output : ""))
             }
         }

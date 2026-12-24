@@ -188,3 +188,11 @@ def test_log_names_a_model_confuses_are_explained():
     from core import agent
     assert "nvme is the SSD" in agent._glossary("3x kernel: nvme nvme0: I/O timeout")
     assert agent._glossary("1x kernel: usb 1-1: reset") == "1x kernel: usb 1-1: reset"
+
+
+@pytest.mark.parametrize("cmd,tier", [
+    ("mkdir -p ~/Documents/Trips", "auto"), ("mkdir ~/x", "auto"), ('mkdir -p "~/My Trips/2026"', "auto"),
+    ("mkdir -p ~/.config/autostart", "confirm"), ("mkdir ~/a/../../etc", "confirm"), ("mkdir /etc/x", "confirm"),
+    ("mkdir ~/x ~/.ssh2", "confirm"), ("mkdir -p ~/a && rm ~/b", "confirm"), ("mkdir -m 777 ~/x", "confirm")])
+def test_new_folders_in_home_need_no_approval(cmd, tier):
+    assert policy.classify(cmd)[0] == tier

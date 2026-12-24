@@ -186,6 +186,9 @@ def classify(cmd: str) -> Tuple[str, str]:
             return bool(re.fullmatch(r"rofi\s+-show\s+\w+", s))
         if first_word in AUTO_APPS:
             return True
+        # a new, empty folder in the home folder: nothing hidden, no way up and out
+        if re.fullmatch(r"mkdir( -p)? (~/[^\s'\"./~][^'\"~]*|(['\"])~/[^'\"./~][^'\"~]*\3)", s) and "/." not in s and "*" not in s:
+            return True
         return any(re.match(p, s) for p in AUTO_PATTERNS)
 
     if all(_is_safe_segment(seg) for seg in pipe_segments):
