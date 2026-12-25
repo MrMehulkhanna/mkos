@@ -122,6 +122,13 @@ Singleton {
         }[name]
         if (!lua) return
         Quickshell.execDetached(["hyprctl", "eval", lua])
+        // kept for the next start (hypr/mkos-options.lua reads it); follow_mouse has its own setting
+        if (name !== "input:follow_mouse") {
+            const o = Object.assign({}, Settings.hyprOptions)
+            o[name] = name === "decoration:active_opacity" ? parseFloat(value)
+                    : /:enabled$/.test(name) ? !!value : value
+            Settings.hyprOptions = o
+        }
         switch (name) {
             case "general:gaps_in": gapsIn = value; break
             case "general:gaps_out": gapsOut = value; break
@@ -137,10 +144,15 @@ Singleton {
         Quickshell.execDetached(["hyprctl", "eval", `hl.monitor({ output = "${output}", mode = "${mode}", position = "${position}", scale = ${scale} })`])
     }
     Component.onCompleted: refresh()
-    // hyprland.lua focuses on click; a saved "focus follows the pointer"
-    // choice is put back each time the shell starts
-    Connections {
-        target: Settings
-        function onReadyChanged() { if (Settings.ready && Settings.focusFollowsMouse) root.set("input:follow_mouse", 1) }
+    function setGestures(on) {
+        Settings.touchGestures = on
+        Quickshell.execDetached(["hyprctl", "eval", `mkos_gestures(${on ? "true" : "false"})`])
     }
+    // back to the looks MKOS ships with
+    function resetOptions() {
+        Settings.hyprOptions = ({})
+        resetLater.start()
+    }
+    Timer { id: resetLater; interval: 300; onTriggered: { Quickshell.execDetached(["hyprctl", "reload"]); refreshLater.start() } }
+    Timer { id: refreshLater; interval: 900; onTriggered: root.refresh() }
 }

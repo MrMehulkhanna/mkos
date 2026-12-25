@@ -8,9 +8,11 @@ Item {
     property string description: ""
     default property alias control: slot.data
     width: parent ? parent.width : 400
-    height: Math.max(46, slot.childrenRect.height + 16)
+    // as tall as its text or its control, whichever needs more
+    height: Math.max(46, slot.childrenRect.height + 16, words.implicitHeight + 16)
 
     Column {
+        id: words
         anchors { left: parent.left; verticalCenter: parent.verticalCenter }
         width: parent.width - slot.width - 16
         spacing: 2

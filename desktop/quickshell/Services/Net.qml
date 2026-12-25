@@ -27,7 +27,9 @@ Singleton {
     }
     readonly property bool   wifiConnected: !!activeWifi
     readonly property string ssid: activeWifi ? activeWifi.name : ""
-    readonly property real   strength: activeWifi ? activeWifi.signalStrength / 100 : 0
+    // 0…1 whichever way Quickshell reports it (0…1 now, 0…100 in older versions)
+    function level(n) { const s = n ? n.signalStrength : 0; return Math.max(0, Math.min(1, s > 1 ? s / 100 : s)) }
+    readonly property real   strength: level(activeWifi)
     readonly property bool   wired: !!wiredDevice
     readonly property bool   online: Networking.connectivity === NetworkConnectivity.Full
     readonly property string icon: wired ? "ethernet" : (!wifiEnabled || !wifiConnected) ? "wifi-off" : "wifi"

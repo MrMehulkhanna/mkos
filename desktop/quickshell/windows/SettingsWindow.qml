@@ -68,10 +68,10 @@ OverlayWindow {
     property var bindList: []
     readonly property var bindGroups: ["MKOS", "Apps", "Windows", "Workspaces", "Monitors", "Tools", "Screenshots", "Media", "System"]
     readonly property var gestureList: [
-        { group: "Gestures", action: "Switch workspace", keys: "3 fingers left / right" },
+        { group: "Gestures", action: "Switch workspace", keys: "3 or 4 fingers left / right" },
         { group: "Gestures", action: "Overview of all workspaces", keys: "3 fingers up" },
-        { group: "Gestures", action: "Search and launch", keys: "3 fingers down" },
-        { group: "Gestures", action: "Voice typing", keys: "4 fingers down" },
+        { group: "Gestures", action: "Show the desktop", keys: "3 fingers down" },
+        { group: "Gestures", action: "Action Center", keys: "4 fingers up" },
     ]
     function keyName(k) {
         const names = { left: "←", right: "→", up: "↑", down: "↓", period: ".", comma: ",", bracketleft: "[", bracketright: "]",
@@ -220,8 +220,8 @@ OverlayWindow {
                                 ["Memory", win.sysInfo.ram], ["Window manager", HyprOpts.hyprVersion], ["Desktop shell", win.sysInfo.qs], ["Uptime", win.sysInfo.uptime]]
                         Row {
                             spacing: 10
-                            Text { text: modelData[0]; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontSm; width: 90 }
-                            Text { text: modelData[1] || "…"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; elide: Text.ElideRight; width: infoCol.width - 100 }
+                            Text { text: modelData[0]; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontSm; width: 120 }
+                            Text { text: modelData[1] || "…"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; elide: Text.ElideRight; width: infoCol.width - 130 }
                         }
                     }
                 }
@@ -842,10 +842,7 @@ OverlayWindow {
                 description: "3-finger horizontal swipe to switch workspaces, 4 fingers for Action Center"
                 Toggle {
                     checked: Settings.touchGestures
-                    onToggled: v => {
-                        Settings.touchGestures = v
-                        Quickshell.execDetached(["hyprctl", "eval", `hl.config({ gestures = { workspace_swipe = ${v ? "true" : "false"} } })`])
-                    }
+                    onToggled: v => HyprOpts.setGestures(v)
                 }
             }
 
@@ -941,12 +938,10 @@ OverlayWindow {
                 description: Settings.focusFollowsMouse ? "Hovering a window focuses it. The bar's buttons act on whatever the pointer last crossed."
                                                         : "Off: a window is focused when you click it, so the bar's buttons always act on the one you are using."
                 Toggle { checked: Settings.focusFollowsMouse; onToggled: v => { Settings.focusFollowsMouse = v; HyprOpts.set("input:follow_mouse", v ? 1 : 2) } } }
-            SettingRow { label: "Touchpad gestures"; description: "3-finger swipe to switch workspaces, tap-to-click, 2-finger right-click"
-                Toggle { checked: Settings.touchGestures; onToggled: v => {
-                    Settings.touchGestures = v
-                    Quickshell.execDetached(["hyprctl", "eval", `hl.config({ gestures = { workspace_swipe = ${v ? "true" : "false"} } })`])
-                } } }
-            Text { text: "Changes show at once and last until you sign out."; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; width: parent.width; wrapMode: Text.WordWrap; topPadding: 10 }
+            SettingRow { label: "Touchpad gestures"; description: "3-finger swipe to switch workspaces, up for the overview, down for the desktop"
+                Toggle { checked: Settings.touchGestures; onToggled: v => HyprOpts.setGestures(v) } }
+            SettingRow { label: "Window looks"; description: "Changes show at once and stay after a restart."
+                Btn { icon: "refresh"; label: "Back to the MKOS defaults"; onClicked: HyprOpts.resetOptions() } }
         }
     }
 
@@ -1081,10 +1076,10 @@ OverlayWindow {
                     width: parent.width
                     SettingRow {
                         label: modelData.name || "(hidden)"
-                        description: (modelData.connected ? "Connected · " : modelData.known ? "Saved · " : "") + Math.round(modelData.signalStrength) + "% signal"
+                        description: (modelData.connected ? "Connected · " : modelData.known ? "Saved · " : "") + Math.round(Net.level(modelData) * 100) + "% signal"
                         Row {
                             spacing: 6
-                            Icon { name: "wifi"; size: 14; color: modelData.connected ? Theme.accent : Theme.muted; opacity: 0.4 + 0.6 * modelData.signalStrength / 100; anchors.verticalCenter: parent.verticalCenter }
+                            Icon { name: "wifi"; size: 14; color: modelData.connected ? Theme.accent : Theme.muted; opacity: 0.4 + 0.6 * Net.level(modelData); anchors.verticalCenter: parent.verticalCenter }
                             Btn { visible: modelData.connected; icon: "x"; label: "Disconnect"; onClicked: { modelData.disconnect(); Qt.callLater(Net.scan) } }
                             Btn { visible: !modelData.connected && modelData.known; icon: "check"; label: "Connect"; onClicked: { Net.connectWifi(modelData.name); Qt.callLater(Net.scan) } }
                             Btn { visible: !modelData.connected && !modelData.known; icon: "lock"; label: "Join"; onClicked: win.wifiPskFor = (win.wifiPskFor === modelData.name ? "" : modelData.name) }
@@ -1603,7 +1598,7 @@ OverlayWindow {
             H { text: "HUGGING FACE MODEL DOWNLOADER" }
             SettingRow {
                 label: "Download by Link"
-                description: "Paste any Hugging Face model URL or repository (e.g. https://huggingface.co/owner/model-gguf). Downloads the GGUF model and automatically rechecks/verifies that it works."
+                description: "Paste the link of a GGUF model. It is downloaded and tested."
                 Row {
                     spacing: 6
                     Rectangle {

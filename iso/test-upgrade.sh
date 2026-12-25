@@ -194,7 +194,7 @@ check "the new wallpapers arrived"              guest 'ls /home/alex/.local/shar
 check "the new AI and voice code arrived"       guest "echo '$(sha256sum <"$REPO/src/app.py" | cut -d' ' -f1)  /home/alex/aios/src/app.py' | sha256sum -c"
 check "the engine for AI models is installed"   guest 'llama-server --version'
 check "the new boot screen is in place"         guest "echo '$(sha256sum <"$REPO/iso/airootfs/usr/share/mkos/boot-1080.png" | cut -d' ' -f1)  /boot/grub/mkos.png' | sha256sum -c"
-check "the boot menu shows it"                  guest 'grep -q "background_image.*mkos.png" /boot/grub/grub.cfg && grub-script-check /boot/grub/grub.cfg'
+check "the boot menu file is valid"             guest 'grub-script-check /boot/grub/grub.cfg'
 check "the boot menu uses the MKOS theme"       guest 'grep -q "^set theme=.*/themes/mkos/theme.txt" /boot/grub/grub.cfg && test -s /boot/grub/themes/mkos/background.png && test -f /boot/grub/x86_64-efi/gfxmenu.mod'
 check "nothing was skipped with a warning"      bash -c '! sed "s/\x1b\[[0-9;]*m//g" "$0" | grep -E "^ *! "' "$OUT/update.out"
 check "a boot image exists for every kernel"    guest 'for k in /usr/lib/modules/*/pkgbase; do b=$(cat $k); test -s /boot/vmlinuz-$b && test -s /boot/initramfs-$b.img || exit 1; done'

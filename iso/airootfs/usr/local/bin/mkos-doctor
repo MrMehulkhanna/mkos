@@ -127,7 +127,7 @@ def check_updates():
         days = int((time.time() - time.mktime(time.strptime(last, "%Y-%m-%d"))) / 86400)
         if days > 21:
             add("updates", "System", "warn", f"Last full update {days} days ago",
-                "Arch-based systems are meant to be updated often; long gaps make updates bigger and riskier.",
+                "Updating often keeps each update small; long gaps make them bigger and riskier.",
                 "Run: mkos-update")
         else:
             add("updates", "System", "ok", f"Updated {days} day(s) ago")

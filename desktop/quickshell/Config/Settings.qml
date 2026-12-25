@@ -46,6 +46,8 @@ Singleton {
 
     property alias edgeSnap:              s.edgeSnap              // drag a window to a screen edge to snap it (read by mkos-snap.lua)
 
+    property alias hyprOptions:           s.hyprOptions           // window looks chosen here, applied by hypr/mkos-options.lua
+
     // true once settings.json has been read (or found missing): services that
     // act on a saved choice at startup wait for this instead of racing the load
     property bool ready: false
@@ -84,6 +86,7 @@ Singleton {
             property bool   focusFollowsMouse: false
             property string winButtons: "left"
             property bool   edgeSnap: true
+            property var    hyprOptions: ({})          // e.g. {"general:gaps_in": 5}; empty = as shipped
             property bool   liveOnBattery: false       // keep a live (video) wallpaper playing on battery
             property bool   autoSaver: true            // Battery saver on battery, off on the charger
             property string idleMode: "screenoff"      // off | oled | screenoff — hypridle profile

@@ -364,58 +364,17 @@ hl.config({
     },
 })
 
--- 3-finger horizontal swipe → switch workspace; the workspaces follow the
--- fingers 1:1 and a short flick is enough to finish the switch
-hl.gesture({
-    fingers = 3,
-    direction = "horizontal",
-    action = "workspace"
-})
+-- Swipes, and what was chosen in Settings > Windows and > Touchpad
 hl.config({
     gestures = {
         workspace_swipe_distance          = 700,   -- px of finger travel for one workspace (≈1:1 on a laptop pad)
         workspace_swipe_cancel_ratio      = 0.2,
-        workspace_swipe_min_speed_to_force = 15,
+        workspace_swipe_min_speed_to_force = 15,   -- a short flick is enough to finish the switch
         workspace_swipe_create_new        = true,
         workspace_swipe_direction_lock    = true,
     },
 })
-
--- 3-finger swipe up → workspace overview (Windows Win+Tab); down → Show Desktop (Windows Win+D)
-hl.gesture({
-    fingers = 3,
-    direction = "up",
-    action = function()
-        hl.dispatch(hl.dsp.exec_cmd("quickshell ipc call shell toggle ws"))
-    end
-})
-hl.gesture({
-    fingers = 3,
-    direction = "down",
-    action = function()
-        hl.dispatch(hl.dsp.exec_cmd("mkos-win show-desktop"))
-    end
-})
-
--- 4-finger swipe up → Action / Notification Center (Windows Win+A)
-hl.gesture({
-    fingers = 4,
-    direction = "up",
-    action = function()
-        hl.dispatch(hl.dsp.exec_cmd("quickshell ipc call shell toggle cc"))
-    end
-})
--- No swipe-down for voice typing: on a large touchpad a resting palm plus
--- fingers registered as a 4-finger swipe and started dictation by itself.
--- Super+H still starts it on purpose.
-
--- 4-finger horizontal swipe → switch virtual desktop
-hl.gesture({
-    fingers = 4,
-    direction = "horizontal",
-    action = "workspace"
-})
-
+pcall(require, "mkos-options")
 
 -- Example per-device config
 -- See https://wiki.hypr.land/Configuring/Advanced-and-Cool/Devices/ for more
