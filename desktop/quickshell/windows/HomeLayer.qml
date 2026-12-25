@@ -131,7 +131,10 @@ PanelWindow {
                         id: pic
                         anchors.fill: parent
                         fillMode: slot.picture ? Image.PreserveAspectCrop : Image.PreserveAspectFit
-                        sourceSize: Qt.size(128, 128); smooth: true; mipmap: true; asynchronous: true
+                        sourceSize: Qt.size(128, 128); smooth: true; mipmap: true
+                        // Theme icons (image://) must load on the main thread: Qt's icon
+                        // loader crashes when two threads use it. Pictures may take their time.
+                        asynchronous: slot.picture
                         source: slot.entry ? Quickshell.iconPath(slot.entry.icon, true)
                               : slot.picture ? "file://" + slot.modelData.id.split("/").map(encodeURIComponent).join("/")
                               : slot.modelData.t === "dir" ? home.themed("places", "folder")
