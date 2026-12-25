@@ -200,5 +200,19 @@ check "hotspot packages are in the ISO" bash -c "grep -qx hostapd '$REPO/iso/pac
 check "hotspot may run without a password" grep -q 'mkos-hotspot' "$REPO/iso/airootfs/etc/sudoers.d/mkos-nopasswd"
 check "firewall lets hotspot devices get addresses" grep -q 'iifname "mkosap0" udp dport { 53, 67 } accept' "$B/mkos-harden"
 
+GT="$REPO/iso/airootfs/usr/share/mkos/grub-theme"
+theme_complete() {   # every picture and font the boot menu names is really there
+    local f
+    for f in $(grep -oE '[a-z0-9_*-]+\.png' "$GT/theme.txt" | sort -u); do
+        compgen -G "$GT/$f" >/dev/null || return 1
+    done
+    while read -r f; do grep -qa -- "$f" "$GT"/*.pf2 || return 1; done \
+        < <(grep -oE '"MKOS [0-9]+"' "$GT/theme.txt" | tr -d '"' | sort -u)
+}
+check "the boot menu theme has all its parts" theme_complete
+check "installer sets the boot menu theme" grep -q "GRUB_THEME=\"/boot/grub/themes/mkos/theme.txt\"" "$B/mkos-install-engine"
+check "updater takes the theme back if the menu fails" bash -c "grep -A2 'themes/mkos/theme.txt\"' '$B/mkos-update' | grep -q 'safe_grub_mkconfig || as_root cp -a /etc/default/grub.mkos-prev'"
+check "gestures and window looks load with the desktop" grep -q 'require, "mkos-options"' "$REPO/desktop/hypr/hyprland.lua"
+
 printf '\n\033[1m%d passed, %d failed\033[0m\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
