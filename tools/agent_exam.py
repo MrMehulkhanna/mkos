@@ -2,6 +2,7 @@
 """Does the task agent really get things done? Real tasks, real apps, checked by code.
 
     ~/aios/.venv/bin/python tools/agent_exam.py [-v] [--hard] [--model=ID] [words of a task name …]
+    … --server=http://127.0.0.1:8791/v1 [--model=ID]     a model server you started yourself
 
 --hard takes the second set: longer tasks that were written after the agent, not
 for it. A score is only worth something on tasks nobody tuned for, so do not
@@ -31,6 +32,7 @@ from core.tools import exec as tools                       # noqa: E402
 VERBOSE = "-v" in sys.argv
 HARD = "--hard" in sys.argv
 MODEL = next((a[8:] for a in sys.argv if a.startswith("--model=")), "")
+SERVER = next((a[9:] for a in sys.argv if a.startswith("--server=")), "")
 PORT, seen = 8797, []                                      # seen = what the pages reported back
 AUTH = {"Authorization": "Bearer " + (HOME / "config/aios.token").read_text().strip()}
 PAGES = {
@@ -80,6 +82,7 @@ class Page(http.server.BaseHTTPRequestHandler):
 
 
 async def warm():
+    if SERVER: return
     async with httpx.AsyncClient(timeout=120) as c:
         if MODEL:                                              # --model=ID: compare models without changing the selected one
             await c.post("http://127.0.0.1:8778/v1/chat/completions", headers=AUTH, json={"model": MODEL, "max_tokens": 2, "messages": [{"role": "user", "content": "hi"}]})
@@ -94,8 +97,9 @@ class Model:
                 "messages": [{"role": "system", "content": req.system}, *req.messages]}
         if req.schema:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "answer", "schema": req.schema}}
+        if SERVER and MODEL: body["model"] = MODEL
         async with httpx.AsyncClient(timeout=120) as c:
-            t = (await c.post("http://127.0.0.1:8779/v1/chat/completions", json=body)).json()["choices"][0]["message"]["content"]
+            t = (await c.post((SERVER or "http://127.0.0.1:8779/v1") + "/chat/completions", json=body)).json()["choices"][0]["message"]["content"]
         if VERBOSE: print("      ", " ".join(t.split())[:400])
         yield t
 
