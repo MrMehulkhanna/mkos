@@ -2,7 +2,7 @@
 # ============================================================================
 #  mkos-nvidia-sleep — let the NVIDIA card switch itself off on battery
 #
-#    mkos-nvidia-sleep status       unsupported | off | on | restart
+#    mkos-nvidia-sleep status       unsupported | off | on | restart | refused
 #    mkos-nvidia-sleep on | off     (root) Settings → Power has the switch
 #    mkos-nvidia-sleep apply        (root) udev runs this when the charger comes
 #                                   or goes and when the driver starts
@@ -67,8 +67,11 @@ case ${1:-status} in
     status)
         if ! supported; then echo unsupported
         elif [ ! -e "$CONF" ]; then echo off
-        elif grep -qsx 'DynamicPowerManagement: 2' "$R/proc/driver/nvidia/params"; then echo on
-        else echo restart; fi ;;         # chosen, but the driver reads it when it starts
+        # chosen, but the driver reads it when it starts
+        elif ! grep -qsx 'DynamicPowerManagement: 2' "$R/proc/driver/nvidia/params"; then echo restart
+        # some laptops look able to and the driver still says no: then nothing is saved
+        elif grep -qsE '^Runtime D3 status: +(Not supported|Disabled)' "$R"/proc/driver/nvidia/gpus/*/power; then echo refused
+        else echo on; fi ;;
     on)
         need_root on
         supported || { echo "This PC has no NVIDIA card that can sleep on battery." >&2; exit 1; }

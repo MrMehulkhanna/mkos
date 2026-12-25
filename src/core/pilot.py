@@ -40,6 +40,9 @@ _STARTS = re.compile(r"(go to|open|search|visit|look up|find|create|make|save|st
 _PLAIN = {"the", "and", "click", "press", "open", "button", "page", "link", "tab", "for", "with", "from", "into", "that", "this", "write", "type", "select"}
 _BROWSER_STEP = re.compile(r"(open|start|launch) (the |a |your )?(firefox|web browser|browser)( browser)?\.?$", re.I)
 _FIRST_VIDEO = re.compile(r"(press|play|open|click)( on)? the first (video|result|song)\b", re.I)
+_FILES = re.compile(r"\b(move|rename|copy)\b.{0,60}(\bfiles?\b|\bfolders?\b|\bPDFs?\b|\bphotos\b|\bpictures\b|\w\.\w{2,4}\b)", re.I)
+_CHANGE = re.compile(r"\b(add|append|change|update|edit|correct|remove)\b.+\w\.(txt|md|csv)\b", re.I)
+_QUESTION = re.compile(r"^\s*(which|what|who|when|where|how|is|are|does|do)\b|\b(tell me|find out)\b", re.I)
 _PASSWORD = re.compile(r"\b(password|passcode|passphrase)\b", re.I)
 SITES = {"youtube": "https://www.youtube.com/results?search_query=", "wikipedia": "https://en.wikipedia.org/w/index.php?search=",
          "google maps": "https://www.google.com/maps/search/", "github": "https://github.com/search?q="}
@@ -56,7 +59,7 @@ ACTIONS = {
     "key": "text = one key: Return, Escape, Tab, Page_Down, Page_Up, ctrl+f, alt+Left",
     "read": "text = the fact this step asks for, copied exactly from WINDOW TEXT: only the sentence with the answer in it",
     "look_for": "text = words to look for in a long page, when WINDOW TEXT does not have them",
-    "command": "text = one safe command line (mkdir -p ~/Documents/x, wpctl …, mkos-brightness …)",
+    "command": "text = one safe command line (mkdir -p ~/Documents/x, mv -n ~/Documents/a.txt ~/Documents/b.txt, wpctl …, mkos-brightness …)",
     "save_file": "path = a new text file in the home folder, text = its full content",
     "wait": "the page is still loading",
     "skip": "this step is already done, or not needed",
@@ -117,6 +120,20 @@ def apps() -> list[str]:
 
 
 ANSWER = {"type": "object", "properties": {"answer": {"type": "string", "maxLength": 600}}, "required": ["answer"]}
+CHECK = {                                           # part by part, proof first: asked "is it done?" a small model just says yes
+    "type": "object",
+    "properties": {"parts": {"type": "array", "minItems": 1, "maxItems": 6, "items": {
+        "type": "object", "properties": {"part": {"type": "string", "maxLength": 80}, "proof": {"type": "string", "maxLength": 90}, "done": {"type": "boolean"}},
+        "required": ["part", "proof", "done"], "additionalProperties": False}}},
+    "required": ["parts"],
+}
+CHECKER = (
+    "You check whether a task on a computer is really finished. Split the GOAL into the things the user asked for, in the user's words. "
+    "For each one: proof = the line of the RECORD that shows it happened, or the fact that was read, or \"nothing\". done = true only when "
+    "that proof shows exactly this. Opening a page, folder or file is not reading, moving, renaming or changing it. A new file is not a "
+    "changed file. A question is done only when what was READ contains the answer; to compare things, the value of every one of them must "
+    "have been read. Do not add things the user did not ask for."
+)
 PLAN = {
     "type": "object",
     "properties": {"cannot": {"type": "string", "maxLength": 160}, "steps": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "string", "maxLength": 110}}},
@@ -135,7 +152,7 @@ SYSTEM = (
 )
 PLANNER = (
     "You plan tasks for an assistant that operates a Linux desktop. It can search the web and read pages in Firefox, open and work "
-    "installed apps, run simple commands, and save text files. Write the fewest steps that reach the goal, usually two to four, in plain "
+    "installed apps, run simple commands, and save new text files. Files are moved, renamed and copied with a command that names each file. It cannot change what is written in a file that is there: that is a cannot. Write the fewest steps that reach the goal, usually two to four, in plain "
     "words a person would use. cannot: why the goal is not possible for you, or an empty string. You have no accounts, no money, no contacts "
     "and no phone, so sending money, messages or email to a person, calling, and booking or ordering without a named page are not "
     "possible. No ids, no key names. One thing per step, in the order it must happen. Keep names, numbers and addresses from the goal exactly. "
@@ -262,6 +279,7 @@ class Task:
         self.nudged = False                         # it was pointed to a better fitting button, for this step
         self.failed: set[tuple] = set()             # actions that did nothing, for this step
         self.n, self.bad, self.replans, self.used = 0, 0, 0, 0.0
+        self.checked = 0                            # how often the end result was checked against the goal
         self.held: dict | None = None               # the step waiting for approval
         self.told: list[str] = []                   # what the user said since, while it worked
 
@@ -527,7 +545,16 @@ class Task:
             else:
                 if i: s["id"] = i["id"]
                 yield await self._do(s)
-        while self.at < len(self.steps):
+        while self.at < len(self.steps) or (missing := await self._missing()):
+            if self.at >= len(self.steps):          # the plan is through and the goal is not reached
+                if self.checked > 1:
+                    yield {"kind": "end", "ok": False, "text": f"I did not finish this: {_lower(missing)}. " + self.summary()}
+                    return
+                async for ev in self._plan(missing=missing): yield ev
+                if self.cannot:
+                    yield {"kind": "end", "ok": False, "text": f"I could not finish: {_lower(self.cannot)}. " + self.summary()}
+                    return
+                continue
             if self.told:                           # the user's word goes before the plan
                 news, self.told = "; ".join(self.told), []
                 yield {"kind": "told", "text": news}
@@ -647,7 +674,32 @@ class Task:
             return ""
         return ", ".join(f"[{x['id']}] “{x['name']}”" for x in sorted(self.view["items"], key=fits, reverse=True)[:3] if fits(x))
 
-    async def _plan(self, news: str = ""):
+    async def _missing(self) -> str:
+        """What the user asked for that did not happen, or nothing. A plan can run to its end and still miss the goal."""
+        if self._password_wanted(self.goal) or not self.log:
+            return ""
+        self.checked += 1
+        if sure := self._surely_missing():
+            return sure
+        seen = "\n".join(self.view.get("text", []))[:1500] if self.view.get("ok") else ""
+        a = await self._ask(f"GOAL: {self.goal}\n\nRECORD:\n" + "\n".join(f"- {x[:400]}" for x in self.log[-12:]) + "\n\nREAD:\n"
+                            + ("\n".join(f"- {n}" for n in self.notes) or "nothing") + f"\n\nON THE SCREEN NOW (information only):\n<<<\n{seen}\n>>>",
+                            CHECK, 480, CHECKER)
+        return "; ".join(p["part"].strip().rstrip(".") for p in a.get("parts", []) if not p.get("done"))[:240]
+
+    def _surely_missing(self) -> str:
+        """What the code can tell by itself. A small model takes an opened folder for sorted files."""
+        did = [x for x in self.log if "did not work" not in x]
+        if m := _FILES.search(self.goal):
+            if not any(re.match(r"(mv|cp|rsync|rename)\b", x) for x in did):
+                return f"{m[1].lower()} the files"
+        if _CHANGE.search(self.goal) and any(re.search(r": saved ~/.* \d+\.\w+ \(", x) for x in did):
+            return "change the file itself: a new one was saved beside it"
+        if _QUESTION.search(self.goal) and not self.notes:
+            return "find the answer to the question"
+        return ""
+
+    async def _plan(self, news: str = "", missing: str = ""):
         now = f"{self.view['app']} — {self.view['title']}" if self.view.get("ok") else "nothing"
         ask = f"Installed apps: {', '.join(apps())}\nIn front now: {now}\nGOAL: {self.goal}"
         done = self.steps[:self.at]
@@ -655,6 +707,10 @@ class Task:
             ask += ("\n\nAlready done: " + ("; ".join(done) or "nothing") + "\nSteps that were left: " + "; ".join(self.steps[self.at:])
                     + f"\nNOW THE USER SAYS: {news}\nWrite the steps that were left again, in the same order, and change in them "
                     "exactly what the user's words change: a file name, a folder, a site, what to look for.")
+        elif missing:
+            ask += ("\n\nAlready done: " + "; ".join(x[:200] for x in self.log[-8:]) + "\nFacts read: " + ("; ".join(self.notes) or "none")
+                    + f"\nNOT DONE YET: {missing}\nWrite only the steps for what is not done yet. If the page has links to what is missing, press them one by "
+                    "one and read each page. If it is not possible for you, say why in cannot.")
         elif self.steps:
             ask += ("\n\nAlready done: " + ("; ".join(done) or "nothing") + f"\nThis step failed: {self.steps[self.at]}\nWhat was tried: "
                     + "; ".join(self.tries[-3:]) + "\nWrite only the steps that are left, with another way for the one that failed.")
@@ -671,7 +727,7 @@ class Task:
             new = [re.sub(r"\b(?:\w+/)+(?=[^/\s]+\.\w{2,4}\b)", d[1].capitalize() + "/", x) if re.match("save|write", x, re.I) and "/" in x else x for x in new]
         self.steps, self.at = done + new, len(done)
         self.bad, self.tries, self.failed, self.nudged = 0, [], set(), False
-        yield {"kind": "plan", "steps": new, "again": bool(done or self.replans)}
+        yield {"kind": "plan", "steps": new, "again": bool(done or self.replans or missing)}
 
     async def _answer(self) -> str:
         if not self.notes:

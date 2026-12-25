@@ -27,11 +27,11 @@ def pc(vram=0.0, ram=16, disk=500.0):
     (0,    15, "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),        # no graphics card
     (0.5,  7,  "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),        # graphics inside the processor
     (4.0,  7,  "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),
-    (5.7,  15, "qwen3-8b",      "qwen2.5-coder-7b",  "qwen3-vl-4b"),
-    (8.0,  15, "qwen3-8b",      "qwen2.5-coder-7b",  "qwen3-vl-8b"),
-    (10.0, 31, "qwen3-8b",      "qwen2.5-coder-7b",  "qwen3-vl-8b"),
-    (11.9, 31, "qwen3-14b",     "qwen2.5-coder-14b", "qwen3-vl-8b"),
-    (15.9, 31, "qwen3-14b",     "qwen2.5-coder-14b", "qwen3-vl-8b"),
+    (5.7,  15, "qwen3-8b",      "qwen3-8b",          "qwen3-vl-4b"),
+    (8.0,  15, "qwen3-8b",      "qwen3-8b",          "qwen3-vl-8b"),
+    (10.0, 31, "qwen3-8b",      "qwen3-8b",          "qwen3-vl-8b"),
+    (11.9, 31, "qwen3-14b",     "qwen3-14b"        , "qwen3-vl-8b"),
+    (15.9, 31, "qwen3-14b",     "qwen3-14b"        , "qwen3-vl-8b"),
     (23.9, 62, "qwen3-30b-a3b", "qwen3-coder-30b",   "qwen3-vl-30b-a3b"),
 ])
 def test_the_pick_fits_the_pc(mm, vram, ram, chat, code, pictures):

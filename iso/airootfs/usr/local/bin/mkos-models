@@ -206,7 +206,9 @@ KINDS = {
     "chat":     ("Chat and tasks", "Questions, writing, and tasks you say or type",
                  [(19.5, "qwen3-30b-a3b"), (11, "qwen3-14b"), (5.5, "qwen3-8b"), (0, "qwen3-4b")], "qwen3-1.7b"),
     "code":     ("Code", "Programming and scripts",
-                 [(19.5, "qwen3-coder-30b"), (11, "qwen2.5-coder-14b"), (5.5, "qwen2.5-coder-7b"), (0, "qwen3-4b")], "qwen3-1.7b"),
+                 # 14 small jobs, answers run and checked, on a 6 GB card: Qwen3 8B 5 right,
+                 # Qwen2.5 Coder 7B 5 right. No reason for a second download below 24 GB.
+                 [(19.5, "qwen3-coder-30b"), (11, "qwen3-14b"), (5.5, "qwen3-8b"), (0, "qwen3-4b")], "qwen3-1.7b"),
     "pictures": ("Pictures", "Screenshots, photos and documents",
                  [(21.5, "qwen3-vl-30b-a3b"), (7.5, "qwen3-vl-8b"), (0, "qwen3-vl-4b")], "qwen3-vl-2b"),
 }

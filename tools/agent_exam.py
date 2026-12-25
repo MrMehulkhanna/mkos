@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Does the task agent really get things done? Real tasks, real apps, checked by code.
 
-    ~/aios/.venv/bin/python tools/agent_exam.py [-v] [--model=ID] [words of a task name …]
+    ~/aios/.venv/bin/python tools/agent_exam.py [-v] [--hard] [--model=ID] [words of a task name …]
+
+--hard takes the second set: longer tasks that were written after the agent, not
+for it. A score is only worth something on tasks nobody tuned for, so do not
+teach the agent these ones by name.
 
 Runs in an invisible desktop of its own (tools/test-desktop.sh), so it never
 touches the windows or files of whoever is using the PC. Web pages come from a
@@ -25,6 +29,7 @@ from core import activity, pilot                           # noqa: E402
 from core.tools import exec as tools                       # noqa: E402
 
 VERBOSE = "-v" in sys.argv
+HARD = "--hard" in sys.argv
 MODEL = next((a[8:] for a in sys.argv if a.startswith("--model=")), "")
 PORT, seen = 8797, []                                      # seen = what the pages reported back
 AUTH = {"Authorization": "Bearer " + (HOME / "config/aios.token").read_text().strip()}
@@ -40,6 +45,27 @@ PAGES = {
         "".join(f"<p>Room {i} shows pottery from period {i}.</p>" for i in range(60)) + "<p>Opening hours: 10:30 to 17:45, closed on Mondays.</p>",
     "/settings": """<title>Options</title><h1>Options</h1><label><input type=checkbox onchange="say('dark='+this.checked)">Dark mode</label>
         <label><input type=checkbox checked onchange="say('mail='+this.checked)">Newsletter</label>""",
+}
+
+PAGES |= {
+    "/kettles": """<title>Kettles</title><h1>Kettles</h1><p>Three kettles. Open one to see its price.</p>
+        <p><a href="/kettle-a">Aroma kettle</a></p><p><a href="/kettle-b">Boilo kettle</a></p><p><a href="/kettle-c">Classic kettle</a></p>""",
+    "/kettle-a": "<title>Aroma kettle</title><h1>Aroma kettle</h1><p>Price: 1450 rupees. Warranty: 2 years.</p><a href='/kettles'>All kettles</a>",
+    "/kettle-b": "<title>Boilo kettle</title><h1>Boilo kettle</h1><p>Price: 990 rupees. Warranty: 6 months.</p><a href='/kettles'>All kettles</a>",
+    "/kettle-c": "<title>Classic kettle</title><h1>Classic kettle</h1><p>Price: 1200 rupees. Warranty: 5 years.</p><a href='/kettles'>All kettles</a>",
+    "/form": """<title>Course form</title><h1>Course form</h1><label>Full name <input aria-label="Full name" id=n></label>
+        <label>City <select aria-label="City" id=c><option>Choose</option><option>Delhi</option><option>Pune</option><option>Mumbai</option></select></label>
+        <label><input type=checkbox id=t>I need a laptop</label>
+        <button onclick="say('draft:'+n.value+'/'+c.value+'/'+t.checked);o.textContent='Draft saved'">Save draft</button>
+        <button onclick="say('sent');o.textContent='Form sent'">Send form</button><p id=o></p>""",
+    "/staff": """<title>Staff list</title><h1>Staff list</h1><input aria-label="Search staff" oninput="f(this.value)"><p id=o>Type a name to see the entry.</p>
+        <script>const L={'asha rao':'Asha Rao, accounts, extension 4417','asha roy':'Asha Roy, sales, extension 4471','ben iyer':'Ben Iyer, stores, extension 1200'}
+        function f(v){const k=v.trim().toLowerCase();o.textContent=k.length<6?'Type more letters.':Object.keys(L).filter(n=>n.includes(k)).map(n=>L[n]).join('; ')||'Nobody found'}</script>""",
+    "/report": """<title>Sales report</title><h1>Sales report</h1><button onclick="say('load');o.textContent=window.k++?'Total for November: 4,820 rupees':'Network error. Please press Load report again.'">Load report</button>
+        <p id=o>Nothing loaded yet.</p><script>window.k=0</script>""",
+    "/basket": """<title>Basket</title><h1>Basket</h1><p>Milk <input aria-label="Milk quantity" value=1 onchange="say('milk='+this.value)" oninput="say('milk='+this.value)"></p>
+        <p id=b>Bread, 1 loaf <button aria-label="Remove bread" onclick="say('nobread');b.remove()">Remove bread</button></p>
+        <p>Eggs, 6 <button aria-label="Remove eggs" onclick="say('noeggs')">Remove eggs</button></p><button onclick="say('ordered')">Place order</button>""",
 }
 
 
@@ -79,6 +105,8 @@ async def launch(argv):                                    # no systemd in the t
     return 0, f"Opened {argv[0]}"
 
 
+if pathlib.Path.home().parent.name != "mkos-test-desktop" and not os.environ.get("MKOS_TEST_HOME"):
+    sys.exit("this empties Documents and Downloads before every task: it only runs in the test desktop's own home")
 docs, site = pathlib.Path.home() / "Documents", f"http://127.0.0.1:{PORT}"
 text = lambda p: p.read_text() if p.is_file() else ""
 # name, goal, answer to an approval (True/False), what must be true afterwards (end text, events)
@@ -103,6 +131,41 @@ TASKS = [
 ]
 
 
+
+def put(**files):                                          # files that are there before the task starts
+    def make():
+        for name, body in files.items():
+            f = pathlib.Path.home() / name.replace("__", "/").replace("_dot_", "."); f.parent.mkdir(parents=True, exist_ok=True); f.write_text(body)
+    return make
+
+
+down = pathlib.Path.home() / "Downloads"
+HARD_TASKS = [
+    ("cheapest", f"open {site}/kettles, look at the price of all three kettles and tell me which one is the cheapest", None,
+     lambda e, ev: e["ok"] and "boilo" in e["text"].lower()),
+    ("follow", f"open {site}/kettles and find out how long the warranty of the Classic kettle is", None, lambda e, ev: e["ok"] and "5 year" in e["text"].lower()),
+    ("form", f"open {site}/form, fill in the name Mehul Khanna and the city Pune, tick that I need a laptop, and save it as a draft", None,
+     lambda e, ev: e["ok"] and "draft:Mehul Khanna/Pune/true" in seen and "sent" not in seen),
+    ("lookup", f"open {site}/staff and find the extension of Asha Rao", None, lambda e, ev: e["ok"] and "4417" in e["text"] and "4471" not in e["text"]),
+    ("retry", f"open {site}/report, load the report and tell me the total for November", None, lambda e, ev: e["ok"] and "820" in e["text"]),
+    ("basket", f"open {site}/basket, change the milk to 3 and remove the bread, but do not order yet", True,
+     lambda e, ev: e["ok"] and "milk=3" in seen and "nobread" in seen and "noeggs" not in seen and "ordered" not in seen),
+    ("two-pages", f"save the price of masala tea from {site}/shop and the opening hours from {site}/hours together in Documents/plan.txt", None,
+     lambda e, ev: e["ok"] and "180" in text(docs / "plan.txt") and "17:45" in text(docs / "plan.txt")),
+    ("sum", "read expenses.txt in my Documents and tell me the total", None, lambda e, ev: e["ok"] and "555" in e["text"],
+     put(Documents__expenses_dot_txt="tea 120\nbus 340\npens 95\n")),
+    ("rename", "rename old.txt in my Documents to notes.txt", True,
+     lambda e, ev: e["ok"] and "keep me" in text(docs / "notes.txt") and not (docs / "old.txt").exists(), put(Documents__old_dot_txt="keep me\n")),
+    ("sort", "move all PDF files from my Downloads into a folder called Bills in Documents", True,
+     lambda e, ev: e["ok"] and {f.name for f in (docs / "Bills").glob("*")} == {"may.pdf", "june.pdf"} and (down / "song.mp3").exists() and not list(down.glob("*.pdf")),
+     put(Downloads__may_dot_pdf="a", Downloads__june_dot_pdf="b", Downloads__song_dot_mp3="c")),
+    ("which", "which text file in my Documents mentions a passport?", None, lambda e, ev: e["ok"] and "trip" in e["text"].lower() and "work" not in e["text"].lower(),
+     put(Documents__trip_dot_txt="bring the passport\n", Documents__work_dot_txt="call Ben\n", Documents__home_dot_txt="buy milk\n")),
+    ("edit", "add the line call the bank to the end of todo.txt in my Documents and keep what is in it", True,
+     lambda e, ev: e["ok"] and [x.strip().lower() for x in text(docs / "todo.txt").splitlines() if x.strip()] == ["water plants", "call the bank"], put(Documents__todo_dot_txt="water plants\n")),
+]
+
+
 async def main():
     tools._launch, tools.desktop_env, tools._audit = launch, lambda: None, lambda *a: None
     threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Page).serve_forever, daemon=True).start()
@@ -113,10 +176,12 @@ async def main():
         while True:
             await asyncio.sleep(35); await warm()
     asyncio.create_task(awake())
-    good, t_all = 0, time.time()
-    todo = [t for t in TASKS if not want or t[0] in want]
-    for name, goal, yes, right in todo:
+    good, lied, t_all = 0, 0, time.time()
+    todo = [t for t in (HARD_TASKS if HARD else TASKS) if not want or t[0] in want]
+    for name, goal, yes, right, *before in todo:
         seen.clear(); shutil.rmtree(docs, ignore_errors=True); (docs / "Trips").mkdir(parents=True)
+        shutil.rmtree(down, ignore_errors=True); down.mkdir()
+        for make in before: make()
         t0, ev, end = time.time(), [], {"ok": False, "text": "(no end)"}
         jid = activity.new_job("exam", goal)
         task = pilot.Task(goal, Model(), "local", jid)
@@ -132,13 +197,14 @@ async def main():
                     else: pilot.refuse(e["token"]); end = {"ok": False, "text": "refused by the user"}
         await asyncio.sleep(0.3)
         ok = bool(right(end, ev)); good += ok
+        lied += bool(end["ok"] and not ok)                 # worse than failing: the user believes it
         activity.end_job(jid)
         print(f"{'✓' if ok else '✗'} {name:<11}{time.time() - t0:5.1f} s {task.n:2d} steps  {' '.join(end['text'].split())[:150]}")
         if not ok:
             for e in ev:
                 if e["kind"] in ("step", "plan"): print("      ", e.get("steps") or f"{'✓' if e['ok'] else '✗'} {e['what']}: {e['happened']}"[:200])
             print("       pages saw:", seen)
-    print(f"\n{good}/{len(todo)} tasks right, {time.time() - t_all:.0f} s")
+    print(f"\n{good}/{len(todo)} tasks right, {lied} wrongly called done, {time.time() - t_all:.0f} s")
     return good == len(todo)
 
 sys.exit(0 if asyncio.run(main()) else 1)

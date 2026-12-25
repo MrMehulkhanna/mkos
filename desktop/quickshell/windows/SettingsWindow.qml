@@ -1293,8 +1293,9 @@ OverlayWindow {
                 label: "Turn off the NVIDIA card on battery"
                 description: nv.busy ? "One moment…"
                     : nv.state === "restart" ? "Restart your PC to finish turning this on."
+                    : nv.state === "refused" ? "The NVIDIA driver does not allow this on your PC, so it saves nothing here. You can turn it off again."
                     : "It switches off when nothing uses it, and wakes for games and AI models. With the charger in it stays on. An HDMI monitor plugged in on battery may stay dark until you connect the charger."
-                Toggle { checked: nv.state === "on" || nv.state === "restart"; onToggled: v => { if (v !== (nv.state === "on" || nv.state === "restart")) nv.set(v) } }
+                Toggle { checked: nv.state !== "off"; onToggled: v => nv.set(v) }
                 // works with the assistant switched off too, so it does not go through its service
                 Item {
                     id: nv

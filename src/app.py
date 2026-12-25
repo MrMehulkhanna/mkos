@@ -261,7 +261,7 @@ async def voice_transcribe(w: Wav):
 
 @app.post("/api/voice/warm")
 async def voice_warm(think: bool = False):
-    jobs = [stt.warm()] + ([LOCAL.preload(_local_model())] if think and LOCAL else [])
+    jobs = [stt.warm()] + ([LOCAL.preload(_task_model())] if think and LOCAL else [])
     for job in jobs:
         task = asyncio.create_task(job)
         _warming.add(task)                          # keep a reference, or it can be collected half way
@@ -329,6 +329,19 @@ def _wants_action(text: str) -> bool:
     if len(text) > 300 or "?" in text or "```" in text:
         return False
     return bool(_DO.match(_phrases().normalize(text)))
+
+# For carrying out tasks, best first. Being pleasant to chat with says little about this.
+# Measured with tools/agent_exam.py: Qwen3 8B 12 of 12, Qwen3.5 4B 11, Gemma 4 E4B 5.
+# Not measured: the 30B, 14B and 4B of the Qwen3 family, placed by size.
+TASK_MODELS = ("local-qwen3-30b-a3b", "local-qwen3-14b", "local-qwen3-8b", "local-qwen3-8b-abliterated",
+               "local-qwen3.5-4b", "local-qwen3.5-4b-abliterated", "local-qwen3-4b")
+
+def _task_model() -> str:
+    """The model for a task of several steps: the chosen one when it is good at them, else the best here."""
+    here, chosen = {m["id"] for m in list_models() if m["available"]}, selected_model()
+    if chosen in TASK_MODELS and chosen in here:    # the default may never have been downloaded
+        return chosen
+    return next((m for m in TASK_MODELS if m in here), None) or _local_model()
 
 async def _steps(text: str, jid: str, model: str):
     """Plan and run a request, reporting each step to the activity feed."""
@@ -600,7 +613,7 @@ def _pilot_text(ev: dict) -> str:
     return "\n" + ev["text"] if ev["kind"] == "end" else "This step needs your OK first."
 
 async def _pilot_stream(req: ChatRequest):
-    goal, model = pilot.goal(req.message), _local_model()
+    goal, model = pilot.goal(req.message), _task_model()
     task = pilot.Task(goal, LOCAL, model, "")
     started = False
     try:

@@ -56,6 +56,16 @@ def test_sleeps_on_battery_only_and_not_with_a_monitor(tmp_path):
     pc.monitor(True); pc.run("apply"); assert not pc.may_sleep
 
 
+def test_says_so_when_the_driver_refuses(tmp_path):
+    pc = PC(tmp_path)
+    pc.run("on")
+    pc.put("proc/driver/nvidia/params", "DynamicPowerManagement: 2")
+    pc.put("proc/driver/nvidia/gpus/0/power", "Runtime D3 status:          Not supported")
+    assert pc.run("status") == ("refused", 0)
+    pc.put("proc/driver/nvidia/gpus/0/power", "Runtime D3 status:          Enabled (fine-grained)")
+    assert pc.run("status") == ("on", 0)
+
+
 def test_off_takes_everything_back(tmp_path):
     pc = PC(tmp_path)
     pc.run("on")

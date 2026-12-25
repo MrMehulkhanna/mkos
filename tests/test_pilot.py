@@ -279,3 +279,37 @@ def test_a_new_folder_said_meanwhile_is_used():
                 task.told.append("call the file peak and put it in Documents")
     asyncio.run(main())
     assert task.steps == ["Save it in Documents/peak.txt"]
+
+
+PROOF = lambda **parts: {"parts": [{"part": k.replace("_", " "), "proof": "x", "done": v} for k, v in parts.items()]}
+
+
+def test_the_end_of_the_plan_is_not_the_end_of_the_goal():
+    w = Window(("button", "Price", "press"), ("button", "Colour", "press"))
+    _, model, ev = go("open the price and the colour", w, PLAN("Press Price"), PRESS(1), PROOF(the_price=True, the_colour=False),
+                      PLAN("Press Colour"), PRESS(2), PROOF(the_price=True, the_colour=True))
+    assert [d[1] for d in w.did] == ["Price", "Colour"] and ev[-1]["ok"]
+    assert "NOT DONE YET: the colour" in model.asked[3].messages[0]["content"]
+
+
+def test_it_does_not_say_done_when_it_is_not():
+    w = Window(("button", "Price", "press"), ("button", "Colour", "press"))
+    _, _, ev = go("open the price and paint it blue", w, PLAN("Press Price"), PRESS(1), PROOF(paint_it_blue=False),
+                  PLAN("Press Colour"), PRESS(2), PROOF(paint_it_blue=False))
+    assert not ev[-1]["ok"] and "did not finish this: paint it blue" in ev[-1]["text"]      # one more try, then the truth
+
+
+@pytest.mark.parametrize("goal,log,notes,missing", [
+    ("move all PDF files from Downloads to Bills", ["open ~/Downloads: now in thunar"], [], "move the files"),
+    ("rename old.txt to new.txt", ["mv -n ~/old.txt ~/new.txt: it ran"], [], ""),
+    ("rename old.txt to new.txt", ["mv -n ~/old.txt ~/new.txt: did not work, no such file"], [], "rename the files"),
+    ("add a line to todo.txt in Documents", ["save Documents/todo.txt: saved ~/Documents/todo 2.txt (3 words)"], [], "change the file itself: a new one was saved beside it"),
+    ("open the page and find out how long the warranty is", ["press “Classic”: new text"], [], "find the answer to the question"),
+    ("which file mentions a passport?", ["open Documents: now in thunar"], [], "find the answer to the question"),
+    ("open the shop and tell me the price", ["go to shop: now in Firefox"], ["Tea 180 rupees"], ""),
+    ("open the shop and add tea to the cart", ["press “Add tea”: new text"], [], ""),
+])
+def test_some_things_the_code_knows_are_missing(goal, log, notes, missing):
+    t = pilot.Task(goal, None, "m", "j", screen=Window())
+    t.log, t.notes = log, notes
+    assert t._surely_missing() == missing

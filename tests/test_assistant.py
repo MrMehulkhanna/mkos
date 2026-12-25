@@ -211,3 +211,18 @@ def test_commands_use_a_model_that_is_downloaded(monkeypatch):
     for chosen in ("auto", ids[1], "openrouter/x"):
         monkeypatch.setattr(backend, "selected_model", lambda c=chosen: c)
         assert backend._local_model() == ids[1]
+
+
+@pytest.mark.parametrize("chosen,here,used", [
+    ("local-gemma-4-e4b", ["local-gemma-4-e4b", "local-qwen3-8b-abliterated"], "local-qwen3-8b-abliterated"),   # nice to chat with, poor at tasks
+    ("local-qwen3-4b", ["local-qwen3-4b", "local-qwen3-8b"], "local-qwen3-4b"),                                 # chosen and able: respected
+    ("auto", ["local-qwen3-4b", "local-qwen3-14b"], "local-qwen3-14b"),
+    ("local-qwen3-8b", ["local-qwen3-4b"], "local-qwen3-4b"),                                                   # chosen but not downloaded
+    ("local-gemma-4-e4b", ["local-gemma-4-e4b"], "local-gemma-4-e4b"),                                          # nothing better here
+])
+def test_tasks_run_on_a_model_that_can_do_them(monkeypatch, chosen, here, used):
+    monkeypatch.setattr(backend, "LOCAL", None)
+    monkeypatch.setattr(backend, "list_models", lambda: [{"id": m, "available": True} for m in here])
+    monkeypatch.setattr(backend, "PROFILES", {m: {} for m in here})
+    monkeypatch.setattr(backend, "selected_model", lambda: chosen)
+    assert backend._task_model() == used

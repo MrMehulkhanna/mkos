@@ -95,7 +95,7 @@ panel. Each fix became part of the system.
 | | |
 |---|---|
 | **Battery saver** | Turns on by itself when the charger comes out: 60 Hz, still wallpaper, effects paused. |
-| **NVIDIA card off on battery** | One switch in Settings → Power, for laptops with an NVIDIA card next to the built-in graphics. It wakes for games and AI models. |
+| **NVIDIA card off on battery** | One switch in Settings → Power, for laptops with an NVIDIA card next to the built-in graphics. It wakes for games and AI models. Works where the NVIDIA driver allows it; Settings tells you if yours does not. |
 | **Game mode** | `Super+G`: performance profile, no notifications, no effects, the whole GPU for the game. |
 | **Drivers chosen for you** | Microcode and GPU drivers picked from the hardware at install — Intel, AMD, NVIDIA and hybrids. |
 | **Displays without fear** | Any resolution, refresh or scale change you do not confirm in 15 seconds reverts itself. |
