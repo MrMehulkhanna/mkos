@@ -1,0 +1,42 @@
+# MKOS boot menu. background.png comes from tools/blender-boot.py.
+title-text: ""
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+desktop-color: "#05070c"
+terminal-font: "MKOS 16"
+terminal-left: "10%"
+terminal-top: "10%"
+terminal-width: "80%"
+terminal-height: "80%"
+terminal-border: "0"
+
++ boot_menu {
+    left = 50%-300
+    top = 68%
+    width = 600
+    height = 24%
+    item_font = "MKOS 22"
+    selected_item_font = "MKOS 22"
+    item_color = "#8d95aa"
+    selected_item_color = "#ffffff"
+    item_height = 32
+    item_padding = 14
+    item_spacing = 20
+    item_icon_space = 0
+    icon_width = 0
+    icon_height = 0
+    item_pixmap_style = "item_*.png"
+    selected_item_pixmap_style = "select_*.png"
+    scrollbar = false
+}
+
++ label {
+    id = "__timeout__"
+    left = 0
+    top = 95%
+    width = 100%
+    align = "center"
+    font = "MKOS 16"
+    color = "#6b7386"
+    text = "Starting in %d s"
+}

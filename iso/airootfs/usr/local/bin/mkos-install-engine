@@ -599,13 +599,19 @@ sed -i 's/^#\?GRUB_DISABLE_OS_PROBER=.*/GRUB_DISABLE_OS_PROBER=false/' /etc/defa
 grep -q '^GRUB_DISABLE_OS_PROBER=' /etc/default/grub || echo 'GRUB_DISABLE_OS_PROBER=false' >>/etc/default/grub
 sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=5/' /etc/default/grub
 sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="MKOS"/' /etc/default/grub
-# the green "mk" behind the boot menu
+# the MKOS boot menu: the picture, and the theme with a small menu under it
 if [ -f /usr/share/mkos/boot-1080.png ]; then
     install -Dm644 /usr/share/mkos/boot-1080.png /boot/grub/mkos.png
     sed -i '/^#\?GRUB_BACKGROUND=/d' /etc/default/grub
     echo 'GRUB_BACKGROUND="/boot/grub/mkos.png"' >>/etc/default/grub
     sed -i '/^#\?GRUB_COLOR_/d' /etc/default/grub
-    printf 'GRUB_COLOR_NORMAL="light-gray/black"\nGRUB_COLOR_HIGHLIGHT="black/light-green"\n' >>/etc/default/grub
+    printf 'GRUB_COLOR_NORMAL="light-gray/black"\nGRUB_COLOR_HIGHLIGHT="black/light-gray"\n' >>/etc/default/grub
+fi
+if [ -f /usr/share/mkos/grub-theme/theme.txt ]; then
+    install -d /boot/grub/themes/mkos
+    install -m644 /usr/share/mkos/grub-theme/* /boot/grub/themes/mkos/
+    sed -i '/^#\?GRUB_THEME=/d' /etc/default/grub
+    echo 'GRUB_THEME="/boot/grub/themes/mkos/theme.txt"' >>/etc/default/grub
 fi
 BOOT_PARAMS="rootdelay=3 systemd.setenv=SYSTEMD_SULOGIN_FORCE=1"
 if pacman -Q nvidia-utils >/dev/null 2>&1; then

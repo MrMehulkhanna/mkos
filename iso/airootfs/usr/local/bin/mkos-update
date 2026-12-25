@@ -940,18 +940,35 @@ safe_mkinitcpio() {
     return 1
 }
 
-# PCs installed before MKOS had a boot picture: add it once. A background or
-# theme someone chose is left alone, and if the new menu fails its check the
-# settings go back with it.
-if [ -f /boot/grub/grub.cfg ] && [ -f "${BOOTPIC:-}" ] && grep -q '^GRUB_DISTRIBUTOR="\?MKOS' /etc/default/grub 2>/dev/null \
-   && ! grep -qE '^GRUB_(BACKGROUND|THEME)=' /etc/default/grub; then
-    log "Adding the MKOS boot screen"
-    as_root cp -a /etc/default/grub /etc/default/grub.mkos-prev
-    as_root install -m644 "$BOOTPIC" /boot/grub/mkos.png
-    printf 'GRUB_BACKGROUND="/boot/grub/mkos.png"\n' | as_root tee -a /etc/default/grub >/dev/null
-    grep -q '^GRUB_COLOR_' /etc/default/grub \
-        || printf 'GRUB_COLOR_NORMAL="light-gray/black"\nGRUB_COLOR_HIGHLIGHT="black/light-green"\n' | as_root tee -a /etc/default/grub >/dev/null
-    safe_grub_mkconfig || as_root cp -a /etc/default/grub.mkos-prev /etc/default/grub
+# The MKOS boot menu: the picture, and the theme with a small menu under it.
+# A background or theme someone chose is left alone, and if the new menu fails
+# its check the settings go back with it. Without the theme files GRUB falls
+# back to its plain text menu, so this can never stop a PC from starting.
+BOOTTHEME="${SRC_REPO:-}/iso/airootfs/usr/share/mkos/grub-theme"
+if [ -f /boot/grub/grub.cfg ] && [ -f "${BOOTPIC:-}" ] && [ -f "$BOOTTHEME/theme.txt" ] \
+   && grep -q '^GRUB_DISTRIBUTOR="\?MKOS' /etc/default/grub 2>/dev/null; then
+    if grep -q '^GRUB_THEME="\?/boot/grub/themes/mkos/' /etc/default/grub || { ! grep -q '^GRUB_THEME=' /etc/default/grub \
+         && ! grep '^GRUB_BACKGROUND=' /etc/default/grub | grep -qv '/boot/grub/mkos.png'; }; then
+        if ! diff -rq "$BOOTTHEME" /boot/grub/themes/mkos >/dev/null 2>&1; then
+            as_root rm -rf /boot/grub/themes/mkos.new
+            as_root mkdir -p /boot/grub/themes \
+                && as_root cp -r --no-preserve=all "$BOOTTHEME" /boot/grub/themes/mkos.new \
+                && as_root rm -rf /boot/grub/themes/mkos \
+                && as_root mv /boot/grub/themes/mkos.new /boot/grub/themes/mkos \
+                || warn "Could not copy the boot menu theme"
+        fi
+        if ! grep -q '^GRUB_THEME=' /etc/default/grub && [ -f /boot/grub/themes/mkos/theme.txt ]; then
+            log "Adding the MKOS boot menu"
+            as_root cp -a /etc/default/grub /etc/default/grub.mkos-prev
+            as_root install -m644 "$BOOTPIC" /boot/grub/mkos.png
+            {
+                grep -q '^GRUB_BACKGROUND=' /etc/default/grub || echo 'GRUB_BACKGROUND="/boot/grub/mkos.png"'
+                grep -q '^GRUB_COLOR_' /etc/default/grub || printf 'GRUB_COLOR_NORMAL="light-gray/black"\nGRUB_COLOR_HIGHLIGHT="black/light-gray"\n'
+                echo 'GRUB_THEME="/boot/grub/themes/mkos/theme.txt"'
+            } | as_root tee -a /etc/default/grub >/dev/null
+            safe_grub_mkconfig || as_root cp -a /etc/default/grub.mkos-prev /etc/default/grub
+        fi
+    fi
 fi
 
 # Clean up any obsolete backlight kernel parameters from /etc/default/grub

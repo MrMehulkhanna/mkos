@@ -170,16 +170,17 @@ log "6/6  permissions + mkarchiso"
 } >> "$PROFILE/profiledef.sh"
 bash -n "$PROFILE/profiledef.sh" || die "generated profiledef.sh is invalid"
 
-# MKOS boot screens: green "mk" on the live USB's menus (BIOS and UEFI) and
+# MKOS boot screens: the MK mark on the live USB's menus (BIOS and UEFI) and
 # its name on every entry, instead of releng's Arch splash and labels
 cp "$REPO/iso/airootfs/usr/share/mkos/boot-640.png" "$PROFILE/syslinux/splash.png"
 cp "$REPO/iso/airootfs/usr/share/mkos/boot-1080.png" "$PROFILE/grub/mkos.png"
+cp -r "$REPO/iso/airootfs/usr/share/mkos/grub-theme" "$PROFILE/grub/mkos-theme"
 sed -i 's/Arch Linux/MKOS/g' "$PROFILE"/syslinux/*.cfg "$PROFILE"/efiboot/loader/entries/*.conf 2>/dev/null || true
 sed -i 's/Arch Linux/MKOS/g' "$PROFILE"/grub/*.cfg
 # graphics mode only inside releng's own "fonts and video loaded" block; if
 # gfxterm cannot start on some firmware GRUB stays in text mode and boots
 grep -q 'background_image' "$PROFILE/grub/grub.cfg" || perl -0pi -e \
-    's/(set gfxmode="auto"\n\s*terminal_input console\n)\s*terminal_output console\n/$1    insmod gfxterm\n    insmod png\n    terminal_output gfxterm\n    background_image \/boot\/grub\/mkos.png\n    set menu_color_normal=light-gray\/black\n    set menu_color_highlight=black\/light-green\n/' \
+    's/(set gfxmode="auto"\n\s*terminal_input console\n)\s*terminal_output console\n/$1    insmod gfxterm\n    insmod png\n    terminal_output gfxterm\n    background_image \/boot\/grub\/mkos.png\n    set menu_color_normal=light-gray\/black\n    set menu_color_highlight=black\/light-gray\n    insmod gfxmenu\n    loadfont \/boot\/grub\/mkos-theme\/mkos16.pf2\n    loadfont \/boot\/grub\/mkos-theme\/mkos22.pf2\n    set theme=\/boot\/grub\/mkos-theme\/theme.txt\n/' \
     "$PROFILE/grub/grub.cfg"
 
 wipe "$WORK"
