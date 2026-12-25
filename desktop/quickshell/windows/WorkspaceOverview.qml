@@ -79,7 +79,16 @@ OverlayWindow {
         Shell.closeAll()
     }
 
+    // a panel of its own: over a bright window the names were unreadable
+    Rectangle {
+        anchors.centerIn: parent
+        width: board.width + 56; height: board.height + 48
+        radius: Theme.radiusLg
+        color: Theme.alpha(Theme.bg, 0.9); border.width: 1; border.color: Theme.border
+        opacity: board.opacity; scale: board.scale
+    }
     Column {
+        id: board
         anchors.centerIn: parent
         spacing: 22
         opacity: win.open ? 1 : 0
