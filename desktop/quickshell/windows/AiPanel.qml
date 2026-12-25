@@ -512,6 +512,7 @@ OverlayWindow {
         Glass {
             id: picker
             property bool shown: false
+            onShownChanged: if (shown) Aios.loadRecommended()
             visible: opacity > 0
             opacity: shown ? 1 : 0
             scale: shown ? 1 : 0.96
@@ -540,7 +541,7 @@ OverlayWindow {
                         Column {
                             anchors.verticalCenter: parent.verticalCenter; spacing: 2
                             Text { text: "Auto"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
-                            Text { text: "code → Coder · system/reasoning → 8B · chat → 4B · images → VL · keeps the loaded model when close enough"; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10; width: pl.width - 60; elide: Text.ElideRight }
+                            Text { text: "Uses the best one you have for each question"; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10; width: pl.width - 60; elide: Text.ElideRight }
                         }
                     }
                     Text { anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
@@ -548,7 +549,7 @@ OverlayWindow {
                     MouseArea { id: autoMa; anchors.fill: parent; hoverEnabled: true; onClicked: { Aios.selectModel("auto"); picker.shown = false } }
                 }
                 Repeater {
-                    model: Aios.models.filter(m => m.provider === "local" || m.available)
+                    model: Aios.models.filter(m => m.available)
                     Rectangle {
                         required property var modelData
                         readonly property bool sel: modelData.id === Aios.selectedModel
@@ -580,32 +581,44 @@ OverlayWindow {
                             }
                         }
                         Text {
-                            visible: modelData.available || modelData.provider !== "local"
                             anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                            text: !modelData.available ? (modelData.state || "") : sel ? "✓" : ""
+                            text: sel ? "✓" : ""
                             color: sel ? Theme.accent : Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
-                        }
-                        Rectangle {
-                            visible: !modelData.available && modelData.provider === "local"
-                            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                            width: dlRow.width + 16; height: 26; radius: 13
-                            color: dlMa.containsMouse ? Theme.accent : Theme.alpha(Theme.accent, 0.15)
-                            border.width: 1; border.color: Theme.accent
-                            Row {
-                                id: dlRow; anchors.centerIn: parent; spacing: 4
-                                Icon { name: "download"; size: 12; color: dlMa.containsMouse ? Theme.onAccent : Theme.accent }
-                                Text { text: "Download"; color: dlMa.containsMouse ? Theme.onAccent : Theme.accent; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
-                            }
-                            MouseArea {
-                                id: dlMa; anchors.fill: parent; hoverEnabled: true
-                                onClicked: Aios.downloadModel(modelData.id)
-                            }
                         }
                         MouseArea { id: rma; anchors.fill: parent; hoverEnabled: true; enabled: modelData.available; onClicked: { Aios.selectModel(modelData.id); picker.shown = false } }
                     }
                 }
+                // what suits this PC and is not here yet
+                Text { visible: offers.count > 0; text: "Made for this PC"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; topPadding: 6 }
+                Repeater {
+                    id: offers
+                    model: Aios.recommended ? Aios.recommended.picks.filter(p => p.id !== "" && !p.installed && p.same_as === "") : []
+                    Rectangle {
+                        required property var modelData
+                        width: pl.width; height: 46; radius: Theme.radiusMd; color: "transparent"
+                        Column {
+                            anchors { left: parent.left; leftMargin: 10; right: getBtn.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            spacing: 2
+                            Text { text: modelData.title + "  ·  " + modelData.label; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; width: parent.width; elide: Text.ElideRight }
+                            Text { text: modelData.what; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10; width: parent.width; elide: Text.ElideRight }
+                        }
+                        Rectangle {
+                            id: getBtn
+                            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            width: getRow.width + 16; height: 26; radius: 13
+                            color: getMa.containsMouse ? Theme.accent : Theme.alpha(Theme.accent, 0.15)
+                            border.width: 1; border.color: Theme.accent
+                            Row {
+                                id: getRow; anchors.centerIn: parent; spacing: 4
+                                Icon { name: "download"; size: 12; color: getMa.containsMouse ? Theme.onAccent : Theme.accent }
+                                Text { text: modelData.size_gb.toFixed(1) + " GB"; color: getMa.containsMouse ? Theme.onAccent : Theme.accent; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
+                            }
+                            MouseArea { id: getMa; anchors.fill: parent; hoverEnabled: true; onClicked: { Aios.downloadModel(modelData.id); picker.shown = false } }
+                        }
+                    }
+                }
                 Rectangle { width: pl.width; height: 1; color: Theme.border }
-                Text { text: "Download from Hugging Face (GGUF):"; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.DemiBold }
+                Text { text: "Another one, from Hugging Face (GGUF):"; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.DemiBold }
                 Row {
                     width: pl.width; spacing: 6
                     Rectangle {

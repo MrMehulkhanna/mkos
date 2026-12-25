@@ -1,0 +1,110 @@
+"""One model per kind of work, sized for the PC: `mkos-models recommend`."""
+import importlib.machinery
+import importlib.util
+import json
+import pathlib
+
+import pytest
+
+TOOL = pathlib.Path(__file__).resolve().parents[1] / "iso/airootfs/usr/local/bin/mkos-models"
+
+
+@pytest.fixture
+def mm(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIOS_HOME", str(tmp_path))
+    loader = importlib.machinery.SourceFileLoader("mkos_models", str(TOOL))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("mkos_models", loader))
+    loader.exec_module(mod)
+    return mod
+
+
+def pc(vram=0.0, ram=16, disk=500.0):
+    return {"vram_gb": vram, "ram_gb": ram, "disk_free_gb": disk, "gpu_name": "card" if vram else "", "cpu": ""}
+
+
+@pytest.mark.parametrize("vram,ram,chat,code,pictures", [
+    (0,    3,  "qwen3-1.7b",    "qwen3-1.7b",        "qwen3-vl-2b"),        # old PC, 4 GB of memory
+    (0,    15, "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),        # no graphics card
+    (0.5,  7,  "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),        # graphics inside the processor
+    (4.0,  7,  "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),
+    (5.7,  15, "qwen3-8b",      "qwen2.5-coder-7b",  "qwen3-vl-4b"),
+    (8.0,  15, "qwen3-8b",      "qwen2.5-coder-7b",  "qwen3-vl-8b"),
+    (10.0, 31, "qwen3-8b",      "qwen2.5-coder-7b",  "qwen3-vl-8b"),
+    (11.9, 31, "qwen3-14b",     "qwen2.5-coder-14b", "qwen3-vl-8b"),
+    (15.9, 31, "qwen3-14b",     "qwen2.5-coder-14b", "qwen3-vl-8b"),
+    (23.9, 62, "qwen3-30b-a3b", "qwen3-coder-30b",   "qwen3-vl-30b-a3b"),
+])
+def test_the_pick_fits_the_pc(mm, vram, ram, chat, code, pictures):
+    picks = {p["kind"]: p["id"] for p in mm.recommendation(pc(vram, ram))["picks"]}
+    assert picks == {"chat": chat, "code": code, "pictures": pictures}
+
+
+def test_every_pick_leaves_room_next_to_the_model(mm):
+    for _, _, tiers, small in mm.KINDS.values():
+        assert mm.by_id(small)
+        for need, mid in tiers:
+            if need:
+                assert mm.by_id(mid)["size_gb"] / 1.074 + 0.8 <= need, mid
+
+
+def test_models_that_never_refuse_are_not_recommended(mm):
+    assert all(mm.by_id(mid)["censored"] for _, _, tiers, small in mm.KINDS.values() for mid in [small, *(m for _, m in tiers)])
+
+
+def test_a_nearly_full_disk_gets_a_smaller_one_or_an_explanation(mm):
+    p = mm.recommendation(pc(24, 64, disk=8))["picks"][0]
+    assert p["id"] == "qwen3-8b" and "disk" in p["why"]
+    p = mm.recommendation(pc(24, 64, disk=1))["picks"][0]
+    assert p["id"] == "" and "disk space" in p["why"]
+
+
+def test_what_is_installed_is_not_offered_again(mm):
+    m = mm.by_id("qwen3-8b")
+    d = mm.MODELS / m["id"]; d.mkdir()
+    (d / (m["file"] + ".part")).touch()
+    assert not mm.is_installed(m)                                   # an unfinished download
+    with open(d / m["file"], "wb") as f:
+        f.truncate(int(m["size_gb"] * 1e9))
+    assert mm.recommendation(pc(6))["picks"][0]["installed"]
+    v = mm.by_id("qwen3-vl-4b"); d = mm.MODELS / v["id"]; d.mkdir()
+    with open(d / v["file"], "wb") as f:
+        f.truncate(2_500_000_000)
+    assert not mm.is_installed(v)                                   # its picture reader is missing
+
+
+def test_one_model_for_two_kinds_is_offered_once(mm):
+    picks = mm.recommendation(pc(0))["picks"]
+    assert picks[0]["same_as"] == "" and picks[1]["same_as"] == picks[0]["title"]
+
+
+def test_an_intel_arc_card_counts_and_built_in_graphics_do_not(mm):
+    card = "  Vulkan0: Intel(R) Arc(tm) A770 Graphics (DG2) (16288 MiB, 15000 MiB free)\n"
+    inside = "  Vulkan1: Intel(R) Iris(R) Xe Graphics (RPL-P) (11776 MiB, 9000 MiB free)\n  Vulkan2: Intel(R) Arc(tm) Graphics (MTL) (23000 MiB, 22000 MiB free)\n"
+    assert mm.intel_arc(card + inside)[1] == 15.9
+    assert mm.intel_arc(inside) == ("", 0)
+
+
+def test_the_assistant_uses_what_was_downloaded(mm, tmp_path, monkeypatch):
+    from adapters.local import llama
+    from core import router
+    monkeypatch.setattr(llama, "HOME", tmp_path)
+    monkeypatch.setattr(llama, "PROFILES", dict(llama.PROFILES))
+    for mid in ("qwen3-14b", "qwen2.5-coder-14b", "qwen3-vl-8b"):
+        m = mm.by_id(mid); d = mm.MODELS / mid; d.mkdir()
+        for f in [m["file"], *m.get("extra", [])]:
+            (d / f).write_bytes(b"x")
+        role, quality = mm.role_of(m)
+        (d / "mkos-model.json").write_text(json.dumps({"role": role, "quality": quality, "tags": m["tags"], "censored": True}))
+    models = llama.list_models()
+    pick = lambda task, **kw: router.choose(task, models, None, "ZERO_COST", False, **kw)["model"]
+    assert pick("general") == pick("sysadmin") == "local-qwen3-14b"
+    assert pick("code") == "local-qwen2.5-coder-14b"
+    assert pick("general", needs_vision=True) == "local-qwen3-vl-8b"
+
+
+def test_a_model_file_from_an_older_version_still_gets_its_job():
+    from adapters.local import llama
+    assert llama._role({"tags": ["coding"]}, False) == "Code"
+    assert llama._role({"tags": ["chat", "coding"]}, False) == "Custom"
+    assert llama._role({"tags": ["chat"], "censored": False}, False) == "Unfiltered"
+    assert llama._role({"tags": []}, True) == "Vision"

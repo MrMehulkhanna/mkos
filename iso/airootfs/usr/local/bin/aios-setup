@@ -89,10 +89,13 @@ if command -v mkos-models >/dev/null; then
     # let read hit end-of-input, which under set -e would abort the script
     # before it records that setup is done.
     if [ -t 0 ] && [ -z "${AIOS_SETUP_UNATTENDED:-}" ]; then
-        read -rp "Model id to download now (Enter to skip): " model || model=""
-        [ -n "${model:-}" ] && mkos-models download "$model"
+        read -rp "Download the chat model now? [y = yes, Enter = later]: " answer || answer=""
+        case "${answer:-}" in
+            [yYjJ]*) mkos-models download chat || echo "   download did not finish — run it again: mkos-models download chat" ;;
+            *)       echo "   skipped — later: Settings → AI, or mkos-models download chat" ;;
+        esac
     else
-        echo "   skipped — pick one later with mkos-models recommend"
+        echo "   skipped — later: Settings → AI, or mkos-models recommend"
     fi
 else
     echo "   run 'mkos-models recommend' later to pick a model for this hardware"

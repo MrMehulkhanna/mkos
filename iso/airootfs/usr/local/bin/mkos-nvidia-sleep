@@ -1,0 +1,89 @@
+#!/bin/bash
+# ============================================================================
+#  mkos-nvidia-sleep — let the NVIDIA card switch itself off on battery
+#
+#    mkos-nvidia-sleep status       unsupported | off | on | restart
+#    mkos-nvidia-sleep on | off     (root) Settings → Power has the switch
+#    mkos-nvidia-sleep apply        (root) udev runs this when the charger comes
+#                                   or goes and when the driver starts
+#
+#  A laptop's NVIDIA card uses several watts even when idle. With this on, it
+#  may switch off while the laptop runs on battery and no monitor hangs on it,
+#  and wakes by itself for a game or an AI model. With the charger in it stays
+#  awake: a sleeping card does not notice an HDMI cable. That is why it is off
+#  until someone turns it on.
+# ============================================================================
+set -uo pipefail
+R=${MKOS_ROOT:-}                    # another root, for the tests
+CONF=$R/etc/modprobe.d/mkos-nvidia-sleep.conf
+RULE=$R/etc/udev/rules.d/81-mkos-nvidia-sleep.rules
+
+cards() {                           # NVIDIA display cards run by NVIDIA's own driver
+    local d
+    for d in "$R"/sys/bus/pci/devices/*; do
+        [ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] || continue
+        case $(cat "$d/class" 2>/dev/null) in 0x03*) ;; *) continue ;; esac
+        [ "$(basename "$(readlink "$d/driver")")" = nvidia ] && echo "$d"
+    done
+}
+connected() {                       # connected CARD [NAME-PATTERN]: a screen hangs on it
+    local c
+    for c in "$1"/drm/card*/card*-${2:-}*/status; do [ "$(cat "$c" 2>/dev/null)" = connected ] && return 0; done
+    return 1
+}
+has_battery() { compgen -G "$R/sys/class/power_supply/BAT*" >/dev/null; }
+charger_in() {
+    local p
+    for p in "$R"/sys/class/power_supply/*; do
+        [ "$(cat "$p/type" 2>/dev/null)" = Mains ] && [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && return 0
+    done
+    return 1
+}
+supported() {
+    local d; d=$(cards | head -1)
+    # not when the card draws the built-in screen (GPU mode "NVIDIA only"): it is always busy then
+    has_battery && [ -n "$d" ] && ! connected "$d" eDP
+}
+
+apply() {
+    local d c want
+    while read -r d; do
+        [ -n "$d" ] || continue
+        want=on
+        [ -e "$CONF" ] && has_battery && ! charger_in && ! connected "$d" && want=auto
+        [ "$(cat "$d/power/control")" = $want ] || echo $want >"$d/power/control"
+        # awake again: look for a monitor that was plugged in meanwhile
+        if [ $want = on ] && [ -e "$CONF" ]; then
+            for c in "$d"/drm/card*/card*-*/status; do [ -e "$c" ] && [ -z "$R" ] && echo detect >"$c" 2>/dev/null; done
+        fi
+    done < <(cards)
+    return 0
+}
+
+need_root() { [ -n "$R" ] || [ "$(id -u)" -eq 0 ] || { echo "run as root: sudo mkos-nvidia-sleep $1" >&2; exit 2; }; }
+reload() { [ -n "$R" ] || udevadm control --reload 2>/dev/null || true; }
+
+case ${1:-status} in
+    status)
+        if ! supported; then echo unsupported
+        elif [ ! -e "$CONF" ]; then echo off
+        elif grep -qsx 'DynamicPowerManagement: 2' "$R/proc/driver/nvidia/params"; then echo on
+        else echo restart; fi ;;         # chosen, but the driver reads it when it starts
+    on)
+        need_root on
+        supported || { echo "This PC has no NVIDIA card that can sleep on battery." >&2; exit 1; }
+        mkdir -p "$(dirname "$CONF")" "$(dirname "$RULE")"
+        cat >"$RULE" <<'RULES' || exit 1
+# written by mkos-nvidia-sleep; removed by: mkos-nvidia-sleep off
+ACTION=="add|change", SUBSYSTEM=="power_supply", ATTR{type}=="Mains", RUN+="/usr/local/bin/mkos-nvidia-sleep apply"
+ACTION=="bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x03*", RUN+="/usr/local/bin/mkos-nvidia-sleep apply"
+RULES
+        printf '# written by mkos-nvidia-sleep; removed by: mkos-nvidia-sleep off\noptions nvidia NVreg_DynamicPowerManagement=0x02\n' >"$CONF" || exit 1
+        reload; apply; "$0" status ;;
+    off)
+        need_root off
+        rm -f "$CONF" "$RULE"
+        reload; apply; "$0" status ;;
+    apply) need_root apply; apply ;;
+    *) sed -n '3,9p' "$0" | sed 's/^# \?//'; exit 2 ;;
+esac

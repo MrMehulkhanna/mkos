@@ -95,6 +95,7 @@ panel. Each fix became part of the system.
 | | |
 |---|---|
 | **Battery saver** | Turns on by itself when the charger comes out: 60 Hz, still wallpaper, effects paused. |
+| **NVIDIA card off on battery** | One switch in Settings → Power, for laptops with an NVIDIA card next to the built-in graphics. It wakes for games and AI models. |
 | **Game mode** | `Super+G`: performance profile, no notifications, no effects, the whole GPU for the game. |
 | **Drivers chosen for you** | Microcode and GPU drivers picked from the hardware at install — Intel, AMD, NVIDIA and hybrids. |
 | **Displays without fear** | Any resolution, refresh or scale change you do not confirm in 15 seconds reverts itself. |
@@ -113,6 +114,7 @@ panel. Each fix became part of the system.
 | | |
 |---|---|
 | **Assistant** | `Super+I` or the `ai` command. A local model on your own GPU; for system questions it reads real diagnostics first. One tap in Control Center turns it off completely. |
+| **The right model for your PC** | Settings → AI looks at your graphics card and memory and offers one model each for chat, code and pictures, with one button to download it. |
 | **Voice typing** | `Super+H`, speak, `Super+H`. Transcribed locally into whatever has focus. |
 | **Say it, and it is done** | `Super+T`, then "open a browser and search for train times". It plans the steps, does them, checks the result, and asks before anything risky. `Super+X` stops it. |
 | **Copy text off the screen** | `Super+Shift+O` on a video, a PDF or an error dialog. |

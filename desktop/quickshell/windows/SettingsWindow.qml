@@ -1288,6 +1288,26 @@ OverlayWindow {
                 Toggle { checked: Modes.saver; onToggled: v => { if (v !== Modes.saver) Modes.toggleSaver() } } }
             SettingRow { label: "Battery saver on battery"; description: "Turns on by itself when the charger is pulled, and off again when it's plugged back in."
                 Toggle { checked: Settings.autoSaver; onToggled: v => { Settings.autoSaver = v; if (v) Modes.autoSaver() } } }
+            SettingRow {
+                visible: nv.state !== "" && nv.state !== "unsupported"
+                label: "Turn off the NVIDIA card on battery"
+                description: nv.busy ? "One moment…"
+                    : nv.state === "restart" ? "Restart your PC to finish turning this on."
+                    : "It switches off when nothing uses it, and wakes for games and AI models. With the charger in it stays on. An HDMI monitor plugged in on battery may stay dark until you connect the charger."
+                Toggle { checked: nv.state === "on" || nv.state === "restart"; onToggled: v => { if (v !== (nv.state === "on" || nv.state === "restart")) nv.set(v) } }
+                // works with the assistant switched off too, so it does not go through its service
+                Item {
+                    id: nv
+                    property string state: ""
+                    property bool busy: false
+                    function set(on) { if (busy) return; busy = true; nvSet.command = ["pkexec", "/usr/local/bin/mkos-nvidia-sleep", on ? "on" : "off"]; nvSet.running = true }
+                    Process { id: nvGet; command: ["mkos-nvidia-sleep", "status"]; running: true
+                        stdout: StdioCollector { onStreamFinished: nv.state = this.text.trim() } }
+                    Process { id: nvSet
+                        onExited: code => { nv.busy = false; nvGet.running = true
+                            if (code !== 0) Notifs.notify("NVIDIA card", code === 126 || code === 127 ? "Not changed: the password was not given." : "This could not be changed.") } }
+                }
+            }
             SettingRow { label: "Game mode"; description: "Hands the whole GPU to your game: AI off, performance profile, no notifications, no blur or animations. Everything comes back when you turn it off."
                 Toggle { checked: Modes.game; onToggled: v => { if (v !== Modes.game) Modes.toggleGame() } } }
             H { text: "PERFORMANCE" }
@@ -1549,20 +1569,45 @@ OverlayWindow {
             spacing: 0
             SettingRow { label: "AI assistant"; description: Modes.aiOn ? "On — models load when you ask something and unload when idle." : "Off — the GPU and the model's memory are free. Stays off after a restart until you turn it on."
                 Toggle { checked: Modes.aiOn; onToggled: v => { if (v !== Modes.aiOn) Modes.toggleAi() } } }
+            H { width: parent.width; elide: Text.ElideRight; text: "THE RIGHT MODELS FOR THIS PC" + (Aios.recommended && Aios.recommended.gpu ? "  —  " + Aios.recommended.gpu : "") }
+            Text {
+                Component.onCompleted: Aios.loadRecommended()
+                width: parent.width; wrapMode: Text.WordWrap; bottomPadding: 4
+                text: Aios.recommendFailed ? "This PC's hardware could not be read. Update MKOS, or run  mkos-models recommend  in a terminal."
+                    : !Aios.recommended ? "Looking at your graphics card and memory…"
+                    : "One is enough to start: take the first. They run on this PC and work without internet."
+                color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
+            }
+            Repeater {
+                model: Aios.recommended ? Aios.recommended.picks : []
+                SettingRow {
+                    required property var modelData
+                    readonly property bool offer: modelData.id !== "" && !modelData.installed && modelData.same_as === ""
+                    label: modelData.title + (modelData.label ? "  ·  " + modelData.label : "")
+                    description: modelData.what + ". " + modelData.why
+                    Btn {
+                        visible: modelData.id !== ""
+                        icon: parent.parent.offer ? "download" : "check"
+                        label: modelData.installed ? "Installed" : modelData.same_as !== "" ? "Same as " + modelData.same_as : "Download  " + modelData.size_gb.toFixed(1) + " GB"
+                        opacity: parent.parent.offer ? 1 : 0.6
+                        onClicked: if (parent.parent.offer) Aios.downloadModel(modelData.id)
+                    }
+                }
+            }
             H { text: "WHICH BRAIN ANSWERS  —  applies to the shell, browser UI, CLI and voice" }
             SettingRow {
                 label: "Auto routing   ★ recommended"; description: "Classifies each request (code / debug / system / reasoning / chat / image) and picks the best available model. Keeps the loaded model when it is close enough, to avoid a 10–20 s swap."
                 Btn { icon: Aios.autoRouting ? "check" : "layers"; label: Aios.autoRouting ? "Selected" : "Use"; active: Aios.autoRouting; iconColor: active ? Theme.onAccent : Theme.text2; onClicked: Aios.selectModel("auto") }
             }
             Repeater {
-                model: Aios.models.filter(m => m.provider === "local")
+                model: Aios.models.filter(m => m.provider === "local" && m.available)
                 SettingRow {
                     required property var modelData
                     label: modelData.label + "  ·  " + modelData.role + "   " + "★".repeat(modelData.quality) + "☆".repeat(5 - modelData.quality)
                     description: modelData.note + "  ·  " + modelData.speed + (modelData.measured && modelData.measured.tok_per_s ? " (" + modelData.measured.tok_per_s + " tok/s measured here)" : "") + "  ·  VRAM " + modelData.vram + "  ·  RAM " + modelData.ram
                     Btn {
                         icon: modelData.id === Aios.selectedModel ? "check" : modelData.paid ? "cloud" : "chip"
-                        label: modelData.id === Aios.selectedModel ? "Selected" : !modelData.available ? (modelData.paid ? "Needs key" : "Downloading…") : "Use"
+                        label: modelData.id === Aios.selectedModel ? "Selected" : "Use"
                         active: modelData.id === Aios.selectedModel; iconColor: active ? Theme.onAccent : Theme.text2
                         opacity: modelData.available ? 1 : 0.5
                         onClicked: if (modelData.available) Aios.selectModel(modelData.id)
@@ -1595,10 +1640,10 @@ OverlayWindow {
                 Row { spacing: 6
                     Btn { icon: "eye"; label: "Activity"; onClicked: Shell.open("activity") }
                     Btn { icon: "arrow"; label: "Open full UI"; onClicked: { Quickshell.execDetached(["xdg-open", Aios.base + "/"]); Shell.closeAll() } } } }
-            H { text: "HUGGING FACE MODEL DOWNLOADER" }
+            H { text: "ANOTHER MODEL" }
             SettingRow {
-                label: "Download by Link"
-                description: "Paste the link of a GGUF model. It is downloaded and tested."
+                label: "Download by link"
+                description: "Paste the Hugging Face link of a GGUF model. It is downloaded and tested."
                 Row {
                     spacing: 6
                     Rectangle {
@@ -1614,7 +1659,7 @@ OverlayWindow {
                         }
                     }
                     Btn {
-                        icon: "download"; label: "Download & Recheck"; active: hfInput.text.trim().length > 3
+                        icon: "download"; label: "Download"; active: hfInput.text.trim().length > 3
                         onClicked: {
                             if (hfInput.text.trim().length > 3) {
                                 Aios.downloadModel(hfInput.text.trim())

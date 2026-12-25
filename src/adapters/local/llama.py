@@ -64,13 +64,13 @@ PROFILES: dict[str, dict] = {
         "dir": "qwen3-4b", "ngl": 99, "ctx": 8192,
         "label": "Qwen3 4B", "role": "Daily",
         "quality": 3, "speed": "fast", "vram": "~2.6 GB", "ram": "~0.5 GB",
-        "note": "Best speed/quality balance on 6 GB. Default.",
+        "note": "Quick answers, small enough for most graphics cards.",
     },
     "local-qwen3-8b": {
         "dir": "qwen3-8b", "ngl": int(os.environ.get("AIOS_8B_NGL", "28")), "ngl_env": "AIOS_8B_NGL", "ctx": 6144,
         "label": "Qwen3 8B", "role": "Quality",
         "quality": 4, "speed": "medium", "vram": "~4.2 GB", "ram": "~2 GB",
-        "note": "Highest-quality local option. Partly in RAM → medium reply time.",
+        "note": "Better answers and code. Fits a 6 GB card.",
     },
     "local-qwen3-8b-abliterated": {
         "dir": "qwen3-8b-abliterated", "ngl": int(os.environ.get("AIOS_UNFILTERED_NGL", "28")), "ngl_env": "AIOS_UNFILTERED_NGL", "ctx": 8192,
@@ -82,12 +82,26 @@ PROFILES: dict[str, dict] = {
 
     "local-qwen3-vl-8b": {
         "dir": "qwen3-vl-8b", "ngl": int(os.environ.get("AIOS_VL_NGL", "24")), "ngl_env": "AIOS_VL_NGL", "ctx": 8192,
-        "label": "Qwen3-VL 8B", "role": "Quality", "vision": True,
+        "label": "Qwen3-VL 8B", "role": "Vision", "vision": True,
         "quality": 4, "speed": "medium", "vram": "~4.5 GB", "ram": "~2.5 GB",
-        "note": "Sees images & video frames (Apache-2.0). Text quality of the 8B class. Partly in RAM.",
+        "note": "Sees images & video frames (Apache-2.0). Fits an 8 GB card; slower on smaller ones.",
     },
 }
 DEFAULT_MODEL = "local-qwen3-4b"
+
+ROLES = ("Code", "Quality", "Daily", "Vision", "Unfiltered")
+
+def _role(meta: dict, vision: bool) -> str:
+    """What the automatic choice may use a model for. Files written by an older
+    mkos-models have no role, only tags."""
+    if meta.get("role") in ROLES:
+        return meta["role"]
+    if meta.get("censored") is False:
+        return "Unfiltered"
+    tags = meta.get("tags", [])
+    if vision:
+        return "Vision"
+    return "Code" if "coding" in tags and "chat" not in tags else "Custom"
 
 def _discover() -> None:
     """Anything else in ~/aios/models — downloaded with mkos-models or dropped in by
@@ -109,8 +123,8 @@ def _discover() -> None:
         vision = bool(meta.get("vision")) or any(d.glob("mmproj*.gguf"))
         PROFILES[f"local-{d.name}"] = {
             "dir": d.name, "ngl": 99, "ctx": int(meta.get("ctx", 8192)),
-            "label": meta.get("label") or d.name, "role": "Unfiltered" if meta.get("censored") is False else "Custom",
-            "quality": 3, "speed": "fast" if size_gb < 3.5 else "medium",
+            "label": meta.get("label") or d.name, "role": _role(meta, vision),
+            "quality": max(1, min(5, int(meta.get("quality", 3)))), "speed": "fast" if size_gb < 3.5 else "medium",
             "vram": f"~{size_gb + 0.7:.1f} GB", "ram": "—", "vision": vision,
             "note": meta.get("desc") or "Added from ~/aios/models.",
         }

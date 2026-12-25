@@ -115,6 +115,25 @@ Singleton {
         Quickshell.execDetached(["curl", "-sf", "-m", "5", "-H", root.authHeader, "-X", "POST", root.base + "/api/unload"])
         root.refresh()
     }
+    // ── the right models for this PC (mkos-models works it out from the graphics
+    // card, memory and disk). Asked for when a page shows it, never on a timer:
+    // looking at the graphics card wakes it up on laptops that switch it off.
+    property var  recommended: null           // { gpu, vram_gb, ram_gb, picks: [...] }
+    property bool recommendFailed: false
+    readonly property string haveModels: models.filter(m => m.provider === "local" && m.available).map(m => m.id).join(" ")
+    onHaveModelsChanged: if (recommended) loadRecommended()      // a download finished
+    function loadRecommended() { if (!recommendProc.running) recommendProc.running = true }
+    Process {
+        id: recommendProc
+        command: ["mkos-models", "recommend", "--json"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { root.recommended = JSON.parse(this.text); root.recommendFailed = false }
+                catch (e) { root.recommendFailed = true }
+            }
+        }
+    }
+
     function downloadModel(id) {
         const cleanId = id.trim().replace(/^local-/, "")
         Quickshell.execDetached(["kitty", "--class", "mkos-model-dl", "--title", "Download & Verify Model", "-e", "bash", "-c", `mkos-models download "${cleanId}"; echo; read -p "Press Enter to finish..."`])

@@ -2,7 +2,8 @@
 # ============================================================================
 #  mkos-models — hardware-aware local LLM catalog + downloader
 #
-#  Detects your VRAM/RAM, shows what fits, and downloads with curl (resumable).
+#  Detects your graphics card and memory, picks one model per kind of work
+#  (chat, code, pictures) that fits, and downloads with curl (resumable).
 #  Includes uncensored / abliterated variants (Dolphin, "Uncensored", etc.)
 #  for direct answers without corporate safety refusals — legal, widely
 #  distributed on Hugging Face, but they'll be blunt so use responsibly.
@@ -10,7 +11,8 @@
 #  Commands
 #  --------
 #    mkos-models list                   full catalog
-#    mkos-models recommend              only what fits YOUR hardware
+#    mkos-models recommend [--json]     the right model for THIS PC, per kind of work
+#    mkos-models download chat          that recommendation (also: code, pictures)
 #    mkos-models download <id>          fetch and store in ~/aios/models/<id>
 #                                         (the AI panel lists it right away)
 #    mkos-models remove   <id>          delete the local copy
@@ -41,7 +43,7 @@ CATALOG = [
      "file": "Qwen3-4B-Q4_K_M.gguf",
      "size_gb": 2.5, "vram_gb": 3, "tags": ["chat", "default", "fast"],
      "censored": True,
-     "desc": "MKOS default. Best speed/quality balance on small GPUs; usable on CPU."},
+     "desc": "Quick answers on small graphics cards; usable without one."},
     {"id": "qwen3-8b", "label": "Qwen3 8B",
      "repo": "Qwen/Qwen3-8B-GGUF",
      "file": "Qwen3-8B-Q4_K_M.gguf",
@@ -55,13 +57,53 @@ CATALOG = [
      "censored": False,
      "desc": "Qwen3 8B with the refusal behaviour removed (mlabonne). Strong at code and "
              "long questions, answers directly instead of refusing. Apache-2.0."},
+    {"id": "qwen3-1.7b", "label": "Qwen3 1.7B",
+     "repo": "Qwen/Qwen3-1.7B-GGUF",
+     "file": "Qwen3-1.7B-Q8_0.gguf",
+     "size_gb": 1.8, "vram_gb": 3, "tags": ["chat", "tiny"],
+     "censored": True,
+     "desc": "For PCs with little memory. Simple questions and commands."},
+    {"id": "qwen3-14b", "label": "Qwen3 14B",
+     "repo": "Qwen/Qwen3-14B-GGUF",
+     "file": "Qwen3-14B-Q4_K_M.gguf",
+     "size_gb": 9.0, "vram_gb": 11, "tags": ["chat", "coding", "quality"],
+     "censored": True,
+     "desc": "The step up from 8B for cards with 12 GB or more."},
+    {"id": "qwen3-30b-a3b", "label": "Qwen3 30B",
+     "repo": "Qwen/Qwen3-30B-A3B-GGUF",
+     "file": "Qwen3-30B-A3B-Q4_K_M.gguf",
+     "size_gb": 18.6, "vram_gb": 20, "tags": ["chat", "coding", "quality", "big"],
+     "censored": True,
+     "desc": "Large, but only a part of it works at a time, so it stays quick. For 24 GB cards."},
+    {"id": "qwen3-vl-2b", "label": "Qwen3-VL 2B",
+     "repo": "Qwen/Qwen3-VL-2B-Instruct-GGUF",
+     "file": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+     "extra": ["mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf"],
+     "size_gb": 1.6, "vram_gb": 3, "tags": ["vision", "multimodal"],
+     "censored": True,
+     "desc": "Reads pictures and screenshots on PCs with little memory."},
+    {"id": "qwen3-vl-4b", "label": "Qwen3-VL 4B",
+     "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+     "file": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+     "extra": ["mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf"],
+     "size_gb": 3.0, "vram_gb": 4, "tags": ["vision", "multimodal"],
+     "censored": True,
+     "desc": "Reads pictures, screenshots and documents. Small enough for most cards."},
     {"id": "qwen3-vl-8b", "label": "Qwen3-VL 8B",
      "repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
      "file": "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
      "extra": ["mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf"],     # the vision projector
-     "size_gb": 5.8, "vram_gb": 6, "tags": ["vision", "multimodal"],
+     "size_gb": 5.8, "vram_gb": 8, "tags": ["vision", "multimodal"],
      "censored": True,
      "desc": "Sees images: screenshots, photos, documents. Apache-2.0."},
+
+    {"id": "qwen3-vl-30b-a3b", "label": "Qwen3-VL 30B",
+     "repo": "Qwen/Qwen3-VL-30B-A3B-Instruct-GGUF",
+     "file": "Qwen3VL-30B-A3B-Instruct-Q4_K_M.gguf",
+     "extra": ["mmproj-Qwen3VL-30B-A3B-Instruct-Q8_0.gguf"],
+     "size_gb": 19.3, "vram_gb": 22, "tags": ["vision", "multimodal", "big"],
+     "censored": True,
+     "desc": "Reads pictures and long documents. For 24 GB cards."},
 
     # ---- general chat / assistants ----
     {"id": "qwen2.5-3b-instruct",
@@ -105,12 +147,24 @@ CATALOG = [
      "desc": "Qwen 7B with the safety fine-tune removed. Same size as base."},
 
     # ---- coding ----
-    {"id": "qwen2.5-coder-7b",
+    {"id": "qwen2.5-coder-7b", "label": "Qwen2.5 Coder 7B",
      "repo": "bartowski/Qwen2.5-Coder-7B-Instruct-GGUF",
      "file": "Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf",
      "size_gb": 4.7, "vram_gb": 6, "tags": ["coding"],
      "censored": True,
-     "desc": "Best-in-class 7B coder. Beats DeepSeek-Coder-6.7B on most benches."},
+     "desc": "Made for programming. Fits a 6 GB card."},
+    {"id": "qwen2.5-coder-14b", "label": "Qwen2.5 Coder 14B",
+     "repo": "bartowski/Qwen2.5-Coder-14B-Instruct-GGUF",
+     "file": "Qwen2.5-Coder-14B-Instruct-Q4_K_M.gguf",
+     "size_gb": 9.0, "vram_gb": 11, "tags": ["coding"],
+     "censored": True,
+     "desc": "Made for programming. For cards with 12 GB or more."},
+    {"id": "qwen3-coder-30b", "label": "Qwen3 Coder 30B",
+     "repo": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+     "file": "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf",
+     "size_gb": 18.6, "vram_gb": 20, "tags": ["coding", "big"],
+     "censored": True,
+     "desc": "Made for programming, and quick for its size. For 24 GB cards."},
     {"id": "deepseek-coder-v2-lite-16b",
      "repo": "bartowski/DeepSeek-Coder-V2-Lite-Instruct-GGUF",
      "file": "DeepSeek-Coder-V2-Lite-Instruct-Q4_K_M.gguf",
@@ -141,6 +195,74 @@ CATALOG = [
      "desc": "Text embedder for the AIOS RAG pipeline. 768-dim, tiny."},
 ]
 
+# ── what to recommend ──────────────────────────────────────────────────────
+# Per kind of work, biggest first: (graphics memory needed in GiB, model id).
+# The whole model has to fit next to the desktop, picture reader and text memory
+# included; a model that spills into normal memory answers several times slower.
+# The numbers sit a little under a card's nominal size, because cards report
+# slightly less. Only 6 GB was measured on a real card, the rest is worked
+# out from the file sizes. Models that never refuse are not recommended by us.
+KINDS = {
+    "chat":     ("Chat and tasks", "Questions, writing, and tasks you say or type",
+                 [(19.5, "qwen3-30b-a3b"), (11, "qwen3-14b"), (5.5, "qwen3-8b"), (0, "qwen3-4b")], "qwen3-1.7b"),
+    "code":     ("Code", "Programming and scripts",
+                 [(19.5, "qwen3-coder-30b"), (11, "qwen2.5-coder-14b"), (5.5, "qwen2.5-coder-7b"), (0, "qwen3-4b")], "qwen3-1.7b"),
+    "pictures": ("Pictures", "Screenshots, photos and documents",
+                 [(21.5, "qwen3-vl-30b-a3b"), (7.5, "qwen3-vl-8b"), (0, "qwen3-vl-4b")], "qwen3-vl-2b"),
+}
+# the same model in another edition: whoever has it needs no second one
+EDITIONS = {"qwen3-8b": ["qwen3-8b-abliterated"]}
+SMALL_RAM_GB = 7         # below this (and without a real graphics card) the small ones
+SPARE_DISK_GB = 2        # stays free after a download
+
+
+def by_id(mid: str) -> dict:
+    return next(m for m in CATALOG if m["id"] == mid)
+
+
+def is_installed(m: dict) -> bool:
+    if any(is_installed(by_id(other)) for other in EDITIONS.get(m["id"], [])):
+        return True
+    d = MODELS / m["id"]
+    ggufs = [g for g in d.glob("*.gguf")] if d.is_dir() else []
+    main = [g for g in ggufs if "mmproj" not in g.name.lower() and g.stat().st_size > m["size_gb"] * 0.7e9]
+    return bool(main) and (not m.get("extra") or any("mmproj" in g.name.lower() for g in ggufs))
+
+
+def pick(kind: str, hw: dict) -> dict | None:
+    """The model for this kind of work on this PC, or None when the disk is too full for any."""
+    _, _, tiers, small = KINDS[kind]
+    vram, ram = hw["vram_gb"], hw["ram_gb"]
+    ids = [mid for need, mid in tiers if vram >= need]
+    if vram < 3.5 and ram < SMALL_RAM_GB:
+        ids = []
+    for mid in [*ids, small]:
+        m = by_id(mid)
+        if is_installed(m) or not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= m["size_gb"] + SPARE_DISK_GB:
+            return m
+    return None
+
+
+def recommendation(hw: dict) -> dict:
+    picks, seen = [], {}
+    for kind, (title, what, tiers, _) in KINDS.items():
+        m = pick(kind, hw)
+        if not m:
+            picks.append({"kind": kind, "title": title, "what": what, "id": "", "label": "", "size_gb": 0, "installed": False,
+                          "same_as": "", "why": f"Not enough free disk space ({hw['disk_free_gb']:.0f} GB left)."})
+            continue
+        fit = next((mid for need, mid in tiers if hw["vram_gb"] >= need), "")
+        if hw["vram_gb"] < 3.5:
+            why = "Small enough to run without a strong graphics card."
+        elif fit != m["id"]:
+            why = "A smaller one, because the disk is nearly full."
+        else:
+            why = f"Sized for your {hw['vram_gb']:.0f} GB graphics card."
+        picks.append({"kind": kind, "title": title, "what": what, "id": m["id"], "label": m.get("label", m["id"]),
+                      "size_gb": m["size_gb"], "installed": is_installed(m), "same_as": seen.get(m["id"], ""), "why": why})
+        seen.setdefault(m["id"], title)
+    return {"gpu": hw["gpu_name"], "vram_gb": hw["vram_gb"], "ram_gb": hw["ram_gb"], "disk_free_gb": hw["disk_free_gb"], "picks": picks}
+
 # ---------------------------------------------------------------------------
 
 def detect_hardware() -> dict:
@@ -152,9 +274,10 @@ def detect_hardware() -> dict:
             ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=5)
         if r.returncode == 0 and r.stdout.strip():
-            name, mib = [x.strip() for x in r.stdout.splitlines()[0].split(",")]
-            hw["gpu_name"] = name
-            hw["vram_gb"] = round(int(mib) / 1024, 1)
+            for line in r.stdout.strip().splitlines():      # several cards: the biggest one
+                name, mib = [x.strip() for x in line.rsplit(",", 1)]
+                if int(mib) / 1024 > hw["vram_gb"]:
+                    hw["gpu_name"], hw["vram_gb"] = name, round(int(mib) / 1024, 1)
     except (FileNotFoundError, subprocess.SubprocessError, ValueError):
         pass
     if not hw["vram_gb"]:
@@ -164,7 +287,9 @@ def detect_hardware() -> dict:
             except (OSError, ValueError):
                 continue
             if gb > hw["vram_gb"]:
-                hw["vram_gb"], hw["gpu_name"] = gb, "AMD GPU"
+                hw["vram_gb"], hw["gpu_name"] = gb, "AMD graphics"
+    if not hw["vram_gb"]:
+        hw["gpu_name"], hw["vram_gb"] = intel_arc()
     # RAM
     try:
         with open("/proc/meminfo") as f:
@@ -190,6 +315,24 @@ def detect_hardware() -> dict:
     except OSError:
         pass
     return hw
+
+
+def intel_arc(listing: str | None = None) -> tuple[str, float]:
+    """An Intel Arc card, as the AI engine sees it. Intel graphics inside the processor
+    are listed too, with the PC's normal memory as theirs, so only cards count."""
+    if listing is None:
+        try:
+            slots = [f.resolve().parent.name for f in pathlib.Path("/sys/class/drm").glob("card*/device/vendor")
+                     if f.read_text().strip() == "0x8086"]
+            if all(s.startswith("0000:00:") for s in slots):         # built into the processor
+                return "", 0
+            r = subprocess.run(["llama-server", "--list-devices"], capture_output=True, text=True, timeout=20)
+            listing = r.stdout + r.stderr
+        except (OSError, subprocess.SubprocessError):
+            return "", 0
+    found = [(m[1].strip(), round(int(m[2]) / 1024, 1)) for m in
+             re.finditer(r":\s*(Intel.*?Arc.*?\b[AB]\d{2,3}[A-Z]?\b.*?)\s*\((\d+) MiB", listing)]
+    return max(found, key=lambda x: x[1], default=("", 0))
 
 
 def print_hw(hw: dict) -> None:
@@ -231,19 +374,21 @@ def fits(m: dict, hw: dict) -> bool:
     return False
 
 
-def cmd_recommend(hw: dict) -> None:
-    print_hw(hw); print()
-    fits_list = [m for m in CATALOG if fits(m, hw)]
-    if not fits_list:
-        print(f"{Y}Nothing in the catalog is a comfortable fit for this hardware.{X}")
-        print("Try the tiny models with --force, but expect swap thrash.")
+def cmd_recommend(hw: dict, as_json: bool = False) -> None:
+    rec = recommendation(hw)
+    if as_json:
+        print(json.dumps(rec))
         return
-    # sort: fitting-with-headroom first, then by size desc
-    fits_list.sort(key=lambda m: (-m["size_gb"]))
-    print(f"{B}Recommended for your hardware{X}\n")
-    for m in fits_list:
-        print(catalog_row(m, True))
-    print(f"\n{D}Download one with:  mkos-models download <id>{X}")
+    print_hw(hw); print()
+    print(f"{B}The right models for this PC{X}\n")
+    for p in rec["picks"]:
+        if not p["id"]:
+            print(f"  {Y}–{X} {B}{p['title']:<15}{X} {p['why']}\n")
+            continue
+        state = f"{G}installed{X}" if p["installed"] else f"{D}same model as {p['same_as']}{X}" if p["same_as"] else f"mkos-models download {p['kind']}"
+        print(f"  {G}✓{X} {B}{p['title']:<15}{X} {p['label']}  {D}{p['size_gb']:.1f} GB{X}\n"
+              f"      {D}{p['what']}. {p['why']}{X}\n      {state}\n")
+    print(f"{D}One model is enough to start: take the first. All others: mkos-models list{X}")
 
 
 def cmd_installed() -> None:
@@ -320,7 +465,30 @@ def parse_hf_target(target: str) -> tuple[dict | None, str | None, str | None]:
     return None, None, None
 
 
+def role_of(m: dict) -> tuple[str, int]:
+    """What the assistant's automatic choice uses this model for, and how good it is among them."""
+    tags = m["tags"]
+    if "vision" in tags:
+        role = "Vision"
+    elif not m["censored"]:
+        role = "Unfiltered"
+    elif "coding" in tags and "chat" not in tags:
+        role = "Code"
+    else:
+        role = "Quality" if "quality" in tags else "Daily" if m["id"] in ("qwen3-1.7b", "qwen3-4b") else "Custom"
+    size = m["size_gb"]
+    return role, 5 if size >= 8.5 else 4 if size >= 4.5 else 3 if size >= 2.4 else 2
+
+
 def cmd_download(model_id: str, hw: dict, force: bool) -> None:
+    if model_id in KINDS:
+        m = pick(model_id, hw)
+        if not m:
+            die(f"Not enough free disk space for a model ({hw['disk_free_gb']:.0f} GB left).")
+        if is_installed(m):
+            print(f"{G}✓{X} {m.get('label', m['id'])} is already installed.")
+            return
+        model_id = m["id"]
     cat, repo, specific_file = parse_hf_target(model_id)
     m = cat
     if not m and repo:
@@ -411,13 +579,14 @@ def cmd_download(model_id: str, hw: dict, force: bool) -> None:
             print(f"{G}✓ Model verified and tested working:{X} {ver_msg}")
 
         # tells the AIOS backend how to list it (label, vision, uncensored)
+        role, quality = role_of(m)
         (dest / "mkos-model.json").write_text(json.dumps(
-            {"id": m["id"], "label": m.get("label", m["id"]), "tags": m["tags"], "censored": m["censored"],
+            {"role": role, "quality": quality, "id": m["id"], "label": m.get("label", m["id"]), "tags": m["tags"], "censored": m["censored"],
              "vision": "vision" in m["tags"], "desc": m["desc"]}, indent=2) + "\n")
 
         # Notify AIOS backend
         try:
-            req = urllib.request.Request("http://127.0.0.1:8765/api/models", headers={"User-Agent": "MKOS-Linux"})
+            req = urllib.request.Request("http://127.0.0.1:8778/api/models", headers={"User-Agent": "MKOS-Linux"})
             urllib.request.urlopen(req, timeout=2)
         except Exception:
             pass
@@ -460,14 +629,14 @@ def main() -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=False)
     sub.add_parser("list")
-    sub.add_parser("recommend")
+    rc = sub.add_parser("recommend"); rc.add_argument("--json", action="store_true")
     sub.add_parser("installed")
     sub.add_parser("space")
     dl = sub.add_parser("download"); dl.add_argument("id"); dl.add_argument("--force", action="store_true")
     rm = sub.add_parser("remove");   rm.add_argument("id")
     args = p.parse_args()
     hw = detect_hardware()
-    if not args.cmd or args.cmd == "recommend": cmd_recommend(hw)
+    if not args.cmd or args.cmd == "recommend": cmd_recommend(hw, getattr(args, "json", False))
     elif args.cmd == "list":                     cmd_list(hw)
     elif args.cmd == "installed":                cmd_installed()
     elif args.cmd == "space":                    cmd_space(hw)

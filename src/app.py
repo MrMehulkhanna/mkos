@@ -108,6 +108,9 @@ def resolve(requested: str | None, text: str = "", loaded: str | None = None, ne
     """→ {model, provider, mode, reason, task}. Honors explicit ids; routes 'auto'."""
     if requested in ALIASES:
         requested = ALIASES[requested]
+        # this PC may have been given another size: then the best one that is here
+        if requested != "auto" and not any(m["id"] == requested and m["available"] for m in list_models()):
+            requested = "auto"
     want = requested if requested and requested != "auto" else selected_model()
     cls = router.classify(text) if text else {"task": "general", "tokens": 0}
     if needs_vision and want != "auto":

@@ -217,6 +217,22 @@ Canvas {
             ctx.beginPath(); ctx.arc(9, 9, 4.5, P * 0.5, P * 1.5); ctx.arc(9, 15, 4.5, P * 1.5, P * 0.5); ctx.stroke()
             ctx.beginPath(); ctx.arc(15, 9, 4.5, P * 1.5, P * 0.5); ctx.arc(15, 15, 4.5, P * 0.5, P * 1.5); ctx.stroke(); line(ctx, 12, 5, 12, 19); break
         case "arrow": line(ctx, 7, 17, 17, 7); poly(ctx, [[9, 7], [17, 7], [17, 15]], false); break
+        case "arrow-left": line(ctx, 4.5, 12, 19.5, 12); poly(ctx, [[10.5, 6], [4.5, 12], [10.5, 18]], false); break
+        case "arrow-right": line(ctx, 4.5, 12, 19.5, 12); poly(ctx, [[13.5, 6], [19.5, 12], [13.5, 18]], false); break
+        case "download": line(ctx, 12, 3.5, 12, 15.5); poly(ctx, [[7, 10.5], [12, 15.5], [17, 10.5]], false); poly(ctx, [[4, 16.5], [4, 20.5], [20, 20.5], [20, 16.5]], false); break
+        case "edit": poly(ctx, [[4, 20], [5, 15.5], [16, 4.5], [19.5, 8], [8.5, 19]], true); line(ctx, 13.5, 7, 17, 10.5); break
+        case "key": arc(ctx, 8, 15.5, 4.5, 0, 2 * P); line(ctx, 11.3, 12.2, 20, 3.5); poly(ctx, [[16, 7.5], [19, 10.5]], false); break
+        case "refresh-cw":
+            arc(ctx, 12, 12, 8, P * 1.12, P * 1.85); arc(ctx, 12, 12, 8, P * 0.12, P * 0.85)
+            poly(ctx, [[19.5, 4], [19.3, 8.6], [14.8, 8.2]], false); poly(ctx, [[4.5, 20], [4.7, 15.4], [9.2, 15.8]], false); break
+        case "wrench":
+            arc(ctx, 16, 8, 4.8, P * 1.95, P * 3.55); poly(ctx, [[20.7, 7.3], [17, 10], [14, 7], [16.7, 3.3]], false)
+            line(ctx, 12.6, 11.4, 4.5, 19.5); break
+        case "fan":
+            dot(ctx, 12, 12, 1.6)
+            for (let i = 0; i < 3; i++) { const t = i * P * 2 / 3 - P / 2; ctx.beginPath(); ctx.moveTo(12 + 3 * Math.cos(t), 12 + 3 * Math.sin(t))
+                ctx.quadraticCurveTo(12 + 11 * Math.cos(t - 0.35), 12 + 11 * Math.sin(t - 0.35), 12 + 8.5 * Math.cos(t + 0.55), 12 + 8.5 * Math.sin(t + 0.55)); ctx.closePath(); ctx.stroke() }
+            break
         case "info": arc(ctx, 12, 12, 9, 0, 2 * P); line(ctx, 12, 11, 12, 16.5); dot(ctx, 12, 8, 1.2); break
         case "keyboard":
             rr(ctx, 2.5, 6.5, 19, 11, 2); ctx.stroke(); for (const x of [6, 9.5, 13, 16.5]) dot(ctx, x, 10, 0.9); for (const x of [7.5, 11, 14.5]) dot(ctx, x, 13.5, 0.9); line(ctx, 8, 15, 16, 15); break
