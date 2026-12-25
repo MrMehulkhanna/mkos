@@ -28,8 +28,13 @@ PanelWindow {
     readonly property bool fullscreenHere: !!(hyprMon && hyprMon.activeWorkspace && hyprMon.activeWorkspace.hasFullscreen
         && hyprMon.activeWorkspace.toplevels.values.some(t => t.wayland && t.wayland.fullscreen))
     visible: !fullscreenHere
-    // activeToplevel stays empty after the shell restarts until the focus moves
-    readonly property var activeWindow: Hyprland.activeToplevel || Hyprland.toplevels.values.find(t => t.wayland && t.wayland.activated) || null
+    // activeToplevel stays empty after the shell restarts until the focus moves,
+    // and keeps the last window when you go to an empty workspace: the window
+    // buttons must never act on something that is not on the screen.
+    readonly property var activeWindow: {
+        const t = Hyprland.activeToplevel || Hyprland.toplevels.values.find(t => t.wayland && t.wayland.activated)
+        return t && t.workspace && (t.workspace.active || t.workspace.id < 0) ? t : null
+    }
     readonly property bool isFocusedScreen: Hyprland.focusedMonitor && hyprMon && Hyprland.focusedMonitor.name === hyprMon.name
     readonly property bool isSecondScreen: Quickshell.screens.length > 1 && (bar.hyprMon ? bar.hyprMon.id !== 0 : screen !== Quickshell.screens[0])
 

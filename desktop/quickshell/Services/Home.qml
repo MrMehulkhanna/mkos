@@ -9,7 +9,8 @@ import "root:/Config"
 // Only a pointer is kept: taking a file off the home screen never touches the file.
 Singleton {
     id: root
-    readonly property var items: Array.isArray(Settings.homeItems) ? Settings.homeItems : []
+    // (a list read back from settings.json is not a JavaScript array: Array.isArray says no)
+    readonly property var items: Array.from(Settings.homeItems || [])
     readonly property var widgets: ({ clock: { name: "Clock", w: 2 }, weather: { name: "Weather", w: 2 }, system: { name: "System", w: 2 }, music: { name: "Now playing", w: 3 } })
     property int columns: 12                       // HomeLayer.qml says how many fit
     property int rows: 6

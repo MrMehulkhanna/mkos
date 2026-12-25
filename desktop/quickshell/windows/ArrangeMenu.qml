@@ -29,9 +29,7 @@ OverlayWindow {
         Column {
             id: body
             x: 14; y: 12; spacing: 10
-            component Cap: Text { color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
-
-            Cap { text: "Put this window" }
+            Text { text: "Put this window"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
             Grid {
                 columns: 5; spacing: 8
                 Repeater {
@@ -57,7 +55,7 @@ OverlayWindow {
                     }
                 }
             }
-            Cap { text: "Move it to workspace" }
+            Text { text: "Move it to workspace"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
             Row {
                 spacing: 6
                 Repeater {
