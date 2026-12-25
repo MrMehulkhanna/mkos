@@ -84,7 +84,7 @@ panel. Each fix became part of the system.
 
 | | |
 |---|---|
-| **Snap** | `Super+← →` halves, `Super+↑` maximise, `Super+Alt+1/2/3` thirds. |
+| **Snap** | Drag a window to a screen edge or corner, use the window menu in the top bar, or `Super+← →` halves, `Super+↑` maximise, `Super+Alt+1/2/3` thirds. |
 | **Layouts** | `Super+Alt+M` cycles tiles, master-and-stack and three columns. |
 | **Workspaces** | `Super+1…9`; `Super+Shift+1…9` sends a window, `Super+Ctrl+1…9` follows it. |
 | **Two monitors** | Drag screens into place in Settings; `Super+P` switches PC only, duplicate, extend or second screen only. |

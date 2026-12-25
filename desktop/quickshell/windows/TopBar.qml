@@ -23,8 +23,13 @@ PanelWindow {
     WlrLayershell.namespace: "quickshell"
 
     readonly property var hyprMon: Hyprland.monitorFor(screen)
-    readonly property bool fullscreenHere: !!(hyprMon && hyprMon.activeWorkspace && hyprMon.activeWorkspace.hasFullscreen)
+    // Really full screen, not just maximised: a maximised window keeps the bar,
+    // or there would be no button left to make it smaller again.
+    readonly property bool fullscreenHere: !!(hyprMon && hyprMon.activeWorkspace && hyprMon.activeWorkspace.hasFullscreen
+        && hyprMon.activeWorkspace.toplevels.values.some(t => t.wayland && t.wayland.fullscreen))
     visible: !fullscreenHere
+    // activeToplevel stays empty after the shell restarts until the focus moves
+    readonly property var activeWindow: Hyprland.activeToplevel || Hyprland.toplevels.values.find(t => t.wayland && t.wayland.activated) || null
     readonly property bool isFocusedScreen: Hyprland.focusedMonitor && hyprMon && Hyprland.focusedMonitor.name === hyprMon.name
     readonly property bool isSecondScreen: Quickshell.screens.length > 1 && (bar.hyprMon ? bar.hyprMon.id !== 0 : screen !== Quickshell.screens[0])
 
@@ -129,17 +134,6 @@ PanelWindow {
 
             Rectangle { visible: stats.visible; width: 1; height: 16; color: Theme.border; anchors.verticalCenter: parent.verticalCenter }
 
-            // focused window title
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: bar.isFocusedScreen
-                text: Hyprland.activeToplevel ? Hyprland.activeToplevel.title : "Desktop"
-                color: Theme.text2
-                font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
-                elide: Text.ElideRight
-                width: Math.min(implicitWidth, 240)
-            }
-
             // ── window controls ────────────────────────────────────────
             // Dispatchers go through hyprctl in the Lua form the config uses:
             // this Hyprland runs the non-legacy parser, which rejects
@@ -151,10 +145,22 @@ PanelWindow {
             // a strip off every window, and Hyprland has no server-side
             // decorations to hang them on anyway.
             //
-            // They appear only when something is focused, so the bar reads
-            // the same as before on an empty desktop.
+            // They appear only when something is focused, and stand before the
+            // title, so a longer title never moves a button away from the pointer.
             WinControls {
-                visible: bar.isFocusedScreen && Hyprland.activeToplevel !== null && Settings.winButtons !== "right"
+                visible: bar.isFocusedScreen && bar.activeWindow !== null && Settings.winButtons !== "right"
+                current: bar.activeWindow
+            }
+
+            // focused window title
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: bar.isFocusedScreen
+                text: bar.activeWindow ? bar.activeWindow.title : "Desktop"
+                color: Theme.text2
+                font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
+                elide: Text.ElideRight
+                width: Math.min(implicitWidth, 240)
             }
         }
 
@@ -427,7 +433,8 @@ PanelWindow {
             Rectangle { visible: rightCtl.visible; width: 1; height: 16; color: Theme.border; anchors.verticalCenter: parent.verticalCenter }
             WinControls {
                 id: rightCtl
-                visible: bar.isFocusedScreen && Hyprland.activeToplevel !== null && Settings.winButtons === "right"
+                visible: bar.isFocusedScreen && bar.activeWindow !== null && Settings.winButtons === "right"
+                current: bar.activeWindow
             }
         }
     }

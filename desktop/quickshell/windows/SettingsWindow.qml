@@ -935,6 +935,8 @@ OverlayWindow {
             SettingRow { label: "Window buttons"; description: "Where minimise, maximise and close sit in the top bar"
                 Segmented { options: [{ value: "left", label: "Left" }, { value: "right", label: "Right" }]
                     value: Settings.winButtons; onSelected: v => Settings.winButtons = v } }
+            SettingRow { label: "Snap at the screen edges"; description: "Drag a window to the left or right edge for half the screen, a corner for a quarter, the top to maximise"
+                Toggle { checked: Settings.edgeSnap; onToggled: v => Settings.edgeSnap = v } }
             SettingRow { label: "Focus follows the pointer"
                 description: Settings.focusFollowsMouse ? "Hovering a window focuses it. The bar's buttons act on whatever the pointer last crossed."
                                                         : "Off: a window is focused when you click it, so the bar's buttons always act on the one you are using."

@@ -19,6 +19,12 @@ Singleton {
     function open(name)  { overlay = name }
     function closeAll()  { overlay = "" }
 
+    // "Arrange this window" (windows/ArrangeMenu.qml): which window, and where the button is
+    property var arrangeWindow: null
+    property string arrangeAddress: ""
+    property real arrangeX: 0
+    function arrange(w, address, x) { arrangeWindow = w; arrangeAddress = address; arrangeX = x; toggle("arrange") }
+
     // overlays follow the focused monitor (or a pinned one, for demos/automation)
     property string pinnedMonitor: ""
     readonly property var activeScreen: {

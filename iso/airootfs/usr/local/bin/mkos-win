@@ -3,12 +3,18 @@
 
   mkos-win snap left|right        half of the screen
   mkos-win snap left3|mid3|right3 a third (left / centre / right column)
+  mkos-win snap topleft|topright|bottomleft|bottomright   a quarter
   mkos-win snap max               maximise (again: back)
   mkos-win snap restore           back into the tiling layout
+                                  (all of them: add an ADDRESS for a window
+                                  other than the active one)
   mkos-win layout                 next layout: tiles → master + stack →
                                     3 columns (master in the middle) → tiles
   mkos-win show-desktop           toggle special workspace to reveal clean desktop (Win+D)
   mkos-win minimize [ADDRESS]     send a window to special:minimized and hide it
+  mkos-win close [ADDRESS]        close a window
+  mkos-win send N|next-screen [ADDRESS]   move a window to workspace N or to
+                                  the next screen (you stay where you are)
   mkos-win unminimize             bring the minimised windows back into view
 
 A snapped window floats at the exact spot, inside the space the bar and the
@@ -41,18 +47,32 @@ def notify(text):
                    stderr=subprocess.DEVNULL, check=False)
 
 
-def snap(where):
-    win = query("activewindow")
+PLACES = {  # columns, column, rows, row
+    "left": (2, 0, 1, 0), "right": (2, 1, 1, 0),
+    "left3": (3, 0, 1, 0), "mid3": (3, 1, 1, 0), "right3": (3, 2, 1, 0),
+    "topleft": (2, 0, 2, 0), "topright": (2, 1, 2, 0),
+    "bottomleft": (2, 0, 2, 1), "bottomright": (2, 1, 2, 1),
+}
+
+
+def snap(where, address=None):
+    if address:
+        win = next((w for w in query("clients") or [] if w["address"] == address), None)
+    else:
+        win = query("activewindow")
     if not win or not win.get("address"):
         return
+    at = f'window = "address:{win["address"]}"'
+    if address:         # picked in a menu: the window keeps the focus it had
+        dispatch(f"hl.dsp.focus({{ {at} }})")
     if where == "max":
-        dispatch('hl.dsp.window.fullscreen({ mode = "maximized" })')
+        dispatch(f'hl.dsp.window.fullscreen({{ mode = "maximized", {at} }})')
         return
     if where == "restore":
         if win.get("fullscreen"):
-            dispatch('hl.dsp.window.fullscreen({ mode = "maximized" })')
+            dispatch(f'hl.dsp.window.fullscreen({{ mode = "maximized", {at} }})')
         elif win.get("floating"):
-            dispatch('hl.dsp.window.float({ action = "disable" })')
+            dispatch(f'hl.dsp.window.float({{ action = "disable", {at} }})')
         return
     mon = next((m for m in query("monitors") if m["id"] == win["monitor"]), None)
     if mon is None:
@@ -64,15 +84,14 @@ def snap(where):
     left, top, right, bottom = mon["reserved"]
     x0, y0 = mon["x"] + left + GAP, mon["y"] + top + GAP
     aw, ah = w - left - right - 2 * GAP, h - top - bottom - 2 * GAP
-    cols, col = {"left": (2, 0), "right": (2, 1),
-                 "left3": (3, 0), "mid3": (3, 1), "right3": (3, 2)}[where]
-    cw = (aw - (cols - 1) * GAP) / cols
+    cols, col, rows, row = PLACES[where]
+    cw, ch = (aw - (cols - 1) * GAP) / cols, (ah - (rows - 1) * GAP) / rows
     if win.get("fullscreen"):
-        dispatch('hl.dsp.window.fullscreen({ mode = "maximized" })')
+        dispatch(f'hl.dsp.window.fullscreen({{ mode = "maximized", {at} }})')
     if not win.get("floating"):
-        dispatch('hl.dsp.window.float({ action = "enable" })')
-    dispatch(f"hl.dsp.window.resize({{ x = {int(cw)}, y = {int(ah)} }})")
-    dispatch(f"hl.dsp.window.move({{ x = {int(x0 + col * (cw + GAP))}, y = {int(y0)} }})")
+        dispatch(f'hl.dsp.window.float({{ action = "enable", {at} }})')
+    dispatch(f"hl.dsp.window.resize({{ x = {int(cw)}, y = {int(ch)}, {at} }})")
+    dispatch(f"hl.dsp.window.move({{ x = {int(x0 + col * (cw + GAP))}, y = {int(y0 + row * (ch + GAP))}, {at} }})")
 
 
 def next_layout():
@@ -129,15 +148,21 @@ def unminimize():
 
 
 def main(argv):
-    if len(argv) >= 2 and argv[0] == "snap" and argv[1] in (
-            "left", "right", "left3", "mid3", "right3", "max", "restore"):
-        snap(argv[1])
+    if len(argv) >= 2 and argv[0] == "snap" and (argv[1] in PLACES or argv[1] in ("max", "restore")):
+        snap(argv[1], argv[2] if len(argv) > 2 else None)
     elif argv[:1] == ["layout"]:
         next_layout()
     elif argv[:1] == ["show-desktop"]:
         show_desktop()
     elif argv[:1] == ["minimize"]:
         minimize(argv[1] if len(argv) > 1 else None)
+    elif argv[:1] == ["close"]:
+        at = f'{{ window = "address:{argv[1]}" }}' if len(argv) > 1 else ""
+        dispatch(f"hl.dsp.window.close({at})")
+    elif len(argv) >= 2 and argv[0] == "send" and (argv[1].isdigit() or argv[1] == "next-screen"):
+        to = 'monitor = "+1"' if argv[1] == "next-screen" else f"workspace = {argv[1]}"
+        at = f', window = "address:{argv[2]}"' if len(argv) > 2 else ""
+        dispatch(f"hl.dsp.window.move({{ {to}, follow = false{at} }})")
     elif argv[:1] == ["unminimize"]:
         unminimize()
     else:

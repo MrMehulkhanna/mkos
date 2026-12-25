@@ -576,6 +576,9 @@ hl.bind(mainMod .. " + SHIFT + left",         hl.dsp.window.move({ monitor = "-1
 hl.bind(mainMod .. " + SHIFT + bracketright", hl.dsp.window.move({ monitor = "+1" }), { description = "Monitors: Move window to the next monitor" })
 hl.bind(mainMod .. " + SHIFT + bracketleft",  hl.dsp.window.move({ monitor = "-1" }), { description = "Monitors: Move window to the previous monitor" })
 
+-- Drag a window to a screen edge to snap it. Must stay above the drag below:
+-- it has to see the window before the drag lifts it out of the tiles.
+pcall(require, "mkos-snap")
 -- Move/resize windows with mainMod + LMB/RMB and dragging
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true, description = "Windows: Drag a window" })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true, description = "Windows: Resize a window with the mouse" })

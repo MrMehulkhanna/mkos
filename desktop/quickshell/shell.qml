@@ -24,6 +24,8 @@ ShellRoot {
     ShareWindow {}
     UpdateWindow {}
     WorkspaceOverview {}
+    SnapPreview {}
+    ArrangeMenu {}
     DictationOsd {}
 
     // This is the MKOS desktop: never show the toolkit's own "configuration
