@@ -76,7 +76,7 @@ panel. Each fix became part of the system.
 | **Launcher** | Tap `Super`: apps, files, settings and actions; `>` runs a command, `?` asks the assistant. |
 | **Control Center** | `Super+O`: Wi-Fi, Bluetooth, sound, brightness, night light, power profile, focus modes, media. |
 | **Widget board** | `Super+B`: a calm, glanceable board. |
-| **Wallpapers** | 17 stills and 8 live loops drawn from the MK mark. Live ones pause on battery. |
+| **Wallpapers** | 27 stills and 8 live loops, most of them drawn from the MK mark. Live ones pause on battery. |
 | **Window buttons** | Minimise, maximise and close in the bar — after the title or at the right end, your choice. Focus follows your click. |
 | **Task manager** | `Ctrl+Shift+Esc`: CPU *and* GPU use per process, with a stop button. |
 
@@ -88,7 +88,7 @@ panel. Each fix became part of the system.
 | **Layouts** | `Super+Alt+M` cycles tiles, master-and-stack and three columns. |
 | **Workspaces** | `Super+1…9`; `Super+Shift+1…9` sends a window, `Super+Ctrl+1…9` follows it. |
 | **Two monitors** | Drag screens into place in Settings; `Super+P` switches PC only, duplicate, extend or second screen only. |
-| **Gestures** | Three fingers sideways switches workspace, up shows the overview, down opens the launcher. |
+| **Gestures** | Three fingers sideways switches workspace, up shows the overview, down shows the desktop. Four fingers up opens the Action Center. |
 
 **Battery, hardware and display**
 
@@ -114,6 +114,7 @@ panel. Each fix became part of the system.
 |---|---|
 | **Assistant** | `Super+I` or the `ai` command. A local model on your own GPU; for system questions it reads real diagnostics first. One tap in Control Center turns it off completely. |
 | **Voice typing** | `Super+H`, speak, `Super+H`. Transcribed locally into whatever has focus. |
+| **Say it, and it is done** | `Super+T`, then "open a browser and search for train times". It plans the steps, does them, checks the result, and asks before anything risky. `Super+X` stops it. |
 | **Copy text off the screen** | `Super+Shift+O` on a video, a PDF or an error dialog. |
 | **Two PCs, one desk** | `Super+D`: a second MKOS laptop as an extra screen (4:4:4 colour, ~50 ms on a cable), one mouse and keyboard, a shared clipboard. |
 
