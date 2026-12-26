@@ -8,6 +8,8 @@
   mkos-win snap restore           back into the tiling layout
                                   (all of them: add an ADDRESS for a window
                                   other than the active one)
+  mkos-win join ADDRESS           a window just opened: a snapped one that would
+                                  cover it moves over and they share the screen
   mkos-win layout                 next layout: tiles → master + stack →
                                     3 columns (master in the middle) → tiles
   mkos-win show-desktop           toggle special workspace to reveal clean desktop (Win+D)
@@ -17,8 +19,11 @@
                                   the next screen (you stay where you are)
   mkos-win unminimize             bring the minimised windows back into view
 
-A snapped window floats at the exact spot, inside the space the bar and the
-dock leave free, with the same gap as tiled windows.
+A window put on the left or right (half or third) shares the screen with the
+others on its workspace: they are tiles side by side, nothing covers anything,
+and dragging the line between them resizes both. A window that is alone, or put
+in a quarter or the middle, floats at the exact spot, inside the space the bar
+and the dock leave free, with the same gap as tiled windows.
 """
 import json
 import subprocess
@@ -55,6 +60,82 @@ PLACES = {  # columns, column, rows, row
 }
 
 
+SIDES = {"left": ("left", 1 / 2), "right": ("right", 1 / 2), "left3": ("left", 1 / 3), "right3": ("right", 1 / 3)}
+
+
+def area(mon):
+    """x, y, width and height that windows may use on this screen."""
+    scale = mon["scale"] or 1
+    w, h = mon["width"] / scale, mon["height"] / scale
+    if mon["transform"] % 2:          # rotated 90/270°
+        w, h = h, w
+    left, top, right, bottom = mon["reserved"]
+    return mon["x"] + left + GAP, mon["y"] + top + GAP, w - left - right - 2 * GAP, h - top - bottom - 2 * GAP
+
+
+def place(where, mon):
+    x0, y0, aw, ah = area(mon)
+    cols, col, rows, row = PLACES[where]
+    cw, ch = (aw - (cols - 1) * GAP) / cols, (ah - (rows - 1) * GAP) / rows
+    return int(x0 + col * (cw + GAP)), int(y0 + row * (ch + GAP)), int(cw), int(ch)
+
+
+def side_of(win, mon):
+    """The side a floating window was snapped to, or None when it floats elsewhere."""
+    if not win.get("floating"):
+        return None
+    now = [*win["at"], *win["size"]]
+    return next((s for s in SIDES if all(abs(a - b) <= 4 for a, b in zip(now, place(s, mon)))), None)
+
+
+def neighbours(win, mon):
+    """The windows that can share the screen with this one: tiles, and others that were snapped."""
+    return [w for w in query("clients") or [] if w["address"] != win["address"] and w["workspace"]["id"] == win["workspace"]["id"]
+            and w.get("mapped", True) and not w.get("hidden") and (not w["floating"] or side_of(w, mon))]
+
+
+def share(win, where, mon):
+    """Put a window on one side as a tile, the others on the other side. False when that cannot be."""
+    others = neighbours(win, mon)
+    if not others or any(w.get("fullscreen", 0) > 1 for w in others):
+        return False
+    side, part = SIDES[where]
+    for w in [*others, win]:
+        at = f'window = "address:{w["address"]}"'
+        if w.get("fullscreen"):
+            dispatch(f'hl.dsp.window.fullscreen({{ mode = "maximized", {at} }})')
+        if w.get("floating"):
+            dispatch(f'hl.dsp.window.float({{ action = "disable", {at} }})')
+    dispatch(f'hl.dsp.focus({{ window = "address:{win["address"]}" }})')
+    layout = lambda what: dispatch(f'hl.dsp.layout("{what}")')
+    if (hypr("getoption", "general:layout").split()[1:2] or ["dwindle"])[0] == "master":
+        layout("swapwithmaster master ignoremaster")   # already the big one: stays
+        layout("orientation" + side)
+        layout(f"mfact exact {part:.4f}")
+        return True
+    now = lambda: next((w for w in query("clients") or [] if w["address"] == win["address"]), win)
+    x0, _, aw, _ = area(mon)
+    layout("movetoroot")                                # this window here, all the others there
+    if now()["size"][0] > aw * 0.95:                    # above one another
+        layout("togglesplit")
+    w = now()
+    if ("left" if w["at"][0] + w["size"][0] / 2 < x0 + aw / 2 else "right") != side:
+        layout("swapsplit")
+    layout(f"splitratio {2 * (part if side == 'left' else 1 - part):.4f} exact")
+    return True
+
+
+def join(address):
+    clients = query("clients") or []
+    new = next((w for w in clients if w["address"] == address), None)
+    if not new or new["floating"] or new.get("fullscreen"):
+        return
+    mon = next((m for m in query("monitors") if m["id"] == new["monitor"]), None)
+    snapped = next(((w, side_of(w, mon)) for w in clients if mon and w["workspace"]["id"] == new["workspace"]["id"] and side_of(w, mon)), None)
+    if snapped and share(*snapped, mon):
+        dispatch(f'hl.dsp.focus({{ window = "address:{address}" }})')
+
+
 def snap(where, address=None):
     if address:
         win = next((w for w in query("clients") or [] if w["address"] == address), None)
@@ -77,21 +158,15 @@ def snap(where, address=None):
     mon = next((m for m in query("monitors") if m["id"] == win["monitor"]), None)
     if mon is None:
         return
-    scale = mon["scale"] or 1
-    w, h = mon["width"] / scale, mon["height"] / scale
-    if mon["transform"] % 2:          # rotated 90/270°
-        w, h = h, w
-    left, top, right, bottom = mon["reserved"]
-    x0, y0 = mon["x"] + left + GAP, mon["y"] + top + GAP
-    aw, ah = w - left - right - 2 * GAP, h - top - bottom - 2 * GAP
-    cols, col, rows, row = PLACES[where]
-    cw, ch = (aw - (cols - 1) * GAP) / cols, (ah - (rows - 1) * GAP) / rows
+    if where in SIDES and share(win, where, mon):
+        return
+    x, y, cw, ch = place(where, mon)
     if win.get("fullscreen"):
         dispatch(f'hl.dsp.window.fullscreen({{ mode = "maximized", {at} }})')
     if not win.get("floating"):
         dispatch(f'hl.dsp.window.float({{ action = "enable", {at} }})')
-    dispatch(f"hl.dsp.window.resize({{ x = {int(cw)}, y = {int(ch)}, {at} }})")
-    dispatch(f"hl.dsp.window.move({{ x = {int(x0 + col * (cw + GAP))}, y = {int(y0 + row * (ch + GAP))}, {at} }})")
+    dispatch(f"hl.dsp.window.resize({{ x = {cw}, y = {ch}, {at} }})")
+    dispatch(f"hl.dsp.window.move({{ x = {x}, y = {y}, {at} }})")
 
 
 def next_layout():
@@ -150,6 +225,8 @@ def unminimize():
 def main(argv):
     if len(argv) >= 2 and argv[0] == "snap" and (argv[1] in PLACES or argv[1] in ("max", "restore")):
         snap(argv[1], argv[2] if len(argv) > 2 else None)
+    elif len(argv) == 2 and argv[0] == "join":
+        join(argv[1])
     elif argv[:1] == ["layout"]:
         next_layout()
     elif argv[:1] == ["show-desktop"]:

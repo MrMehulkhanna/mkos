@@ -122,4 +122,17 @@ hl.bind("mouse:272", function()
     end
 end, { ignore_mods = true, non_consuming = true, transparent = true, release = true })
 
+-- A window opened while another one sits snapped on a side would lie under it:
+-- let the two share the screen instead.
+hl.on("window.open", function(w)
+    if not w or w.floating or not wanted() then return end
+    local at, ws = w.address, w.workspace and w.workspace.id
+    for _, o in ipairs(hl.get_windows()) do
+        if o.floating and o.address ~= at and o.workspace and o.workspace.id == ws then
+            hl.timer(function() hl.exec_cmd("mkos-win join " .. at) end, { timeout = 120, type = "oneshot" })
+            return
+        end
+    end
+end)
+
 hl.on("window.close", function(w) if w then before[w.address] = nil end end)

@@ -1,0 +1,67 @@
+"""mkos-win: a window put on one side shares the screen with the others, instead
+of floating over them (a Hyprland of dictionaries stands in for the real one)."""
+import importlib.machinery
+import importlib.util
+import pathlib
+import re
+
+import pytest
+
+TOOL = pathlib.Path(__file__).resolve().parents[1] / "iso/airootfs/usr/local/bin/mkos-win"
+MON = {"id": 0, "scale": 2, "width": 2880, "height": 1620, "transform": 0, "x": 0, "y": 0, "reserved": [0, 34, 0, 0]}
+
+
+def window(address, at, size, floating=False, ws=1, **kw):
+    return {"address": address, "at": at, "size": size, "floating": floating, "workspace": {"id": ws}, "monitor": 0,
+            "fullscreen": 0, "mapped": True, "hidden": False, **kw}
+
+
+@pytest.fixture
+def mw(monkeypatch):
+    loader = importlib.machinery.SourceFileLoader("mkos_win", str(TOOL))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("mkos_win", loader)); loader.exec_module(mod)
+    mod.windows, mod.sent = [], []
+    monkeypatch.setattr(mod, "query", lambda what: {"clients": mod.windows, "monitors": [MON], "activewindow": mod.windows[0]}[what])
+    monkeypatch.setattr(mod, "hypr", lambda *a: "str: dwindle\nset: true")
+    monkeypatch.setattr(mod, "dispatch", mod.sent.append)
+    return mod
+
+
+def layouts(mw):
+    return [re.search(r'layout\("(.*)"\)', x)[1] for x in mw.sent if ".layout(" in x]
+
+
+def test_a_window_floating_over_a_full_width_one_goes_back_beside_it(mw):
+    mw.windows = [window("0x1", [722, 39], [712, 767], floating=True), window("0x2", [7, 41], [1426, 762])]
+    mw.snap("right", "0x1")
+    assert any("float" in x and "disable" in x and "0x1" in x for x in mw.sent) and not any("enable" in x for x in mw.sent)
+    assert layouts(mw)[0] == "movetoroot" and layouts(mw)[-1] == "splitratio 1.0000 exact"
+
+
+def test_a_third_leaves_two_thirds_to_the_others(mw):
+    mw.windows = [window("0x1", [7, 41], [710, 762]), window("0x2", [723, 41], [710, 762])]
+    mw.snap("left3", "0x1")
+    assert layouts(mw) == ["movetoroot", "splitratio 0.6667 exact"]
+    mw.sent.clear(); mw.snap("right3", "0x1")
+    assert layouts(mw) == ["movetoroot", "swapsplit", "splitratio 1.3333 exact"]
+
+
+def test_a_window_alone_floats_on_its_side(mw):
+    mw.windows = [window("0x1", [7, 41], [1426, 762]), window("0x9", [7, 41], [1426, 762], ws=2)]
+    mw.snap("left", "0x1")
+    assert any("enable" in x for x in mw.sent) and not layouts(mw)
+
+
+def test_a_dialog_someone_put_in_the_middle_is_left_alone(mw):
+    mw.windows = [window("0x1", [7, 41], [1426, 762]), window("0x3", [400, 200], [500, 300], floating=True)]
+    mw.snap("left", "0x1")
+    assert not any("0x3" in x for x in mw.sent)
+
+
+def test_a_new_window_shares_with_a_snapped_one(mw):
+    mw.windows = [window("0x1", [7, 41], [1426, 762]), window("0x2", list(mw.place("right", MON)[:2]), list(mw.place("right", MON)[2:]), floating=True)]
+    mw.join("0x1")
+    assert "movetoroot" in layouts(mw) and mw.sent[-1] == 'hl.dsp.focus({ window = "address:0x1" })'
+    mw.sent.clear(); mw.windows[1]["at"] = [300, 300]
+    mw.join("0x1")
+    assert not mw.sent
