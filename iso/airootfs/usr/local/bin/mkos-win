@@ -89,9 +89,12 @@ def side_of(win, mon):
 
 
 def neighbours(win, mon):
-    """The windows that can share the screen with this one: tiles, and others that were snapped."""
+    """The windows that can share the screen with this one: tiles, others that were snapped,
+    and big ones lying about. Dialogs and small or pinned windows stay where they are."""
+    _, _, aw, ah = area(mon)
+    big = lambda w: not w.get("pinned") and w["size"][0] >= aw * 0.4 and w["size"][1] >= ah * 0.6
     return [w for w in query("clients") or [] if w["address"] != win["address"] and w["workspace"]["id"] == win["workspace"]["id"]
-            and w.get("mapped", True) and not w.get("hidden") and (not w["floating"] or side_of(w, mon))]
+            and w.get("mapped", True) and not w.get("hidden") and (not w["floating"] or side_of(w, mon) or big(w))]
 
 
 def share(win, where, mon):

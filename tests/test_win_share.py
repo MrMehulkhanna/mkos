@@ -58,6 +58,12 @@ def test_a_dialog_someone_put_in_the_middle_is_left_alone(mw):
     assert not any("0x3" in x for x in mw.sent)
 
 
+def test_two_big_windows_lying_over_each_other_share_too(mw):
+    mw.windows = [window("0x1", [814, 41], [620, 777], floating=True), window("0x2", [5, 36], [801, 945], floating=True)]
+    mw.snap("right", "0x1")
+    assert sum("disable" in x for x in mw.sent) == 2 and "movetoroot" in layouts(mw)
+
+
 def test_a_new_window_shares_with_a_snapped_one(mw):
     mw.windows = [window("0x1", [7, 41], [1426, 762]), window("0x2", list(mw.place("right", MON)[:2]), list(mw.place("right", MON)[2:]), floating=True)]
     mw.join("0x1")
