@@ -23,7 +23,7 @@ Singleton {
     property alias dockAutoHide:   s.dockAutoHide
     property alias dockHideOnFullscreen: s.dockHideOnFullscreen
     property alias dockVisible:    s.dockVisible
-    property alias ambientEnabled: s.ambientEnabled
+    property alias ambientEnabled: s.ambientGlow
     property alias dockAllScreens: s.dockAllScreens
     property alias dockFavorites:  s.dockFavorites
     property alias homeVisible:    s.homeVisible
@@ -78,7 +78,7 @@ Singleton {
             // when true, dock hides while a workspace has a fullscreen window
             property bool   dockHideOnFullscreen: true
             property bool   dockVisible: true          // false = dock fully hidden (saves bottom space on laptop)
-            property bool   ambientEnabled: true       // 3 drifting glow orbs on the background
+            property bool   ambientGlow: false          // 3 drifting glow orbs over the wallpaper: they tint it, so only when asked for
             property bool   dockAllScreens: false
             property var dockFavorites: [
                 "firefox", "kitty", "thunar"

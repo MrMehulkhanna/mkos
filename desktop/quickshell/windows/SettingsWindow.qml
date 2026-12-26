@@ -330,7 +330,7 @@ OverlayWindow {
                 Toggle { checked: HyprOpts.animations; onToggled: v => HyprOpts.set("animations:enabled", v ? 1 : 0) } }
             SettingRow { label: "Home screen items"; description: "Apps, files and widgets on the wallpaper. Right-click the wallpaper to add some."
                 Toggle { checked: Settings.homeVisible; onToggled: v => Settings.homeVisible = v } }
-            SettingRow { label: "Ambient glow"; description: "Soft light behind windows that follows the time of day. Pauses on battery and under fullscreen apps."
+            SettingRow { label: "Ambient glow"; description: "Drifting coloured light over still wallpapers. It changes their colours. Pauses on battery and under fullscreen apps."
                 Toggle { checked: Settings.ambientEnabled; onToggled: v => Settings.ambientEnabled = v } }
         }
     }
