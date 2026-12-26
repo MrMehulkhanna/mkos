@@ -699,14 +699,15 @@ class Grid(Gtk.Widget):
 class SheetView(View):
     def __init__(self, win, path, data):
         super().__init__(win, path)
-        self.table = data if isinstance(data, kit.Table) and os.access(path, os.W_OK) and not win.inside else None
-        self.sheets = [data.sheet] if isinstance(data, kit.Table) else data
+        self.book = data if hasattr(data, "edits") else None
+        self.table = data if (self.book and not data.why or isinstance(data, kit.Table)) and os.access(path, os.W_OK) and not win.inside else None
+        self.sheets = [data.sheet] if isinstance(data, kit.Table) else data.sheets if self.book else data
         self.undo, self.loading = [], False
         self.stamp = os.stat(path).st_mtime_ns
         self.grid = Grid(self)
         self.name = Gtk.Label(css_classes=["cellname"], xalign=.5)
         self.entry = Gtk.Entry(hexpand=True, editable=bool(self.table), css_classes=["flat"], placeholder_text="Click a cell, type, press Enter" if self.table else "")
-        self.entry.connect("activate", lambda *_: (self.commit(), self.grid.grab_focus(), self.grid.select((min(self.grid.end[0] + 1, self.grid.nr - 1), self.grid.end[1]))))
+        self.entry.connect("activate", lambda *_: self.commit() is not False and (self.grid.grab_focus(), self.grid.select((min(self.grid.end[0] + 1, self.grid.nr - 1), self.grid.end[1]))))
         k = Gtk.EventControllerKey()
         k.connect("key-pressed", lambda _c, v, *_: v == Gdk.KEY_Escape and (self.moved(), self.grid.grab_focus(), True)[-1])
         self.entry.add_controller(k)
@@ -742,6 +743,10 @@ class SheetView(View):
         self.win.named(self.path, self.note)
         self.moved()
 
+    def typed(self, r, c):
+        """What the line above the cells shows for changing: the formula or the plain number, not the formatted one."""
+        return self.book.input(self.sheet, (r, c)) if self.book and self.table else self.value(r, c)
+
     def value(self, r, c):
         rows = self.sheet.rows
         return rows[r][c] if r < len(rows) and c < len(rows[r]) else ""
@@ -751,7 +756,7 @@ class SheetView(View):
         self.name.set_label(f"{kit.letters(c)}{r + 1}")
         fx = self.sheet.formulas.get((r, c))
         self.loading = True
-        self.entry.set_text(f"{self.value(r, c)}      {fx}" if fx else self.value(r, c).replace("\n", "⏎"))
+        self.entry.set_text(f"{self.value(r, c)}      {fx}" if fx and not self.table else self.typed(r, c).replace("\n", "⏎"))
         self.loading = False
 
     def type(self, ch):
@@ -762,7 +767,7 @@ class SheetView(View):
 
     def clear(self):
         r1, c1, r2, c2 = self.grid.box()
-        self.change([(r, c, "") for r in range(r1, min(r2 + 1, len(self.sheet.rows))) for c in range(c1, c2 + 1) if self.value(r, c)])
+        self.change([(r, c, "") for r in range(r1, min(r2 + 1, len(self.sheet.rows))) for c in range(c1, c2 + 1) if self.value(r, c) or self.typed(r, c)])
         self.moved()
 
     def commit(self):
@@ -770,18 +775,24 @@ class SheetView(View):
             return
         r, c = self.grid.end
         new = self.entry.get_text().replace("⏎", "\n")
-        if new != self.value(r, c):
-            self.change([(r, c, new)])
+        if new != self.typed(r, c):
+            return self.change([(r, c, new)])
 
     def change(self, cells, keep=True):
         if not cells:
             return
-        if keep:
-            self.undo.append([(r, c, self.value(r, c)) for r, c, _ in cells])
-        for r, c, v in cells:
-            if v or r < len(self.sheet.rows) and c < len(self.sheet.rows[r]):
-                self.sheet.put(r, c, v)
-            (self.sheet.numbers.add if re.fullmatch(r"\s*[-+]?[\d,]*\.?\d+%?\s*", v) else self.sheet.numbers.discard)((r, c))
+        if self.book:
+            if why := next(filter(None, (self.book.refuses(self.sheet, (r, c), v) for r, c, v in cells)), ""):
+                self.win.say(why)                                   # what was typed stays there to be corrected
+                return False
+            self.undo.append(self.book.change(self.sheet, [((r, c), v) for r, c, v in cells]))
+        else:
+            if keep:
+                self.undo.append([(r, c, self.value(r, c)) for r, c, _ in cells])
+            for r, c, v in cells:
+                if v or r < len(self.sheet.rows) and c < len(self.sheet.rows[r]):
+                    self.sheet.put(r, c, v)
+                (self.sheet.numbers.add if re.fullmatch(r"\s*[-+]?[\d,]*\.?\d+%?\s*", v) else self.sheet.numbers.discard)((r, c))
         self.dirty = True
         self.save_button.set_sensitive(True)
         self.grid.queue_draw()
@@ -791,13 +802,13 @@ class SheetView(View):
 
         def go():
             try:
-                enc = kit.save_text(self.path, self.table.text(), self.table.encoding)
+                enc = self.book.save() if self.book else kit.save_text(self.path, self.table.text(), self.table.encoding)
             except (OSError, kit.Problem) as e:
                 self.win.say(words(e))
                 return
             self.table.encoding, self.dirty, self.stamp = enc, False, os.stat(self.path).st_mtime_ns
             self.save_button.set_sensitive(False)
-            self.win.say("Saved")
+            self.win.say("Saved. Some results update when the file is opened in Excel or LibreOffice." if self.book and self.book.old else "Saved")
             if then:
                 then()
         self.win.unless_changed(self, go)
@@ -810,7 +821,13 @@ class SheetView(View):
             self.win.get_clipboard().set("\n".join("\t".join(self.value(r, c).replace("\n", " ") for c in range(c1, c2 + 1)) for r in range(r1, r2 + 1)))
             return True
         if self.table and name == "z" and self.undo and not self.entry.get_focus_child():
-            self.change(self.undo.pop(), False)
+            if self.book:
+                self.book.undo(self.undo.pop())
+                self.dirty = True
+                self.save_button.set_sensitive(True)
+                self.grid.queue_draw()
+            else:
+                self.change(self.undo.pop(), False)
             self.moved()
             return True
         if self.table and name == "s":
@@ -995,6 +1012,9 @@ def load(path, kind, password):
     if kind == "pdf":
         return Pdf.load(path, password)
     if kind == "sheet":
+        if kit.ext(path) in ("xlsx", "xlsm"):
+            import sheetbook                                        # only when a workbook is opened: other files start faster
+            return sheetbook.Book(path)
         return kit.Table(path) if kit.ext(path) in ("csv", "tsv", "tab") else kit.read_sheets(path)
     if kind in ("doc", "slides"):
         return kit.read_doc(path)

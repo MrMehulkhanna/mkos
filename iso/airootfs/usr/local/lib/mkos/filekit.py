@@ -491,6 +491,19 @@ def show_number(v, fmt="General", base1904=False):
     return (sign + out).strip()
 
 
+REF = re.compile(r"""("(?:[^"]|"")*"|'(?:[^']|'')*'!?)|(?<![A-Za-z0-9_.])(\$?)([A-Z]{1,3})(\$?)([1-9]\d{0,6})(?![A-Za-z0-9_(.])""")
+
+
+def shift(formula, dr, dc):
+    """The same formula, dr rows down and dc columns right. References with a $ stay."""
+    def move(m):
+        if m[1]:
+            return m[1]
+        col = m[3] if m[2] else letters(column(m[3]) + dc)
+        return f"{m[2]}{col}{m[4]}{m[5] if m[4] else int(m[5]) + dr}"
+    return REF.sub(move, formula)
+
+
 class Sheet:
     """name, rows (lists of str), right (cells that are numbers), widths {col: characters}, cut (rows left out)"""
 
@@ -540,6 +553,7 @@ def read_xlsx(path):
     for s in find(wb, "sheets") if find(wb, "sheets") is not None else ():
         part = rels.get(attr(s, "id"), "")
         sh = Sheet(s.get("name", "Sheet"))
+        sh.part, sh.raw, sh.fmt, sh.hard, masters, sh.d1904 = part, {}, {}, set(), {}, d1904
         if s.get("state") in ("hidden", "veryHidden") or part not in o.names or "worksheets" not in part:
             continue
         if o.z.getinfo(part).file_size > BIG:
@@ -571,13 +585,26 @@ def read_xlsx(path):
                             elif k == "n" and text:
                                 try:
                                     i = int(x.get("s", 0))
+                                    sh.raw[(r, c)] = float(text)
                                     text = show_number(float(text), fmts[i] if i < len(fmts) else "General", d1904)
                                     sh.numbers.add((r, c))
                                 except ValueError:
                                     pass
                             fx = find(x, "f")
-                            if fx is not None and fx.text and len(sh.formulas) < 200_000:
-                                sh.formulas[(r, c)] = "=" + fx.text
+                            if fx is not None and len(sh.formulas) < 200_000:
+                                how, words_ = fx.get("t"), fx.text
+                                if how == "shared" and not words_ and fx.get("si") in masters:      # filled down from another cell
+                                    words_, r0, c0 = masters[fx.get("si")]
+                                    words_ = shift(words_, r - r0, c - c0)
+                                elif how == "shared" and words_:
+                                    masters[fx.get("si")] = words_, r, c
+                                if how in ("array", "dataTable") or how == "shared" and fx.text:
+                                    sh.hard.add((r, c))
+                                if words_:
+                                    sh.formulas[(r, c)] = "=" + words_
+                            i = int(x.get("s", 0) or 0)
+                            if 0 < i < len(fmts) and fmts[i] != "General":
+                                sh.fmt[(r, c)] = fmts[i]
                             if text:
                                 sh.put(r, c, text)
                         e.clear()
