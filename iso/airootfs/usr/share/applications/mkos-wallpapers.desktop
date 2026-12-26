@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Wallpapers
+Comment=Live and still backgrounds
+Exec=quickshell ipc call shell settings Wallpaper
+Icon=mkos-wallpapers
+Terminal=false
+Categories=Settings;
+Keywords=background;picture;live;wallpaper;

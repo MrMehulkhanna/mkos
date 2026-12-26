@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+Comment=What is running and what it uses
+Exec=quickshell ipc call shell open activity
+Icon=mkos-tasks
+Terminal=false
+Categories=System;
+Keywords=activity;cpu;memory;process;monitor;

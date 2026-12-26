@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Screen, sound, network, looks and more
+Exec=quickshell ipc call shell settings General
+Icon=mkos-settings
+Terminal=false
+Categories=Settings;
+Keywords=preferences;options;control;

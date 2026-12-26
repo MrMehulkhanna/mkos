@@ -85,10 +85,24 @@ Singleton {
     }
 
     // launching helpers used by dock / launcher / voice
+    // MKOS's own apps that live in this shell: opened right here, with no program to start first
+    readonly property var ownApps: ({
+        "mkos-settings": () => { settingsSection = "General"; open("settings") },
+        "mkos-wallpapers": () => { settingsSection = "Wallpaper"; open("settings") },
+        "mkos-assistant": () => open("ai"),
+        "mkos-tasks": () => open("activity"),
+        "mkos-share": () => open("share"),
+        "mkos-update": () => open("update"),
+        "mkos-widgets": () => open("widgets"),
+    })
+    function start(entry) {
+        const own = ownApps[String(entry.id).replace(/\.desktop$/, "")]
+        if (own) own(); else entry.execute()
+    }
     function launch(entry) {
         if (!entry) return
-        entry.execute()
         overlay = ""
+        start(entry)
     }
     function run(cmd) { Quickshell.execDetached(["bash", "-lc", cmd]) }
 }

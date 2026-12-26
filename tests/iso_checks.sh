@@ -95,11 +95,20 @@ check "disk probe is valid python"              python3 -c "import ast,sys; ast.
 check "dock entry opens the graphical installer" grep -q '^Exec=/usr/local/bin/mkos-installer$' "$AIRO/usr/share/applications/mkos-install.desktop"
 check "graphical installer launcher is executable" test -x "$AIRO/usr/local/bin/mkos-installer"
 
-section "file opener"
-for d in mkos-install.desktop; do check "the live-only entry stays off installed systems" bash -c "! grep -q '$d' '$AIRO/usr/local/lib/mkos/install-common.sh' '$AIRO/usr/local/bin/mkos-update'"; done
-for f in mkos-open.desktop mimeapps.list; do
-    check "installer and updater both deliver $f" bash -c "grep -q '$f' '$AIRO/usr/local/lib/mkos/install-common.sh' && grep -q '$f' '$AIRO/usr/local/bin/mkos-update'"
+section "MKOS apps"
+for how in installer updater; do
+    t=$(mktemp -d)
+    if [ $how = installer ]; then
+        ( MKOS_SRC="$AIRO"; set +eu; . "$AIRO/usr/local/lib/mkos/install-common.sh"; mkos_copy_assets "$t" ) >/dev/null 2>&1
+    else
+        ( SRC_REPO="$AIRO/../.."; as_root() { local a=("$@"); a[-1]="$t${a[-1]}"; "${a[@]}"; }
+          eval "$(sed -n '/^    for f in "$SRC_REPO".*mimeapps.list/,/^    done/p' "$AIRO/usr/local/bin/mkos-update")" ) >/dev/null 2>&1
+    fi
+    check "$how delivers every app and the defaults" bash -c "test -f '$t/usr/share/applications/mimeapps.list' && for f in '$AIRO'/usr/share/applications/mkos-*.desktop; do case \$f in */mkos-install.desktop) ;; *) test -f '$t/usr/share/applications/'\${f##*/} || exit 1 ;; esac; done"
+    check "$how leaves the live-only entry out" test ! -e "$t/usr/share/applications/mkos-install.desktop"
+    rm -rf "$t"
 done
+check "every MKOS app has its own icon" bash -c "for f in '$AIRO'/usr/share/applications/mkos-*.desktop; do i=\$(sed -n 's/^Icon=//p' \$f); case \$i in mkos-*) ;; *) exit 1 ;; esac; test -f '$AIRO/usr/share/icons/hicolor/scalable/apps/'\$i.svg || exit 1; done"
 check "its window toolkit is in the package list" bash -c "grep -qx gtk4 '$AIRO/../packages.x86_64' && grep -qx libadwaita '$AIRO/../packages.x86_64'"
 
 section "live session"

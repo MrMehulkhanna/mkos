@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Screen Share
+Comment=Use another laptop as a second screen
+Exec=quickshell ipc call shell open share
+Icon=mkos-share
+Terminal=false
+Categories=Utility;
+Keywords=second;extend;display;cast;

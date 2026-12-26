@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Widgets
+Comment=Clock, calendar, weather and music
+Exec=quickshell ipc call shell open widgets
+Icon=mkos-widgets
+Terminal=false
+Categories=Utility;
+Keywords=weather;calendar;music;clock;

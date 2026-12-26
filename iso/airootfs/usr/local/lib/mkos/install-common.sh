@@ -60,9 +60,7 @@ mkos_copy_assets() {
              /etc/default/earlyoom \
              /usr/share/bash-completion/completions/mkos \
              /usr/share/zsh/site-functions/_mkos \
-             /usr/share/applications/mkos-open.desktop \
              /usr/share/applications/mimeapps.list \
-             /usr/share/icons/hicolor/scalable/apps/mkos-open.svg \
              /etc/systemd/zram-generator.conf \
              /etc/systemd/logind.conf.d/10-mkos.conf \
              /etc/systemd/system/emergency.service.d/override.conf \
@@ -76,6 +74,11 @@ mkos_copy_assets() {
         [ -e "$src$f" ] || continue
         install -d "$root$(dirname "$f")"
         cp -a "$src$f" "$root$f"
+    done
+    # MKOS's own apps and their icons; the installer's entry stays on the live system
+    for f in "$src"/usr/share/applications/mkos-*.desktop "$src"/usr/share/icons/hicolor/scalable/apps/mkos*.svg; do
+        case "$f" in */mkos-install*) continue ;; esac
+        [ -f "$f" ] && install -Dm644 "$f" "$root${f#"$src"}"
     done
     # /usr/lib/os-release is a tmpfiles symlink on the live system; write the
     # real file so the branding is correct even before tmpfiles runs.

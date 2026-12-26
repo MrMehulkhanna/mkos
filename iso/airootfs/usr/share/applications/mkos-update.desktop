@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=MKOS Update
+Comment=Get the newest version of MKOS
+Exec=quickshell ipc call shell open update
+Icon=mkos-update
+Terminal=false
+Categories=System;
+Keywords=upgrade;version;

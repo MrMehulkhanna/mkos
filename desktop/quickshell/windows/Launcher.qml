@@ -64,11 +64,14 @@ OverlayWindow {
     function openPage(id) { Shell.settingsSection = id; Shell.open("settings") }
     function found(q) {                 // everything that is not an app or a file
         const out = []
+        const isApp = n => DesktopEntries.applications.values.some(e => e.name === n)     // listed as an app already
         for (const p of Shell.settingsPages) {
+            if (p.id === "Wallpaper" && isApp("Wallpapers")) continue
             const s = near(p.id, q, 78, 55) || (p.words.split(" ").some(w => w.startsWith(q)) ? 50 : 0)
             if (s) out.push({ s, row: { kind: "action", action: { icon: p.icon, run: () => openPage(p.id) }, name: p.id, hint: "Settings" } })
         }
         for (const a of actions) {
+            if (isApp(a.name)) continue
             const s = near(a.name, q, 79, 56)
             if (s) out.push({ s, row: { kind: "action", action: a, name: a.name, hint: a.hint } })
         }
@@ -162,13 +165,13 @@ OverlayWindow {
             return
         }
         if (r.kind === "app") {
+            Shell.closeAll()                            // first: some of them open a window of their own
             try {
-                if (r.entry) r.entry.execute()
+                if (r.entry) Shell.start(r.entry)
                 else Quickshell.execDetached(["bash", "-lc", `gtk-launch "${r.name}" 2>/dev/null || exec "${r.name}" &`])
             } catch (e) {
                 Quickshell.execDetached(["bash", "-lc", `gtk-launch "${r.name}" 2>/dev/null || exec "${r.name}" &`])
             }
-            Shell.closeAll()
         }
         else if (r.kind === "run") {
             Quickshell.execDetached(["bash", "-lc", `gtk-launch "${r.cmd}" 2>/dev/null || exec ${r.cmd} &`])

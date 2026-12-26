@@ -76,7 +76,7 @@ Singleton {
         return DesktopEntries.byId(id) || all.find(a => a.id === id) || null
     }
     function open(it) {
-        if (it.t === "app") { const e = entryFor(it.id); if (e) e.execute() }
+        if (it.t === "app") { const e = entryFor(it.id); if (e) Shell.start(e) }
         else if (it.t === "file" || it.t === "dir") Quickshell.execDetached(["xdg-open", it.id])
     }
 }

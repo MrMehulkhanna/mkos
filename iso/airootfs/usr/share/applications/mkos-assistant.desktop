@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Assistant
+Comment=Ask a question or have a task done, on this PC
+Exec=quickshell ipc call shell open ai
+Icon=mkos-assistant
+Terminal=false
+Categories=Utility;
+Keywords=ai;chat;help;

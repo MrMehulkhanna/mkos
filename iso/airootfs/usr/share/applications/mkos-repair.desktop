@@ -2,7 +2,7 @@
 Type=Application
 Name=MKOS Repair
 Comment=Fix an installed MKOS that will not start (boot image, boot menu, firmware entry)
-Exec=kitty --class mkos-repair --title "MKOS Repair" -e bash -c 'sudo mkos-repair; echo; read -rp "Press Enter to close… " _'
-Icon=system-run
+Exec=kitty --class mkos-repair --title "MKOS Repair" --hold sudo mkos-repair
+Icon=mkos-repair
 Terminal=false
 Categories=System;

@@ -103,7 +103,7 @@ PanelWindow {
 
     // last resort so a dock click is never a no-op: launch the id as a command
     function launch(m) {
-        if (m.entry) { m.entry.execute(); return }
+        if (m.entry) { Shell.start(m.entry); return }
         Quickshell.execDetached(["bash", "-lc", `gtk-launch ${m.appId} 2>/dev/null || exec ${m.appId}`])
     }
 
