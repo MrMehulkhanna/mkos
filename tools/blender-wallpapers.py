@@ -600,18 +600,18 @@ def moon():
     p = p.reshape(-1, 3).astype(float)
     r, rays = np.zeros(n), np.zeros(n)
     g = np.random.default_rng(9)
-    for i in range(900):
+    for i in range(4200):
         c = g.normal(size=3)
         c /= np.linalg.norm(c)
-        rad = .010 + .19 * g.random() ** 8 + .028 * g.random()
+        rad = .010 + .19 * g.random() ** 8 + .028 * g.random() if i < 900 else .0055 + .014 * g.random() ** 3
         near = np.flatnonzero(p @ c > math.cos(min(rad * 2.6, 3)))
         d = np.arccos(np.clip(p[near] @ c, -1, 1)) / rad
         # a bowl, a rim and a skirt that meet each other: no step anywhere
-        r[near] += rad * .085 * np.where(d < 1, 1.42 * d ** 2.6 - 1, .42 * np.exp(-((d - 1) / .42) ** 2))
+        r[near] += rad * .085 * min(1, .05 / rad) ** .6 * np.where(d < 1, 1.42 * d ** 2.6 - 1, .42 * np.exp(-((d - 1) / .42) ** 2))
         if rad > .05:
             rays[near] += .25 * np.exp(-((d - 1.1) / .5) ** 2)
     sea = smooth(.46, .62, noise3(p * 1.5 + 20, 52, 4))
-    r = r * (1 - .55 * sea) + (noise3(p * 4 + 9, 51, 6, .55) - .5) * .013 * (1 - .6 * sea) + (noise3(p * 60 + 3, 53, 3) - .5) * .0022
+    r = r * (1 - .55 * sea) + (noise3(p * 4 + 9, 51, 6, .55) - .5) * .013 * (1 - .6 * sea) + (noise3(p * 60 + 3, 53, 3) - .5) * .0042
     tone = .62 - .42 * sea + (noise3(p * 9, 54, 4) - .5) * .35 + rays * .5
     me.vertices.foreach_set("co", (p * (1 + r[:, None])).astype(np.float32).ravel())
     me.polygons.foreach_set("use_smooth", np.full(len(me.polygons), True))
