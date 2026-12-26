@@ -12,7 +12,7 @@ MON = {"id": 0, "scale": 2, "width": 2880, "height": 1620, "transform": 0, "x": 
 
 
 def window(address, at, size, floating=False, ws=1, **kw):
-    return {"address": address, "at": at, "size": size, "floating": floating, "workspace": {"id": ws}, "monitor": 0,
+    return {"address": address, "at": at, "size": size, "floating": floating, "workspace": {"id": ws, "name": str(ws)} if ws else {"name": "special:minimized"}, "monitor": 0,
             "fullscreen": 0, "mapped": True, "hidden": False, **kw}
 
 
@@ -47,7 +47,7 @@ def test_a_third_leaves_two_thirds_to_the_others(mw):
 
 
 def test_a_window_alone_floats_on_its_side(mw):
-    mw.windows = [window("0x1", [7, 41], [1426, 762]), window("0x9", [7, 41], [1426, 762], ws=2)]
+    mw.windows = [window("0x1", [7, 41], [1426, 762]), window("0x9", [7, 41], [1426, 762], ws=2), window("0x8", [7, 41], [1426, 762], ws=0)]     # one elsewhere, one minimised
     mw.snap("left", "0x1")
     assert any("enable" in x for x in mw.sent) and not layouts(mw)
 
