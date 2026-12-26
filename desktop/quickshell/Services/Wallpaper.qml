@@ -37,18 +37,20 @@ Singleton {
         : files.indexOf(Settings.wallpaper) >= 0 ? Settings.wallpaper
         : (files.find(f => f.endsWith("/mk-contour-ember.jpg")) || files[0] || still || Settings.wallpaper)
 
-    // ── the 3D scenes, and the colour that belongs to each (the same as on the website) ──
+    // ── the ten Blender scenes (tools/blender-wallpapers.py), and the colour that belongs to each ──
     readonly property var scenes: ({ terraces: "#ff9166", pins: "#6ea8ff", ribbons: "#a78bff", silk: "#5fd6a8", dunes: "#f59a5b",
                                      city: "#ffb68a", glass: "#f0688a", beads: "#5fd9cf", moon: "#a9b8e8", monolith: "#ff8d74" })
-    function sceneOf(p) { const m = /\/mk-([a-z]+)\.jpg$/.exec(p || ""); return m && scenes[m[1]] ? m[1] : "" }
-    readonly property var sceneFiles: Object.keys(scenes).map(k => files.find(f => sceneOf(f) === k)).filter(f => f)
-    readonly property var otherFiles: files.filter(f => !sceneOf(f))
+    function sceneOf(p) { const m = /\/(?:live-)?mk-([a-z]+)\.(?:jpg|mp4)$/.exec(p || ""); return m && scenes[m[1]] ? m[1] : "" }
+    // one tile for each wallpaper: a scene that can move is listed with the live ones only, the scenes first
+    readonly property var liveFiles: videos.filter(v => sceneOf(v.path)).sort((a, b) => Object.keys(scenes).indexOf(sceneOf(a.path)) - Object.keys(scenes).indexOf(sceneOf(b.path)))
+                                           .concat(videos.filter(v => !sceneOf(v.path)))
+    readonly property var stillFiles: files.filter(f => !sceneOf(f) || !liveSupported || !videos.some(v => sceneOf(v.path) === sceneOf(f)))
 
     // ── accent from the wallpaper (Settings › Appearance) ──────────────────
     // Any other picture is asked for its liveliest colour, made light enough for
     // dark text on it. A grey one has none: then the profile's colour is used.
     readonly property bool wantsAccent: Settings.ready && Settings.accent === "wallpaper"
-    readonly property string face: isLive ? ((videos.find(v => v.path === live) || {}).thumb || "") : current
+    readonly property string face: !isLive ? current : sceneOf(live) ? live : ((videos.find(v => v.path === live) || {}).thumb || "")
     ColorQuantizer {
         id: quant
         depth: 4; rescaleSize: 64

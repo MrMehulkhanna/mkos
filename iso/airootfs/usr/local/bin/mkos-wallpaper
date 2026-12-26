@@ -234,7 +234,12 @@ cmd_suspend() {
     load_state
     # a live wallpaper that ships its own first frame keeps the same look on
     # battery: same mark, same colours, just not moving
-    [ -n "$live" ] && [ -f "${live%.*}.jpg" ] && still="${live%.*}.jpg"
+    if [ -n "$live" ]; then
+        local f name=${live##*/}
+        for f in "$WP_DIR/${name#live-}" "$live"; do
+            [ -f "${f%.*}.jpg" ] && still="${f%.*}.jpg"
+        done
+    fi
     [ -f "$still" ] || still=$(default_still)
     if [ -n "$still" ]; then show_still "$still"; else stop_procs -x mpvpaper; fi
 }

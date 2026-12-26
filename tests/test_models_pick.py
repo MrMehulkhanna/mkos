@@ -174,3 +174,60 @@ def test_a_model_file_from_an_older_version_still_gets_its_job():
     assert llama._role({"tags": ["chat", "coding"]}, False) == "Custom"
     assert llama._role({"tags": ["chat"], "censored": False}, False) == "Unfiltered"
     assert llama._role({"tags": []}, True) == "Vision"
+
+
+def test_the_big_open_models_are_offered_on_every_pc(mm):
+    for hw in (pc(0, 3), pc(5.7, 15), pc(23.9, 62)):
+        rows = mm.recommendation(hw)["more"]
+        assert [r["id"] for r in rows] == mm.MORE and all(r["room"] and r["runs"] and r["params"] for r in rows)
+        assert all(not mm.by_id(r["alt"]["id"])["censored"] for r in rows)
+    level = lambda hw: {r["id"]: r["level"] for r in mm.recommendation(hw)["more"]}
+    laptop, big = level(pc(5.7, 15)), level(pc(23.9, 62))
+    assert (laptop["qwen3.5-9b"], laptop["gpt-oss-20b"], laptop["qwen4-35b-a3b"], big["qwen3.8-27b"]) == ("fast", "shared", "heavy", "fast")
+
+
+def test_a_model_newer_than_the_engine_says_so(mm, monkeypatch):
+    for have, notes in (((0, 4, 1), {"muse-glimmer-1.5-30b", "qwen4-35b-a3b"}), ((1, 1, 0), {"qwen4-35b-a3b"}), ((1, 2, 0), set()), ((), set())):
+        monkeypatch.setattr(mm, "engine_version", lambda: have)
+        assert {r["id"] for r in mm.more(pc(6)) if r["note"]} == notes
+
+
+def test_a_download_is_checked_but_never_run(mm, monkeypatch):
+    good, ran = b"GGUF" + b"x" * 100, []
+    sha = mm.hashlib.sha256(good).hexdigest()
+
+    def run(cmd, **kw):
+        ran.append(cmd[0])
+        if "-sI" in cmd:
+            return mm.subprocess.CompletedProcess(cmd, 0, stdout=f'HTTP/2 302\r\nx-linked-etag: "{sha}"\r\n')
+        with open(cmd[cmd.index("-o") + 1], "wb") as f:
+            f.write(body)
+        return mm.subprocess.CompletedProcess(cmd, 0)
+    monkeypatch.setattr(mm, "engine_version", lambda: ())
+    monkeypatch.setattr(mm.subprocess, "run", run)
+    monkeypatch.setattr(mm.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError()))
+    body = good[:-1] + b"y"
+    with pytest.raises(SystemExit):
+        mm.cmd_download("qwen4-35b-a3b", pc(5.7, 15), False)
+    assert not list((mm.MODELS / "qwen4-35b-a3b").iterdir())            # a damaged file doesn't stay
+    body = good
+    mm.cmd_download("qwen4-35b-a3b", pc(5.7, 15), False)
+    assert len(list((mm.MODELS / "qwen4-35b-a3b").glob("*-of-00002.gguf"))) == 2 and set(ran) == {"curl"}
+    assert json.loads((mm.MODELS / "qwen4-35b-a3b/mkos-model.json").read_text())["by_hand"]
+
+
+def test_a_model_in_two_files_opens_from_the_first(mm, tmp_path, monkeypatch):
+    from adapters.local import llama
+    monkeypatch.setattr(llama, "HOME", tmp_path)
+    monkeypatch.setattr(llama, "PROFILES", dict(llama.PROFILES))
+    m = mm.by_id("qwen4-35b-a3b"); d = mm.MODELS / m["id"]; d.mkdir()
+    one, two = (d / pathlib.PurePath(f).name for f in (m["file"], *m["parts"]))
+    with open(two, "wb") as f:
+        f.truncate(20 * 10**9)
+    (d / "mkos-model.json").write_text(json.dumps({"by_hand": True, "role": "Quality", "label": "Qwen4 35B", "tags": ["chat"], "censored": True}))
+    mine = lambda: next(x for x in llama.list_models() if x["id"] == "local-qwen4-35b-a3b")
+    assert not mine()["available"] and not mm.is_installed(m)           # half of it isn't enough
+    with open(one, "wb") as f:
+        f.truncate(12 * 10**9)
+    assert mine()["available"] and mine()["role"] == "Custom" and mm.is_installed(m)
+    assert llama._find_gguf("qwen4-35b-a3b") == str(one)

@@ -143,7 +143,7 @@ Singleton {
 
     function downloadModel(id) {
         const cleanId = id.trim().replace(/^local-/, "")
-        Quickshell.execDetached(["kitty", "--class", "mkos-model-dl", "--title", "Download & Verify Model", "-e", "bash", "-c", `mkos-models download "${cleanId}"; echo; read -p "Press Enter to finish..."`])
+        Quickshell.execDetached(["kitty", "--class", "mkos-model-dl", "--title", "Download a model", "-e", "bash", "-c", `mkos-models download "${cleanId}"; echo; read -p "Press Enter to finish..."`])
     }
 
     Process {

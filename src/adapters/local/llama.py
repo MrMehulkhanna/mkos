@@ -9,7 +9,7 @@ what keeps Hyprland smooth.
 KV cache at q8_0 = half the VRAM of fp16 cache.
 Flash attention on = faster, lower VRAM for long contexts.
 """
-import asyncio, glob, json, os, pathlib, shutil, subprocess, time
+import asyncio, glob, json, os, pathlib, re, shutil, subprocess, time
 import httpx
 from core.gateway.iface import Capability, Request, attach_images
 
@@ -94,6 +94,8 @@ ROLES = ("Code", "Quality", "Daily", "Vision", "Unfiltered")
 def _role(meta: dict, vision: bool) -> str:
     """What the automatic choice may use a model for. Files written by an older
     mkos-models have no role, only tags."""
+    if meta.get("by_hand"):
+        return "Custom"                                 # bigger than the card: only when the user picks it
     if meta.get("role") in ROLES:
         return meta["role"]
     if meta.get("censored") is False:
@@ -102,6 +104,14 @@ def _role(meta: dict, vision: bool) -> str:
     if vision:
         return "Vision"
     return "Code" if "coding" in tags and "chat" not in tags else "Custom"
+
+def _parts(path: str) -> list[str]:
+    """A big model can come in several files. All of them, first one first."""
+    m = re.search(r"-\d{5}-of-(\d{5})\.gguf$", str(path))
+    return [f"{str(path)[:m.start()]}-{i:05d}-of-{m[1]}.gguf" for i in range(1, int(m[1]) + 1)] if m else [str(path)]
+
+def _size(path: str) -> int:
+    return sum(os.path.getsize(p) for p in _parts(path) if os.path.exists(p))
 
 def _discover() -> None:
     """Anything else in ~/aios/models — downloaded with mkos-models or dropped in by
@@ -119,7 +129,7 @@ def _discover() -> None:
             meta = {}
         if "embed" in d.name or "embed" in meta.get("tags", []):
             continue                                    # embedders aren't chat models
-        size_gb = max(g.stat().st_size for g in ggufs) / 1e9
+        size_gb = max(_size(g) for g in ggufs) / 1e9
         vision = bool(meta.get("vision")) or any(d.glob("mmproj*.gguf"))
         PROFILES[f"local-{d.name}"] = {
             "dir": d.name, "ngl": 99, "ctx": int(meta.get("ctx", 8192)),
@@ -134,7 +144,7 @@ def list_models() -> list[dict]:
     out = []
     for mid, p in PROFILES.items():
         hits = [h for h in glob.glob(str(HOME / "models" / p["dir"] / "*.gguf")) if "mmproj" not in os.path.basename(h).lower()]
-        complete = any(os.path.getsize(h) >= p.get("min_bytes", 1) for h in hits)
+        complete = any(_size(h) >= p.get("min_bytes", 1) and all(map(os.path.exists, _parts(h))) for h in hits)
         out.append({
             "id": mid, "provider": "local", "paid": False,
             "label": p["label"], "role": p["role"], "suits": p.get("suits", ""),
@@ -195,16 +205,17 @@ FIT_MARGIN_MB = int(os.environ.get("AIOS_FIT_MARGIN_MB", "384"))
 def _find_gguf(sub: str) -> str:
     hits = sorted(
         [h for h in glob.glob(str(HOME / "models" / sub / "*.gguf")) if "mmproj" not in os.path.basename(h).lower()],
-        key=os.path.getsize
+        key=_size
     )
     if not hits:
         raise FileNotFoundError(
             f"No .gguf file found in {HOME}/models/{sub}/ — model not downloaded yet"
         )
     profile = next((p for p in PROFILES.values() if p["dir"] == sub), {})
-    if os.path.getsize(hits[-1]) < profile.get("min_bytes", 1):
+    parts = _parts(hits[-1])
+    if _size(hits[-1]) < profile.get("min_bytes", 1) or not all(map(os.path.exists, parts)):
         raise FileNotFoundError(f"Model download in {HOME}/models/{sub}/ is incomplete — wait for it to finish before loading it")
-    return hits[-1]   # largest = best quality when multiple exist
+    return parts[0]   # largest = best quality when multiple exist
 
 class LlamaAdapter:
     id   = "local"

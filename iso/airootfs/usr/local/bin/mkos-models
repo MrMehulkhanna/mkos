@@ -20,7 +20,7 @@
 #    mkos-models installed              show what's already downloaded
 #    mkos-models space                  show disk / VRAM budget
 # ============================================================================
-import argparse, json, os, pathlib, re, shutil, struct, subprocess, sys, textwrap, urllib.request
+import argparse, hashlib, json, os, pathlib, re, shutil, subprocess, sys, textwrap, urllib.request
 
 HOME = pathlib.Path.home()
 MODELS = pathlib.Path(os.environ.get("AIOS_HOME", HOME / "aios")) / "models"
@@ -126,6 +126,105 @@ CATALOG = [
      "censored": True,
      "desc": "Meta's Llama 3.1 8B. Strong reasoning, standard safety layer."},
 
+    # ---- more of the best open models, up to the big ones; MORE below shows them in Settings ----
+    {"id": "qwen3.5-4b", "label": "Qwen3.5 4B", "params": "4 billion",
+     "repo": "unsloth/Qwen3.5-4B-GGUF",
+     "file": "Qwen3.5-4B-Q4_K_M.gguf",
+     "size_gb": 2.7, "vram_gb": 4, "tags": ["chat", "fast"], "moe": False,
+     "censored": True,
+     "desc": "Small and quick, newer than Qwen3 4B."},
+    {"id": "qwen3.5-4b-abliterated", "label": "Qwen3.5 4B Uncensored", "params": "4 billion",
+     "repo": "mradermacher/Qwen3.5-4B-abliterated-GGUF",
+     "file": "Qwen3.5-4B-abliterated.Q4_K_M.gguf",
+     "size_gb": 2.7, "vram_gb": 4, "tags": ["chat", "fast", "uncensored"], "moe": False,
+     "censored": False,
+     "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
+    {"id": "qwen3.5-9b", "label": "Qwen3.5 9B", "params": "9 billion",
+     "repo": "unsloth/Qwen3.5-9B-GGUF",
+     "file": "Qwen3.5-9B-IQ4_XS.gguf",
+     "size_gb": 5.2, "vram_gb": 6, "tags": ["chat", "coding", "quality"], "moe": False,
+     "censored": True,
+     "desc": "The strongest that still suits a 6 GB card."},
+    {"id": "qwen3.5-9b-abliterated", "label": "Qwen3.5 9B Uncensored", "params": "9 billion",
+     "repo": "mradermacher/Qwen3.5-9B-abliterated-GGUF",
+     "file": "Qwen3.5-9B-abliterated.Q4_K_M.gguf",
+     "size_gb": 5.6, "vram_gb": 7, "tags": ["chat", "coding", "quality", "uncensored"], "moe": False,
+     "censored": False,
+     "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
+    {"id": "gpt-oss-20b", "label": "GPT-OSS 20B", "params": "21 billion",
+     "repo": "ggml-org/gpt-oss-20b-GGUF",
+     "file": "gpt-oss-20b-MXFP4.gguf",
+     "size_gb": 12.1, "vram_gb": 14, "tags": ["chat", "coding", "quality", "big"], "moe": True,
+     "censored": True,
+     "desc": "OpenAI's open model. Thinks before it answers."},
+    {"id": "gpt-oss-20b-abliterated", "label": "GPT-OSS 20B Uncensored", "params": "21 billion",
+     "repo": "bartowski/huihui-ai_Huihui-gpt-oss-20b-BF16-abliterated-GGUF",
+     "file": "huihui-ai_Huihui-gpt-oss-20b-BF16-abliterated-MXFP4_MOE.gguf",
+     "size_gb": 12.1, "vram_gb": 14, "tags": ["chat", "coding", "quality", "big", "uncensored"], "moe": True,
+     "censored": False,
+     "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
+    {"id": "gemma-4-26b", "label": "Gemma 4 26B", "params": "25 billion",
+     "repo": "unsloth/gemma-4-26B-A4B-it-GGUF",
+     "file": "gemma-4-26B-A4B-it-UD-IQ4_XS.gguf",
+     "size_gb": 13.6, "vram_gb": 15, "tags": ["chat", "quality", "big"], "moe": True,
+     "censored": True,
+     "desc": "Google's open model. Good at writing and languages."},
+    {"id": "gemma-4-26b-abliterated", "label": "Gemma 4 26B Uncensored", "params": "25 billion",
+     "repo": "llmfan46/gemma-4-26B-A4B-it-ultra-uncensored-heretic-GGUF",
+     "file": "gemma-4-26B-A4B-it-ultra-uncensored-heretic-Q4_K_S.gguf",
+     "size_gb": 15.5, "vram_gb": 17, "tags": ["chat", "quality", "big", "uncensored"], "moe": True,
+     "censored": False,
+     "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
+    {"id": "qwen3.8-27b", "label": "Qwen3.8 27B", "params": "27 billion",
+     "repo": "unsloth/Qwen3.8-27B-GGUF",
+     "file": "Qwen3.8-27B-UD-IQ4_XS.gguf",
+     "size_gb": 14.4, "vram_gb": 16, "tags": ["chat", "coding", "quality", "big"], "moe": False,
+     "censored": True,
+     "desc": "Very good at code and at using tools."},
+    {"id": "qwen3.8-27b-abliterated", "label": "Qwen3.8 27B Uncensored", "params": "27 billion",
+     "repo": "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
+     "file": "Huihui-Qwen3.8-27B-abliterated-UD-IQ4_XS.gguf",
+     "size_gb": 14.4, "vram_gb": 16, "tags": ["chat", "coding", "quality", "big", "uncensored"], "moe": False,
+     "censored": False,
+     "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
+    {"id": "muse-glimmer-1.5-30b", "engine": "1.1.0", "label": "Muse Glimmer 1.5 30B", "params": "28 billion",
+     "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
+     "file": "Muse-Glimmer-1.5-30B-UD-IQ4_XS.gguf",
+     "size_gb": 15.7, "vram_gb": 17, "tags": ["chat", "quality", "big"], "moe": False,
+     "censored": True,
+     "desc": "Meta's newest open model, December 2026."},
+    {"id": "muse-glimmer-1.5-30b-abliterated", "engine": "1.1.0", "label": "Muse Glimmer 1.5 30B Uncensored", "params": "28 billion",
+     "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
+     "file": "Muse-Glimmer-1.5-30B-Uncensored-IQ4_XS.gguf",
+     "size_gb": 15.2, "vram_gb": 17, "tags": ["chat", "quality", "big", "uncensored"], "moe": False,
+     "censored": False,
+     "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
+    {"id": "qwen3.5-35b-a3b", "label": "Qwen3.5 35B", "params": "35 billion",
+     "repo": "unsloth/Qwen3.5-35B-A3B-GGUF",
+     "file": "Qwen3.5-35B-A3B-UD-IQ4_XS.gguf",
+     "size_gb": 17.5, "vram_gb": 19, "tags": ["chat", "coding", "quality", "big"], "moe": True,
+     "censored": True,
+     "desc": "Large, but only a part of it works at a time, so it stays quick."},
+    {"id": "qwen3.5-35b-a3b-abliterated", "label": "Qwen3.5 35B Uncensored", "params": "35 billion",
+     "repo": "mradermacher/Huihui-Qwen3.5-35B-A3B-abliterated-i1-GGUF",
+     "file": "Huihui-Qwen3.5-35B-A3B-abliterated.i1-IQ4_XS.gguf",
+     "size_gb": 18.7, "vram_gb": 21, "tags": ["chat", "coding", "quality", "big", "uncensored"], "moe": True,
+     "censored": False,
+     "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
+    {"id": "qwen4-35b-a3b", "engine": "1.1.1", "label": "Qwen4 35B", "params": "56 billion",
+     "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+     "file": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+     "parts": ["UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"],
+     "size_gb": 32.0, "vram_gb": 35, "tags": ["chat", "coding", "quality", "big"], "moe": True,
+     "censored": True,
+     "desc": "The newest and strongest here, December 2026."},
+    {"id": "qwen4-35b-a3b-abliterated", "engine": "1.1.1", "label": "Qwen4 35B Uncensored", "params": "56 billion",
+     "repo": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF",
+     "file": "UD-IQ4_XS/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf",
+     "parts": ["UD-IQ4_XS/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00002-of-00002.gguf"],
+     "size_gb": 32.0, "vram_gb": 35, "tags": ["chat", "coding", "quality", "big", "uncensored"], "moe": True,
+     "censored": False,
+     "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
     # ---- the uncensored edition of every model we suggest (same model, refusals removed) ----
     {"id": "qwen3-1.7b-abliterated", "label": "Qwen3 1.7B Abliterated",
      "repo": "bartowski/mlabonne_Qwen3-1.7B-abliterated-GGUF",
@@ -274,6 +373,8 @@ KINDS = {
     "pictures": ("Pictures", "Screenshots, photos and documents",
                  [(21.5, "qwen3-vl-30b-a3b"), (7.5, "qwen3-vl-8b"), (0, "qwen3-vl-4b")], "qwen3-vl-2b"),
 }
+# Shown in Settings under the suggestions. All of them can be downloaded on every PC; `runs()` says what to expect.
+MORE = ["qwen3.5-4b", "qwen3.5-9b", "gpt-oss-20b", "gemma-4-26b", "qwen3.8-27b", "muse-glimmer-1.5-30b", "qwen3.5-35b-a3b", "qwen4-35b-a3b"]
 SMALL_RAM_GB = 7         # below this (and without a real graphics card) the small ones
 SPARE_DISK_GB = 2        # stays free after a download
 
@@ -293,6 +394,8 @@ def is_installed(m: dict) -> bool:
     ggufs = [g for g in d.glob("*.gguf")] if d.is_dir() else []
     reader = [g for g in ggufs if "mmproj" in g.name.lower()]
     whole = len(ggufs) > len(reader) and sum(g.stat().st_size for g in ggufs) > m["size_gb"] * 0.7e9
+    if not all((d / pathlib.PurePath(f).name).exists() for f in m.get("parts", [])):
+        return False
     return whole and (not m.get("extra") or bool(reader))
 
 
@@ -304,6 +407,47 @@ def is_covered(m: dict) -> bool:
 
 def has_room(m: dict, hw: dict) -> bool:
     return not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= m["size_gb"] + SPARE_DISK_GB
+
+
+def engine_version() -> tuple:
+    """The version of the installed AI engine, () when it can't be told."""
+    for b in (MODELS.parent / "llama-server", "llama-server"):
+        try:
+            r = subprocess.run([str(b), "--version"], capture_output=True, text=True, timeout=10)
+            if m := re.search(r"version: v?(\d+)\.(\d+)\.(\d+)", (r.stdout or "") + (r.stderr or "")):
+                return tuple(map(int, m.groups()))
+        except (OSError, subprocess.SubprocessError):
+            continue
+    return ()
+
+
+def too_new(m: dict, have: tuple) -> bool:
+    """The engine here is older than this model."""
+    return bool(m.get("engine") and have and have < tuple(map(int, m["engine"].split("."))))
+
+
+def runs(m: dict, hw: dict) -> tuple[str, str]:
+    """How it will run here, worked out from the sizes alone: ("fast" | "shared" | "heavy", one sentence)."""
+    size, vram, ram = m["size_gb"] / 1.074, hw["vram_gb"], hw["ram_gb"]
+    if size + .4 <= vram:
+        return "fast", "Fits on your graphics card, so it is fast."
+    if size + 1 <= vram + max(0, ram - 4):
+        where = "Shares the work between graphics card and memory" if vram >= 3.5 else "Runs in normal memory"
+        return "shared", f"{where}: " + ("slower, but usable." if m.get("moe") or size < 6 else "slow, a few words a second.")
+    if m.get("moe") and size + 2 <= vram + ram:
+        return "shared", "Just fits when other apps are closed: slow, but it works."
+    return "heavy", f"Needs a PC with about {size + 6:.0f} GB of memory, graphics card included; this one has {vram + ram:.0f}. You can download it, but answers would take very long."
+
+
+def more(hw: dict) -> list:
+    out, have = [], engine_version()
+    for mid in MORE:
+        both = [by_id(mid), uncensored(by_id(mid))]
+        std, alt = ({"id": m["id"], "label": m["label"], "size_gb": m["size_gb"], "installed": is_installed(m),
+                     "room": is_installed(m) or has_room(m, hw), "level": runs(m, hw)[0], "runs": runs(m, hw)[1]} for m in both)
+        out.append({**std, "params": both[0]["params"], "desc": both[0]["desc"], "covered": is_covered(both[0]), "alt": alt,
+                    "note": "Needs a newer AI engine than the one here, so update that first." if too_new(both[0], have) else ""})
+    return out
 
 
 def pick(kind: str, hw: dict) -> dict | None:
@@ -343,7 +487,7 @@ def recommendation(hw: dict) -> dict:
                       "size_gb": m["size_gb"], "installed": is_installed(m), "room": is_installed(m) or has_room(m, hw),
                       "covered": is_covered(m), "alt": alt, "same_as": seen.get(m["id"], ""), "why": why})
         seen.setdefault(m["id"], title)
-    return {"gpu": hw["gpu_name"], "vram_gb": hw["vram_gb"], "ram_gb": hw["ram_gb"], "disk_free_gb": hw["disk_free_gb"], "picks": picks}
+    return {"gpu": hw["gpu_name"], "vram_gb": hw["vram_gb"], "ram_gb": hw["ram_gb"], "disk_free_gb": hw["disk_free_gb"], "picks": picks, "more": more(hw)}
 
 # ---------------------------------------------------------------------------
 
@@ -473,7 +617,10 @@ def cmd_recommend(hw: dict, as_json: bool = False) -> None:
         if p["alt"] and not p["alt"]["installed"] and not p["same_as"]:
             print(f"      {D}or the edition that never refuses, {p['alt']['size_gb']:.1f} GB:{X} mkos-models download {p['kind']} --uncensored")
         print()
-    print(f"{D}One model is enough to start: take the first. All others: mkos-models list{X}")
+    print(f"{B}More of the best open models{X}\n")
+    for m in rec["more"]:
+        print(f"  {G+'✓' if m['installed'] else D+'·'}{X} {m['label']:<22}{m['size_gb']:>5.1f} GB  {D}{m['runs']}{X} {Y}{m['note']}{X}\n      mkos-models download {m['id']}")
+    print(f"\n{D}One model is enough to start: take the first. All others: mkos-models list{X}")
 
 
 def cmd_installed() -> None:
@@ -493,38 +640,23 @@ def cmd_installed() -> None:
         print(f"  {G}✓{X} {n:<40} {D}{s:.2f} GB{X}")
 
 
-def verify_model(gguf_path: pathlib.Path) -> tuple[bool, str]:
-    if not gguf_path.exists():
-        return False, "Model file not found on disk."
+def expected_sha(repo: str, file: str) -> str:
+    """The checksum Hugging Face lists for a file, or "" when it can't be had."""
     try:
-        with open(gguf_path, "rb") as f:
-            magic = f.read(4)
-            if magic != b"GGUF":
-                return False, f"File header {magic} is not valid GGUF."
-            ver = struct.unpack("<I", f.read(4))[0]
-            tensors, kv = struct.unpack("<QQ", f.read(16))
-    except Exception as e:
-        return False, f"Could not read GGUF metadata: {e}"
+        r = subprocess.run(["curl", "-sI", "-m", "15", f"https://huggingface.co/{repo}/resolve/main/{file}"], capture_output=True, text=True, timeout=20)
+        m = re.search(r'(?im)^x-linked-etag:\s*"?([0-9a-f]{64})"?\s*$', r.stdout or "")
+        return m[1] if m else ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
 
-    bench_paths = [
-        pathlib.Path.home() / "aios" / "llama-bench",
-        pathlib.Path("/usr/local/bin/llama-bench"),
-        pathlib.Path("/usr/bin/llama-bench"),
-    ]
-    bench_bin = next((p for p in bench_paths if p.exists()), None)
-    if bench_bin:
-        try:
-            r = subprocess.run(
-                [str(bench_bin), "-m", str(gguf_path), "-n", "1", "-p", "1", "-r", "1", "--no-warmup"],
-                capture_output=True, text=True, timeout=25
-            )
-            if r.returncode == 0:
-                return True, f"GGUF v{ver} ({tensors} tensors). Engine test passed on GPU/CPU!"
-            else:
-                return True, f"GGUF v{ver} ({tensors} tensors) valid GGUF file."
-        except Exception:
-            return True, f"GGUF v{ver} ({tensors} tensors) valid GGUF file."
-    return True, f"GGUF v{ver} ({tensors} tensors) valid GGUF file."
+
+def arrived_whole(path: pathlib.Path, sha: str) -> bool:
+    """Is this the file that was offered? The model itself isn't run: it is ready as soon as it is here."""
+    with open(path, "rb") as f:
+        if f.read(4) != b"GGUF":
+            return False
+        f.seek(0)
+        return not sha or hashlib.file_digest(f, "sha256").hexdigest() == sha
 
 
 def parse_hf_target(target: str) -> tuple[dict | None, str | None, str | None]:
@@ -641,9 +773,11 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
     if hw["disk_free_gb"] and hw["disk_free_gb"] < m["size_gb"] + 1:
         die(f"Only {hw['disk_free_gb']} GB free; {m['id']} needs {m['size_gb']:.1f} GB + margin.")
 
+    if m.get("engine") and too_new(m, engine_version()):
+        print(f"{Y}Note{X}: this model needs AI engine {m['engine']} or newer. It can be downloaded now, but it opens only after the engine is updated.")
     dest = MODELS / m["id"]
     dest.mkdir(parents=True, exist_ok=True)
-    files = [m["file"], *m.get("extra", [])]
+    files = [m["file"], *m.get("parts", []), *m.get("extra", [])]
     print(f"{B}Downloading{X} {m['id']}  ({m['size_gb']:.1f} GB)")
     print(f"  from  {m['repo']}")
     print(f"  file  {m['file']}")
@@ -653,28 +787,26 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
 
     r = subprocess.CompletedProcess([], 0)
     for f in files:
-        part = dest / (f + ".part")
-        url = f"https://huggingface.co/{m['repo']}/resolve/main/{f}"
-        print(f"Fetching {f}...")
+        here = dest / pathlib.PurePath(f).name
+        if here.exists():
+            continue                                    # came with an earlier try
+        part = here.with_name(here.name + ".part")
+        print(f"Fetching {here.name}...")
         r = subprocess.run(["curl", "-fL", "--retry", "5", "--retry-delay", "3", "-C", "-",
-                            "--progress-bar", "-o", str(part), url])
+                            "--progress-bar", "-o", str(part), f"https://huggingface.co/{m['repo']}/resolve/main/{f}"])
         if r.returncode != 0:
             break
-        part.rename(dest / f)
+        print("Checking that it arrived whole...")
+        if not arrived_whole(part, expected_sha(m["repo"], f)):
+            part.unlink()
+            die("The file was damaged on the way, so it was removed. Please download it again.")
+        part.rename(here)
 
     if r.returncode == 0:
-        # Recheck & test model execution
-        print(f"\n{B}Rechecking & verifying model...{X}")
-        verified, ver_msg = verify_model(dest / m["file"])
-        if not verified:
-            print(f"{Y}⚠ Verification note:{X} {ver_msg}")
-        else:
-            print(f"{G}✓ Model verified and tested working:{X} {ver_msg}")
-
         # tells the AIOS backend how to list it (label, vision, uncensored)
         role, quality = role_of(m)
         (dest / "mkos-model.json").write_text(json.dumps(
-            {"role": role, "quality": quality, "suits": suits(m), "id": m["id"], "label": m.get("label", m["id"]), "tags": m["tags"], "censored": m["censored"],
+            {"role": role, "quality": quality, "by_hand": runs(m, hw)[0] != "fast" and m["size_gb"] > 7, "suits": suits(m), "id": m["id"], "label": m.get("label", m["id"]), "tags": m["tags"], "censored": m["censored"],
              "vision": "vision" in m["tags"], "desc": m["desc"]}, indent=2) + "\n")
 
         # Notify AIOS backend
@@ -684,7 +816,7 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
         except Exception:
             pass
 
-        print(f"\n{G}✓ Download complete and verified at {dest}{X}")
+        print(f"\n{G}✓ Download complete: {dest}{X}")
         print(f"The model is now ready and selectable in the AI panel!")
         if not m["censored"]:
             print(f"{Y}Note{X}: this model is uncensored — it will answer bluntly without refusals.")

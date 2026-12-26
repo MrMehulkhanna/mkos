@@ -75,7 +75,7 @@ OverlayWindow {
             const s = near(a.name, q, 79, 56)
             if (s) out.push({ s, row: { kind: "action", action: a, name: a.name, hint: a.hint } })
         }
-        for (const [path, live] of [...Wallpaper.sceneFiles, ...Wallpaper.otherFiles].map(f => [f, false]).concat(Wallpaper.liveSupported ? Wallpaper.videos.map(v => [v.path, true]) : [])) {
+        for (const [path, live] of Wallpaper.stillFiles.map(f => [f, false]).concat(Wallpaper.liveSupported ? Wallpaper.liveFiles.map(v => [v.path, true]) : [])) {
             const n = Wallpaper.niceName(path)
             const s = near(n, q, 45, 0) || (q.length > 3 && ("wallpaper " + n.toLowerCase()).startsWith(q) ? 45 : 0)
             if (s) out.push({ s, row: { kind: "action", action: { icon: "image", run: () => live ? Wallpaper.applyLive(path) : Wallpaper.apply(path) }, name: n, hint: live ? "Live wallpaper" : "Set as wallpaper" } })

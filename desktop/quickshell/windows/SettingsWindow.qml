@@ -1411,29 +1411,8 @@ OverlayWindow {
                 }
             }
 
-            // ── the 3D scenes ──
-            H { text: "3D SCENES  ·  THE TEN FROM THE WEBSITE"; visible: Wallpaper.sceneFiles.length > 0 }
-            Flow {
-                width: parent.width; spacing: 14
-                Repeater {
-                    model: Wallpaper.sceneFiles
-                    WpTile {
-                        required property var modelData
-                        width: wpPage.tileW
-                        path: modelData
-                        cur: !Wallpaper.isLive && Wallpaper.current === modelData
-                        onPicked: Wallpaper.apply(modelData)
-                    }
-                }
-            }
-            SettingRow {
-                label: "Colours follow the wallpaper"
-                description: "Buttons and highlights take the wallpaper's own colour, like on the website."
-                Toggle { checked: Settings.accent === "wallpaper"; onToggled: v => Settings.accent = v ? "wallpaper" : "auto" }
-            }
-
             // ── live ──
-            H { text: "LIVE  ·  THE MARK STAYS, THE WORLD BEHIND IT MOVES"; visible: Wallpaper.liveSupported }
+            H { text: "LIVE"; visible: Wallpaper.liveSupported }
             Text {
                 visible: !Wallpaper.liveSupported
                 width: parent.width; wrapMode: Text.WordWrap
@@ -1444,7 +1423,7 @@ OverlayWindow {
                 width: parent.width; spacing: 14
                 visible: Wallpaper.liveSupported
                 Repeater {
-                    model: Wallpaper.videos
+                    model: Wallpaper.liveFiles
                     WpTile {
                         required property var modelData
                         width: wpPage.tileW
@@ -1462,12 +1441,18 @@ OverlayWindow {
                 Toggle { checked: Settings.liveOnBattery; onToggled: v => Settings.liveOnBattery = v }
             }
 
+            SettingRow {
+                label: "Colours follow the wallpaper"
+                description: "Buttons and highlights take the wallpaper's own colour."
+                Toggle { checked: Settings.accent === "wallpaper"; onToggled: v => Settings.accent = v ? "wallpaper" : "auto" }
+            }
+
             // ── still ──
             H { text: "STILL" }
             Flow {
                 width: parent.width; spacing: 14
                 Repeater {
-                    model: Wallpaper.otherFiles
+                    model: Wallpaper.stillFiles
                     WpTile {
                         required property var modelData
                         width: wpPage.tileW
@@ -1615,6 +1600,31 @@ OverlayWindow {
                     }
                 }
             }
+            H { text: "MORE OF THE BEST OPEN MODELS"; visible: moreModels.count > 0 }
+            Text {
+                visible: moreModels.count > 0
+                width: parent.width; wrapMode: Text.WordWrap; bottomPadding: 4
+                text: "Bigger models know more and answer slower. Take any you like; each line says how it will run on this PC."
+                color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
+            }
+            Repeater {
+                id: moreModels
+                model: Aios.recommended ? Aios.recommended.more || [] : []
+                SettingRow {
+                    id: moreRow
+                    required property var modelData
+                    readonly property var m: Settings.modelEdition === "uncensored" ? modelData.alt : modelData
+                    readonly property bool offer: !m.installed && m.room
+                    label: modelData.label + "  ·  " + modelData.params + " parameters"
+                    description: modelData.desc + " " + m.runs + (modelData.note ? " " + modelData.note : "") + (!m.installed && modelData.covered ? " You have its other edition." : "")
+                    Btn {
+                        icon: moreRow.offer ? "download" : moreRow.m.installed ? "check" : "x"
+                        label: moreRow.m.installed ? "Installed" : !moreRow.m.room ? "Needs " + Math.ceil(moreRow.m.size_gb + 2) + " GB free" : "Download  " + moreRow.m.size_gb.toFixed(1) + " GB"
+                        opacity: moreRow.offer ? 1 : 0.6
+                        onClicked: if (moreRow.offer) Aios.downloadModel(moreRow.m.id)
+                    }
+                }
+            }
             H { text: "WHICH BRAIN ANSWERS  —  applies to the shell, browser UI, CLI and voice" }
             SettingRow {
                 label: "Auto routing   ★ recommended"; description: "Classifies each request (code / debug / system / reasoning / chat / image) and picks the best available model. Keeps the loaded model when it is close enough, to avoid a 10–20 s swap."
@@ -1664,7 +1674,7 @@ OverlayWindow {
             H { text: "ANOTHER MODEL" }
             SettingRow {
                 label: "Download by link"
-                description: "Paste the Hugging Face link of a GGUF model. It is downloaded and tested."
+                description: "Paste the Hugging Face link of a GGUF model. It is ready to use as soon as it has arrived."
                 Row {
                     spacing: 6
                     Rectangle {
