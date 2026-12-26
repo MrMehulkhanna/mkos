@@ -13,6 +13,8 @@ Singleton {
     // proxies so the rest of the shell can write `Settings.profile = ...`
     property alias profile:        s.profile
     property alias accent:         s.accent
+    property alias wallpaperAccent: s.wallpaperAccent   // worked out by Services/Wallpaper.qml
+    property alias modelEdition:   s.modelEdition
     property alias transparency:   s.transparency
     property alias radius:         s.radius
     property alias animations:     s.animations
@@ -64,7 +66,9 @@ Singleton {
         JsonAdapter {
             id: s
             property string profile: "Normal"          // Normal | Development | Cyber Lab | Presentation
-            property string accent: "auto"             // "auto" or "#rrggbb"
+            property string accent: "auto"             // "auto" (the profile's), "wallpaper" or "#rrggbb"
+            property string wallpaperAccent: ""        // the wallpaper's own colour; empty = it has none
+            property string modelEdition: "standard"   // which edition of the suggested AI models to offer: standard | uncensored
             property real   transparency: 0.60         // glass alpha
             property int    radius: 18
             property real   animations: 1.0            // 0 = off, 1 = normal, 1.5 = slow & dramatic

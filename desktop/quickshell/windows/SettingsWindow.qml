@@ -15,25 +15,6 @@ OverlayWindow {
     onOpenChanged: if (!open) { Aios.refreshWanted = Math.max(0, Aios.refreshWanted - 1); Net.stopWifiScan(); Net.setDiscovering(false); win.wifiPskFor = "" }
 
     property string wifiPskFor: ""
-    readonly property var sections: [
-        { id: "General",          icon: "info" },
-        { id: "Date & Time",      icon: "clock" },
-        { id: "Appearance",       icon: "eye" },
-        { id: "Dock",             icon: "dock" },
-        { id: "Display",          icon: "monitor" },
-        { id: "Screen share",     icon: "monitor" },
-        { id: "Touchpad & Mouse", icon: "touchpad" },
-        { id: "Windows",          icon: "layers" },
-        { id: "Shortcuts",        icon: "keyboard" },
-        { id: "Network",     icon: "wifi" },
-        { id: "Bluetooth",   icon: "bluetooth" },
-        { id: "Audio",       icon: "volume-high" },
-        { id: "Power",       icon: "bolt" },
-        { id: "Wallpaper",   icon: "image" },
-        { id: "Profiles",    icon: "user" },
-        { id: "AI",          icon: "sparkle" },
-        { id: "Health",      icon: "pulse" },
-    ]
 
     // ── hardware snapshot (Power) ──
     property var hw: ({})
@@ -142,7 +123,7 @@ OverlayWindow {
                 spacing: 2
                 Text { text: "Settings"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontTitle; font.weight: Font.Bold; leftPadding: 8; bottomPadding: 10 }
                 Repeater {
-                    model: win.sections
+                    model: Shell.settingsPages
                     Rectangle {
                         required property var modelData
                         readonly property bool on: Shell.settingsSection === modelData.id
@@ -315,7 +296,7 @@ OverlayWindow {
             spacing: 0
             H { text: "ACCENT" }
             SettingRow {
-                label: "Accent colour"; description: "Auto follows the active profile"
+                label: "Accent colour"; description: "A follows the active profile, the picture follows your wallpaper"
                 Row {
                     spacing: 8
                     Rectangle {
@@ -323,6 +304,11 @@ OverlayWindow {
                         border.width: Settings.accent === "auto" ? 3 : 1; border.color: Settings.accent === "auto" ? Theme.text : Theme.alpha(Theme.text, 0.2)
                         Text { anchors.centerIn: parent; text: "A"; color: Theme.text; font.pixelSize: 12; font.weight: Font.Bold }
                         MouseArea { anchors.fill: parent; onClicked: Settings.accent = "auto" }
+                    }
+                    Swatch {
+                        c: Settings.accent === "wallpaper" ? Theme.accent : Theme.surface3; on: Settings.accent === "wallpaper"
+                        onClicked: Settings.accent = "wallpaper"
+                        Icon { anchors.centerIn: parent; name: "image"; size: 14; color: parent.on ? Theme.onAccent : Theme.text }
                     }
                     Repeater {
                         model: [Theme.blue, Theme.purple, Theme.green, Theme.teal, Theme.yellow, Theme.red, Theme.orange]
@@ -1425,6 +1411,27 @@ OverlayWindow {
                 }
             }
 
+            // ── the 3D scenes ──
+            H { text: "3D SCENES  ·  THE TEN FROM THE WEBSITE"; visible: Wallpaper.sceneFiles.length > 0 }
+            Flow {
+                width: parent.width; spacing: 14
+                Repeater {
+                    model: Wallpaper.sceneFiles
+                    WpTile {
+                        required property var modelData
+                        width: wpPage.tileW
+                        path: modelData
+                        cur: !Wallpaper.isLive && Wallpaper.current === modelData
+                        onPicked: Wallpaper.apply(modelData)
+                    }
+                }
+            }
+            SettingRow {
+                label: "Colours follow the wallpaper"
+                description: "Buttons and highlights take the wallpaper's own colour, like on the website."
+                Toggle { checked: Settings.accent === "wallpaper"; onToggled: v => Settings.accent = v ? "wallpaper" : "auto" }
+            }
+
             // ── live ──
             H { text: "LIVE  ·  THE MARK STAYS, THE WORLD BEHIND IT MOVES"; visible: Wallpaper.liveSupported }
             Text {
@@ -1460,7 +1467,7 @@ OverlayWindow {
             Flow {
                 width: parent.width; spacing: 14
                 Repeater {
-                    model: Wallpaper.files
+                    model: Wallpaper.otherFiles
                     WpTile {
                         required property var modelData
                         width: wpPage.tileW
@@ -1579,19 +1586,32 @@ OverlayWindow {
                     : "One is enough to start: take the first. They run on this PC and work without internet."
                 color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
             }
+            SettingRow {
+                visible: !!Aios.recommended
+                label: "Edition"
+                description: Settings.modelEdition === "uncensored"
+                    ? "Uncensored (abliterated): the same models with their refusals removed. They answer everything, wrong or harmful ideas too, so judge what they say yourself."
+                    : "Standard: as their makers released them. They refuse some requests."
+                Segmented { options: [{ value: "standard", label: "Standard" }, { value: "uncensored", label: "Uncensored" }]
+                    value: Settings.modelEdition; onSelected: v => Settings.modelEdition = v }
+            }
             Repeater {
                 model: Aios.recommended ? Aios.recommended.picks : []
                 SettingRow {
+                    id: pickRow
                     required property var modelData
-                    readonly property bool offer: modelData.id !== "" && !modelData.installed && modelData.same_as === ""
-                    label: modelData.title + (modelData.label ? "  ·  " + modelData.label : "")
+                    readonly property var m: Aios.edition(modelData)
+                    readonly property bool offer: modelData.id !== "" && !m.installed && m.room && modelData.same_as === ""
+                    label: modelData.title + (m.label ? "  ·  " + m.label : "")
                     description: modelData.what + ". " + modelData.why
+                        + (!m.installed && modelData.covered ? (Settings.modelEdition === "uncensored" ? " You have the standard edition." : " You have the uncensored edition, one is enough.") : "")
                     Btn {
                         visible: modelData.id !== ""
-                        icon: parent.parent.offer ? "download" : "check"
-                        label: modelData.installed ? "Installed" : modelData.same_as !== "" ? "Same as " + modelData.same_as : "Download  " + modelData.size_gb.toFixed(1) + " GB"
-                        opacity: parent.parent.offer ? 1 : 0.6
-                        onClicked: if (parent.parent.offer) Aios.downloadModel(modelData.id)
+                        icon: pickRow.offer ? "download" : pickRow.m.installed || modelData.same_as !== "" ? "check" : "x"
+                        label: pickRow.m.installed ? "Installed" : modelData.same_as !== "" ? "Same as " + modelData.same_as
+                             : !pickRow.m.room ? "Disk too full" : "Download  " + pickRow.m.size_gb.toFixed(1) + " GB"
+                        opacity: pickRow.offer ? 1 : 0.6
+                        onClicked: if (pickRow.offer) Aios.downloadModel(pickRow.m.id)
                     }
                 }
             }

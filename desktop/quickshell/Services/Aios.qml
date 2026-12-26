@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "root:/Config"
 
 // Bridge to the AIOS backend (FastAPI on 127.0.0.1:8778).
 // Chat, PC control, model selection and budget all go through the same
@@ -132,6 +133,12 @@ Singleton {
                 catch (e) { root.recommendFailed = true }
             }
         }
+    }
+
+    // a suggestion in the edition chosen in Settings: { id, label, size_gb, installed, room }
+    function edition(pick) {
+        const m = Settings.modelEdition === "uncensored" && pick.alt ? pick.alt : pick
+        return { id: m.id, label: m.label, size_gb: m.size_gb, installed: m.installed, room: m.room !== false }
     }
 
     function downloadModel(id) {

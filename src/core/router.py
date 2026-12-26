@@ -67,7 +67,9 @@ def choose(task: str, models: list[dict], loaded: str | None, budget_mode: str,
     if not local:
         return {"model": None, "provider": None, "mode": "NONE", "reason": "no local model downloaded"}
     prefs = _PREF.get(task, _PREF["general"])
-    ranked = sorted(local, key=lambda m: (prefs.index(m["role"]) if m["role"] in prefs else 9, -m.get("quality", 0)))
+    at = lambda role: prefs.index(role) if role in prefs else 9
+    # among equals, "suits" knows that an uncensored coder is still a coder
+    ranked = sorted(local, key=lambda m: (at(m["role"]), -m.get("quality", 0), at(m.get("suits"))))
     best = ranked[0]
     # long inputs need context room
     if tokens > 2500:

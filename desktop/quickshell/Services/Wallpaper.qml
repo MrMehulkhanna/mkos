@@ -37,6 +37,42 @@ Singleton {
         : files.indexOf(Settings.wallpaper) >= 0 ? Settings.wallpaper
         : (files.find(f => f.endsWith("/mk-contour-ember.jpg")) || files[0] || still || Settings.wallpaper)
 
+    // ── the 3D scenes, and the colour that belongs to each (the same as on the website) ──
+    readonly property var scenes: ({ terraces: "#ff9166", pins: "#6ea8ff", ribbons: "#a78bff", silk: "#5fd6a8", dunes: "#f59a5b",
+                                     city: "#ffb68a", glass: "#f0688a", beads: "#5fd9cf", moon: "#a9b8e8", monolith: "#ff8d74" })
+    function sceneOf(p) { const m = /\/mk-([a-z]+)\.jpg$/.exec(p || ""); return m && scenes[m[1]] ? m[1] : "" }
+    readonly property var sceneFiles: Object.keys(scenes).map(k => files.find(f => sceneOf(f) === k)).filter(f => f)
+    readonly property var otherFiles: files.filter(f => !sceneOf(f))
+
+    // ── accent from the wallpaper (Settings › Appearance) ──────────────────
+    // Any other picture is asked for its liveliest colour, made light enough for
+    // dark text on it. A grey one has none: then the profile's colour is used.
+    readonly property bool wantsAccent: Settings.ready && Settings.accent === "wallpaper"
+    readonly property string face: isLive ? ((videos.find(v => v.path === live) || {}).thumb || "") : current
+    ColorQuantizer {
+        id: quant
+        depth: 4; rescaleSize: 64
+        source: root.wantsAccent && root.face && !root.sceneOf(root.face) ? "file://" + root.face.split("/").map(encodeURIComponent).join("/") : ""
+        onColorsChanged: root.takeAccent()
+    }
+    onFaceChanged: takeAccent()
+    onWantsAccentChanged: takeAccent()
+    function takeAccent() {
+        if (!wantsAccent || !face) return
+        const scene = sceneOf(face)
+        if (!scene && !quant.colors.length) return          // still looking at the picture
+        const c = scene ? scenes[scene] : lively(quant.colors)
+        if (Settings.wallpaperAccent !== c) Settings.wallpaperAccent = c
+    }
+    function lively(colors) {
+        let best = null, top = 0
+        for (const c of colors) {
+            const s = c.hsvSaturation * (0.25 + c.hsvValue)
+            if (c.hsvSaturation > 0.15 && c.hsvValue > 0.12 && s > top) { best = c; top = s }
+        }
+        return best ? String(Qt.hsla(best.hslHue, Math.max(0.6, Math.min(0.9, best.hslSaturation)), Math.max(0.68, Math.min(0.78, best.hslLightness)), 1)) : ""
+    }
+
     function refresh() { if (!scan.running) scan.running = true }
     // "live-mk-contour-ember.mp4" -> "Contour Ember"
     function niceName(p) {

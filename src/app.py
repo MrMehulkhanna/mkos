@@ -333,8 +333,9 @@ def _wants_action(text: str) -> bool:
 # For carrying out tasks, best first. Being pleasant to chat with says little about this.
 # Measured with tools/agent_exam.py: Qwen3 8B 12 of 12, Qwen3.5 4B 11, Gemma 4 E4B 5.
 # Not measured: the 30B, 14B and 4B of the Qwen3 family, placed by size.
-TASK_MODELS = ("local-qwen3-30b-a3b", "local-qwen3-14b", "local-qwen3-8b", "local-qwen3-8b-abliterated",
-               "local-qwen3.5-4b", "local-qwen3.5-4b-abliterated", "local-qwen3-4b")
+TASK_MODELS = ("local-qwen3-30b-a3b", "local-qwen3-30b-a3b-abliterated", "local-qwen3-14b", "local-qwen3-14b-abliterated",
+               "local-qwen3-8b", "local-qwen3-8b-abliterated", "local-qwen3.5-4b", "local-qwen3.5-4b-abliterated",
+               "local-qwen3-4b", "local-qwen3-4b-abliterated")
 
 def _task_model() -> str:
     """The model for a task of several steps: the chosen one when it is good at them, else the best here."""

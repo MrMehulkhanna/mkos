@@ -239,6 +239,8 @@ Canvas {
         case "dnd": arc(ctx, 12, 12, 9, 0, 2 * P); line(ctx, 7.5, 12, 16.5, 12); break
         case "eye": ctx.beginPath(); ctx.moveTo(2.5, 12); ctx.quadraticCurveTo(12, 1.5, 21.5, 12); ctx.quadraticCurveTo(12, 22.5, 2.5, 12); ctx.stroke(); arc(ctx, 12, 12, 3.2, 0, 2 * P); break
         case "layers": poly(ctx, [[12, 3.5], [21, 8], [12, 12.5], [3, 8]], true); poly(ctx, [[3, 12.5], [12, 17], [21, 12.5]], false); poly(ctx, [[3, 17], [12, 21.5], [21, 17]], false); break
+        case "folder": poly(ctx, [[3.5, 18.5], [3.5, 6], [9.5, 6], [11.5, 8.5], [20.5, 8.5], [20.5, 18.5]], true); break
+        case "file": poly(ctx, [[6, 3.5], [14, 3.5], [18.5, 8], [18.5, 20.5], [6, 20.5]], true); poly(ctx, [[13.5, 3.5], [13.5, 8.5], [18.5, 8.5]], false); break
         case "dock": rr(ctx, 3, 15, 18, 5, 2); ctx.stroke(); for (const x of [6.5, 11, 15.5]) { rr(ctx, x, 16.3, 2.4, 2.4, 0.6); ctx.fill() } rr(ctx, 6, 4, 12, 8, 1.5); ctx.stroke(); break
         case "cloud": ctx.beginPath(); ctx.arc(9, 14, 5, P * 0.5, P * 1.5); ctx.arc(12, 9.5, 5, P * 1.1, P * 1.95); ctx.arc(17, 14, 4, P * 1.5, P * 0.5); ctx.closePath(); ctx.stroke(); break
         case "chip": rr(ctx, 4, 4, 16, 16, 3); ctx.stroke(); rr(ctx, 9, 9, 6, 6, 1); ctx.fill(); break

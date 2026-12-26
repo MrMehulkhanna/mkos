@@ -1,11 +1,13 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "root:/Config"
 import "root:/Services"
 import "root:/components"
 
-// Spotlight-style launcher. Type to search apps; ">" runs a PC command
-// through the AI permission gate; "?" or no match asks the AI.
+// Spotlight-style launcher. Type to find apps, files, settings, wallpapers and
+// actions; ">" runs a PC command through the AI permission gate; "?" or no
+// match asks the AI.
 OverlayWindow {
     id: win
     name: "launcher"
@@ -13,6 +15,11 @@ OverlayWindow {
 
     readonly property var actions: [
         { name: "Settings",     hint: "Open shell settings",  icon: "gear",  run: () => Shell.open("settings") },
+        { name: "Overview",     hint: "Every workspace at once", icon: "layers", run: () => Shell.open("ws") },
+        { name: "Widgets",      hint: "Clock, calendar, weather, music", icon: "grid", run: () => Shell.open("widgets") },
+        { name: "Control Center", hint: "Wi-Fi, sound, brightness", icon: "sliders", run: () => Shell.open("cc") },
+        { name: "Game mode",    hint: Modes.game ? "On now, switch it off" : "No effects, no notifications", icon: "gamepad", run: () => Modes.toggleGame() },
+        { name: "Battery saver", hint: Modes.saver ? "On now, switch it off" : "60 Hz, a still wallpaper, less power", icon: "leaf", run: () => Modes.toggleSaver() },
         { name: "Lock screen",  hint: "hyprlock",             icon: "lock",  run: () => Power.lock() },
         { name: "Suspend",      hint: "Sleep now",            icon: "moon",  run: () => Power.suspend(), confirm: true },
         { name: "Reboot",       hint: "Restart the computer", icon: "refresh", run: () => Power.reboot(), confirm: true },
@@ -49,6 +56,66 @@ OverlayWindow {
         return 0
     }
 
+    // how well a page, action or wallpaper matches; apps score as in score()
+    function near(name, q, begins, inside) {
+        const n = name.toLowerCase()
+        return n === q ? 118 : n.startsWith(q) ? begins : inside && n.includes(q) ? inside : 0
+    }
+    function openPage(id) { Shell.settingsSection = id; Shell.open("settings") }
+    function found(q) {                 // everything that is not an app or a file
+        const out = []
+        for (const p of Shell.settingsPages) {
+            const s = near(p.id, q, 78, 55) || (p.words.split(" ").some(w => w.startsWith(q)) ? 50 : 0)
+            if (s) out.push({ s, row: { kind: "action", action: { icon: p.icon, run: () => openPage(p.id) }, name: p.id, hint: "Settings" } })
+        }
+        for (const a of actions) {
+            const s = near(a.name, q, 79, 56)
+            if (s) out.push({ s, row: { kind: "action", action: a, name: a.name, hint: a.hint } })
+        }
+        for (const [path, live] of [...Wallpaper.sceneFiles, ...Wallpaper.otherFiles].map(f => [f, false]).concat(Wallpaper.liveSupported ? Wallpaper.videos.map(v => [v.path, true]) : [])) {
+            const n = Wallpaper.niceName(path)
+            const s = near(n, q, 45, 0) || (q.length > 3 && ("wallpaper " + n.toLowerCase()).startsWith(q) ? 45 : 0)
+            if (s) out.push({ s, row: { kind: "action", action: { icon: "image", run: () => live ? Wallpaper.applyLive(path) : Wallpaper.apply(path) }, name: n, hint: live ? "Live wallpaper" : "Set as wallpaper" } })
+        }
+        return out
+    }
+
+    // ── files by name: your own folders only, a moment after the last key ──
+    property var files: []              // [{ path, dir }]
+    property string filesFor: ""        // the words they were found for
+    Timer { id: fileWait; interval: 160; onTriggered: win.findFiles() }
+    function findFiles() {
+        if (mode !== "search" || query.length < 2 || Home.picking) return
+        if (fileProc.running) { fileProc.running = false; fileWait.restart(); return }
+        fileProc.words = query
+        fileProc.running = true
+    }
+    Process {
+        id: fileProc
+        property string words: ""
+        command: ["bash", "-c", `
+            q=$(printf '%s' "$1" | sed 's/[][*?\\]/\\\\&/g'); dirs=()
+            f="\${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs"; [ -f "$f" ] && . "$f"
+            for d in "\${XDG_DESKTOP_DIR:-$HOME/Desktop}" "\${XDG_DOCUMENTS_DIR:-$HOME/Documents}" "\${XDG_DOWNLOAD_DIR:-$HOME/Downloads}" \\
+                     "\${XDG_PICTURES_DIR:-$HOME/Pictures}" "\${XDG_MUSIC_DIR:-$HOME/Music}" "\${XDG_VIDEOS_DIR:-$HOME/Videos}"; do
+                [ -d "$d" ] && [ "$d" != "$HOME" ] && dirs+=("$d")
+            done
+            { find "$HOME" -maxdepth 1 -mindepth 1 ! -name '.*' -iname "*$q*" -printf '%T@\t%y\t%p\n'
+              [ \${#dirs[@]} -gt 0 ] && timeout 2 find "\${dirs[@]}" -maxdepth 5 -mindepth 1 '(' -name '.*' -o -name node_modules ')' -prune -o -iname "*$q*" -printf '%T@\t%y\t%p\n'
+            } 2>/dev/null | sort -rn | awk -F'\t' '!seen[$3]++' | head -6 | cut -f2-`, "launcher-files", words]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (fileProc.words !== win.query) return
+                const was = win.results[list.currentIndex], moved = list.currentIndex > 0
+                win.files = this.text.split("\n").filter(l => l).map(l => { const [y, path] = l.split("\t"); return { path, dir: y === "d" } })
+                win.filesFor = fileProc.words
+                // rows came in between: stay on the one that was chosen
+                if (moved && was) list.currentIndex = Math.max(0, win.results.findIndex(r => r.kind === was.kind && r.name === was.name))
+            }
+        }
+    }
+
+    readonly property int room: Math.max(6, Math.floor((height * 0.8 - 80) / 44))      // rows that fit on the screen
     readonly property string query: input.text.trim()
     readonly property string mode: query.startsWith(">") ? "control" : query.startsWith("?") ? "ask" : "search"
     readonly property var results: {
@@ -61,18 +128,16 @@ OverlayWindow {
             rows = apps.slice().sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8).map(e => ({ kind: "app", entry: e, name: e.name, hint: e.genericName || e.comment || "" }))
         } else {
             const scored = apps.map(e => ({ s: score(e, q), e })).filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.e.name.localeCompare(b.e.name))
-            rows = scored.slice(0, 7).map(x => ({ kind: "app", entry: x.e, name: x.e.name, hint: x.e.genericName || x.e.comment || "" }))
-            for (const a of actions) if (a.name.toLowerCase().includes(q)) rows.push({ kind: "action", action: a, name: a.name, hint: a.hint })
-            
-            // If user typed a command that didn't match apps, offer to run it directly
-            if (scored.length === 0 && q.length > 0) {
-                rows.push({ kind: "run", name: "Run: " + query, hint: "Execute in terminal / background", cmd: query })
-            }
-
-            const webItem = { kind: "web", name: "Search Google: " + query, hint: "Open in browser" }
-            if (scored.length === 0) rows.unshift(webItem)
-            else rows.push(webItem)
-            
+            const hits = scored.slice(0, 7).map(x => ({ s: x.s, row: { kind: "app", entry: x.e, name: x.e.name, hint: x.e.genericName || x.e.comment || "" } }))
+            if (Home.picking) return hits.map(x => x.row)
+            rows = hits.concat(found(q)).map((x, i) => ({ s: x.s, i, row: x.row })).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, Math.min(7, room - 3)).map(x => x.row)
+            const none = rows.length === 0
+            if (filesFor === query)
+                for (const f of files.slice(0, Math.max(0, Math.min(none ? 6 : 3, room - 4 - rows.length))))
+                    rows.push({ kind: "file", path: f.path, dir: f.dir, name: f.path.split("/").pop(), hint: f.path.replace(/\/[^/]*$/, "").replace(Quickshell.env("HOME"), "~") })
+            rows.push({ kind: "web", name: "Search Google: " + query, hint: "Open in browser" })
+            // nothing by that name: it may be a command
+            if (none) rows.push({ kind: "run", name: "Run: " + query, hint: "Execute in terminal / background", cmd: query })
             rows.push({ kind: "ask", name: "Ask AI: " + query, hint: "Send to " + (Aios.selectedInfo ? Aios.selectedInfo.label : "AIOS") })
             rows.push({ kind: "control", name: "Control PC: " + query, hint: "Run through the permission gate" })
         }
@@ -111,13 +176,14 @@ OverlayWindow {
         }
         else if (r.kind === "action") {
             if (r.action.confirm && confirmIndex !== i) { confirmIndex = i; return }
-            r.action.run(); Shell.closeAll()
+            Shell.closeAll(); r.action.run()            // in this order: some of them open a window of their own
         }
+        else if (r.kind === "file") { Quickshell.execDetached(["xdg-open", r.path]); Shell.closeAll() }
         else if (r.kind === "web") { Shell.run("xdg-open 'https://www.google.com/search?q=" + encodeURIComponent(query).replace(/'/g, "%27") + "'"); Shell.closeAll() }
         else if (r.kind === "ask") { Aios.send(query); Shell.open("ai") }
         else if (r.kind === "control") { Aios.control(query); Shell.open("ai") }
     }
-    onQueryChanged: { confirmIndex = -1; list.currentIndex = 0 }
+    onQueryChanged: { confirmIndex = -1; list.currentIndex = 0; fileWait.restart() }
 
     Glass {
 
@@ -158,7 +224,7 @@ OverlayWindow {
                 Text {
                     anchors.fill: parent; verticalAlignment: Text.AlignVCenter
                     visible: !input.text
-                    text: Home.picking ? "Which app goes on the home screen?" : "Search apps  ·  > control PC  ·  ? ask AI"
+                    text: Home.picking ? "Which app goes on the home screen?" : "Search anything  ·  > control PC  ·  ? ask AI"
                     color: Theme.muted; font: input.font
                 }
                 Keys.onDownPressed: list.currentIndex = Math.min(list.count - 1, list.currentIndex + 1)
@@ -232,7 +298,7 @@ OverlayWindow {
                         Icon {
                             anchors.centerIn: parent
                             visible: modelData.kind !== "app"
-                            name: modelData.kind === "ask" ? "sparkle" : modelData.kind === "control" ? "terminal" : modelData.kind === "web" ? "search" : (modelData.action ? modelData.action.icon : "grid")
+                            name: modelData.kind === "ask" ? "sparkle" : modelData.kind === "control" ? "terminal" : modelData.kind === "web" ? "search" : modelData.kind === "file" ? (modelData.dir ? "folder" : "file") : modelData.kind === "run" ? "terminal" : (modelData.action ? modelData.action.icon : "grid")
                             size: 18; color: modelData.kind === "app" ? Theme.text : Theme.accent
                         }
                     }

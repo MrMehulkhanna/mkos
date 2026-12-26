@@ -589,17 +589,30 @@ OverlayWindow {
                     }
                 }
                 // what suits this PC and is not here yet
-                Text { visible: offers.count > 0; text: "Made for this PC"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; topPadding: 6 }
+                Item {
+                    visible: !!Aios.recommended
+                    width: pl.width; height: 38
+                    Text { anchors { left: parent.left; verticalCenter: parent.verticalCenter } text: offers.count > 0 ? "Made for this PC" : "You have what suits this PC"
+                        color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
+                    Segmented { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        options: [{ value: "standard", label: "Standard" }, { value: "uncensored", label: "Uncensored" }]
+                        value: Settings.modelEdition; onSelected: v => Settings.modelEdition = v }
+                }
                 Repeater {
                     id: offers
-                    model: Aios.recommended ? Aios.recommended.picks.filter(p => p.id !== "" && !p.installed && p.same_as === "") : []
+                    model: Aios.recommended ? Aios.recommended.picks.filter(p => {
+                        const m = Aios.edition(p)
+                        return p.id !== "" && p.same_as === "" && !m.installed && m.room && !(p.covered && Settings.modelEdition !== "uncensored")
+                    }) : []
                     Rectangle {
+                        id: offer
                         required property var modelData
+                        readonly property var m: Aios.edition(modelData)
                         width: pl.width; height: 46; radius: Theme.radiusMd; color: "transparent"
                         Column {
                             anchors { left: parent.left; leftMargin: 10; right: getBtn.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                             spacing: 2
-                            Text { text: modelData.title + "  ·  " + modelData.label; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; width: parent.width; elide: Text.ElideRight }
+                            Text { text: modelData.title + "  ·  " + offer.m.label; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; width: parent.width; elide: Text.ElideRight }
                             Text { text: modelData.what; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10; width: parent.width; elide: Text.ElideRight }
                         }
                         Rectangle {
@@ -611,9 +624,9 @@ OverlayWindow {
                             Row {
                                 id: getRow; anchors.centerIn: parent; spacing: 4
                                 Icon { name: "download"; size: 12; color: getMa.containsMouse ? Theme.onAccent : Theme.accent }
-                                Text { text: modelData.size_gb.toFixed(1) + " GB"; color: getMa.containsMouse ? Theme.onAccent : Theme.accent; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
+                                Text { text: offer.m.size_gb.toFixed(1) + " GB"; color: getMa.containsMouse ? Theme.onAccent : Theme.accent; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
                             }
-                            MouseArea { id: getMa; anchors.fill: parent; hoverEnabled: true; onClicked: { Aios.downloadModel(modelData.id); picker.shown = false } }
+                            MouseArea { id: getMa; anchors.fill: parent; hoverEnabled: true; onClicked: { Aios.downloadModel(offer.m.id); picker.shown = false } }
                         }
                     }
                 }

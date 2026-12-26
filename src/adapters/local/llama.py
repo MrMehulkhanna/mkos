@@ -74,7 +74,7 @@ PROFILES: dict[str, dict] = {
     },
     "local-qwen3-8b-abliterated": {
         "dir": "qwen3-8b-abliterated", "ngl": int(os.environ.get("AIOS_UNFILTERED_NGL", "28")), "ngl_env": "AIOS_UNFILTERED_NGL", "ctx": 8192,
-        "label": "Qwen3 8B Abliterated", "role": "Unfiltered",
+        "label": "Qwen3 8B Abliterated", "role": "Unfiltered", "suits": "Quality",
         "quality": 4, "speed": "medium", "vram": "~5 GB", "ram": "~1 GB",
         "min_bytes": 4_500_000_000,
         "note": "Qwen3 8B with its refusal behaviour removed: strong at code and long questions, answers directly.",
@@ -123,7 +123,7 @@ def _discover() -> None:
         vision = bool(meta.get("vision")) or any(d.glob("mmproj*.gguf"))
         PROFILES[f"local-{d.name}"] = {
             "dir": d.name, "ngl": 99, "ctx": int(meta.get("ctx", 8192)),
-            "label": meta.get("label") or d.name, "role": _role(meta, vision),
+            "label": meta.get("label") or d.name, "role": _role(meta, vision), "suits": meta.get("suits", ""),
             "quality": max(1, min(5, int(meta.get("quality", 3)))), "speed": "fast" if size_gb < 3.5 else "medium",
             "vram": f"~{size_gb + 0.7:.1f} GB", "ram": "—", "vision": vision,
             "note": meta.get("desc") or "Added from ~/aios/models.",
@@ -137,7 +137,7 @@ def list_models() -> list[dict]:
         complete = any(os.path.getsize(h) >= p.get("min_bytes", 1) for h in hits)
         out.append({
             "id": mid, "provider": "local", "paid": False,
-            "label": p["label"], "role": p["role"],
+            "label": p["label"], "role": p["role"], "suits": p.get("suits", ""),
             "quality": p["quality"], "speed": p["speed"],
             "vram": p["vram"], "ram": p["ram"], "ctx": p["ctx"], "vision": bool(p.get("vision")),
             "note": p["note"], "available": complete and (not p.get("vision") or bool(glob.glob(str(HOME / "models" / p["dir"] / "mmproj*.gguf")))),

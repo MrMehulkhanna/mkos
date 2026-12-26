@@ -25,9 +25,9 @@ Singleton {
     readonly property color teal:      "#7dcfff"
     readonly property color orange:    "#ff5a1f"  // matches the website/branding accent
 
-    // accent follows the active profile unless the user pinned one in Settings
+    // accent follows the active profile unless the user pinned one, or the wallpaper's, in Settings
     readonly property color accent: {
-        const pinned = Settings.accent
+        const pinned = Settings.accent === "wallpaper" ? Settings.wallpaperAccent : Settings.accent
         if (pinned && pinned !== "auto") return pinned
         switch (Settings.profile) {
             case "Development":  return purple

@@ -13,6 +13,7 @@
 #    mkos-models list                   full catalog
 #    mkos-models recommend [--json]     the right model for THIS PC, per kind of work
 #    mkos-models download chat          that recommendation (also: code, pictures)
+#    mkos-models download chat --uncensored   the same model with its refusals removed
 #    mkos-models download <id>          fetch and store in ~/aios/models/<id>
 #                                         (the AI panel lists it right away)
 #    mkos-models remove   <id>          delete the local copy
@@ -125,6 +126,66 @@ CATALOG = [
      "censored": True,
      "desc": "Meta's Llama 3.1 8B. Strong reasoning, standard safety layer."},
 
+    # ---- the uncensored edition of every model we suggest (same model, refusals removed) ----
+    {"id": "qwen3-1.7b-abliterated", "label": "Qwen3 1.7B Abliterated",
+     "repo": "bartowski/mlabonne_Qwen3-1.7B-abliterated-GGUF",
+     "file": "mlabonne_Qwen3-1.7B-abliterated-Q8_0.gguf",
+     "size_gb": 1.8, "vram_gb": 3, "tags": ["chat", "tiny", "uncensored"],
+     "censored": False,
+     "desc": "Qwen3 1.7B that answers instead of refusing. For PCs with little memory."},
+    {"id": "qwen3-4b-abliterated", "label": "Qwen3 4B Abliterated",
+     "repo": "bartowski/mlabonne_Qwen3-4B-abliterated-GGUF",
+     "file": "mlabonne_Qwen3-4B-abliterated-Q4_K_M.gguf",
+     "size_gb": 2.5, "vram_gb": 3, "tags": ["chat", "small", "uncensored"],
+     "censored": False,
+     "desc": "Qwen3 4B that answers instead of refusing."},
+    {"id": "qwen3-14b-abliterated", "label": "Qwen3 14B Abliterated",
+     "repo": "bartowski/huihui-ai_Qwen3-14B-abliterated-GGUF",
+     "file": "huihui-ai_Qwen3-14B-abliterated-Q4_K_M.gguf",
+     "size_gb": 9.0, "vram_gb": 11, "tags": ["chat", "coding", "uncensored"],
+     "censored": False,
+     "desc": "Qwen3 14B that answers instead of refusing. For cards with 12 GB or more."},
+    {"id": "qwen3-30b-a3b-abliterated", "label": "Qwen3 30B Abliterated",
+     "repo": "mradermacher/Qwen3-30B-A3B-abliterated-GGUF",
+     "file": "Qwen3-30B-A3B-abliterated.Q4_K_M.gguf",
+     "size_gb": 18.6, "vram_gb": 20, "tags": ["chat", "coding", "uncensored", "big"],
+     "censored": False,
+     "desc": "Qwen3 30B that answers instead of refusing. For 24 GB cards."},
+    {"id": "qwen3-coder-30b-abliterated", "label": "Qwen3 Coder 30B Abliterated",
+     "repo": "mradermacher/Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated-GGUF",
+     "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.Q4_K_M.gguf",
+     "size_gb": 18.6, "vram_gb": 20, "tags": ["coding", "uncensored", "big"],
+     "censored": False,
+     "desc": "Made for programming, answers instead of refusing. For 24 GB cards."},
+    {"id": "qwen3-vl-2b-abliterated", "label": "Qwen3-VL 2B Abliterated",
+     "repo": "noctrex/Huihui-Qwen3-VL-2B-Instruct-abliterated-GGUF",
+     "file": "Huihui-Qwen3-VL-2B-Instruct-abliterated-Q4_K_M.gguf",
+     "extra": ["mmproj-F16.gguf"],
+     "size_gb": 1.9, "vram_gb": 3, "tags": ["vision", "multimodal", "uncensored"],
+     "censored": False,
+     "desc": "Reads pictures without refusing. For PCs with little memory."},
+    {"id": "qwen3-vl-4b-abliterated", "label": "Qwen3-VL 4B Abliterated",
+     "repo": "noctrex/Huihui-Qwen3-VL-4B-Instruct-abliterated-GGUF",
+     "file": "Huihui-Qwen3-VL-4B-Instruct-abliterated-Q4_K_M.gguf",
+     "extra": ["mmproj-F16.gguf"],
+     "size_gb": 3.3, "vram_gb": 4, "tags": ["vision", "multimodal", "uncensored"],
+     "censored": False,
+     "desc": "Reads pictures, screenshots and documents without refusing."},
+    {"id": "qwen3-vl-8b-abliterated", "label": "Qwen3-VL 8B Abliterated",
+     "repo": "noctrex/Huihui-Qwen3-VL-8B-Instruct-abliterated-GGUF",
+     "file": "Huihui-Qwen3-VL-8B-Instruct-abliterated-Q4_K_M.gguf",
+     "extra": ["mmproj-F16.gguf"],
+     "size_gb": 6.2, "vram_gb": 8, "tags": ["vision", "multimodal", "uncensored"],
+     "censored": False,
+     "desc": "Reads pictures, screenshots and documents without refusing. For 8 GB cards."},
+    {"id": "qwen3-vl-30b-a3b-abliterated", "label": "Qwen3-VL 30B Abliterated",
+     "repo": "noctrex/Huihui-Qwen3-VL-30B-A3B-Instruct-abliterated-GGUF",
+     "file": "Huihui-Qwen3-VL-30B-A3B-Instruct-abliterated-Q4_K_M.gguf",
+     "extra": ["mmproj-Q8_0.gguf"],
+     "size_gb": 19.3, "vram_gb": 22, "tags": ["vision", "multimodal", "uncensored", "big"],
+     "censored": False,
+     "desc": "Reads pictures and long documents without refusing. For 24 GB cards."},
+
     # ---- uncensored / abliterated ----
     {"id": "dolphin-2.9-llama3-8b",
      "repo": "cognitivecomputations/dolphin-2.9-llama3-8b-gguf",
@@ -201,7 +262,8 @@ CATALOG = [
 # included; a model that spills into normal memory answers several times slower.
 # The numbers sit a little under a card's nominal size, because cards report
 # slightly less. Only 6 GB was measured on a real card, the rest is worked
-# out from the file sizes. Models that never refuse are not recommended by us.
+# out from the file sizes. The standard edition is what we suggest; the uncensored
+# one of the same model is offered next to it, for whoever chooses it.
 KINDS = {
     "chat":     ("Chat and tasks", "Questions, writing, and tasks you say or type",
                  [(19.5, "qwen3-30b-a3b"), (11, "qwen3-14b"), (5.5, "qwen3-8b"), (0, "qwen3-4b")], "qwen3-1.7b"),
@@ -212,8 +274,6 @@ KINDS = {
     "pictures": ("Pictures", "Screenshots, photos and documents",
                  [(21.5, "qwen3-vl-30b-a3b"), (7.5, "qwen3-vl-8b"), (0, "qwen3-vl-4b")], "qwen3-vl-2b"),
 }
-# the same model in another edition: whoever has it needs no second one
-EDITIONS = {"qwen3-8b": ["qwen3-8b-abliterated"]}
 SMALL_RAM_GB = 7         # below this (and without a real graphics card) the small ones
 SPARE_DISK_GB = 2        # stays free after a download
 
@@ -222,13 +282,28 @@ def by_id(mid: str) -> dict:
     return next(m for m in CATALOG if m["id"] == mid)
 
 
+def uncensored(m: dict) -> dict | None:
+    """The same model with its refusals removed, or None."""
+    return next((x for x in CATALOG if x["id"] == m["id"] + "-abliterated"), None)
+
+
 def is_installed(m: dict) -> bool:
-    if any(is_installed(by_id(other)) for other in EDITIONS.get(m["id"], [])):
-        return True
+    """This very edition is on the disk, picture reader included."""
     d = MODELS / m["id"]
     ggufs = [g for g in d.glob("*.gguf")] if d.is_dir() else []
-    main = [g for g in ggufs if "mmproj" not in g.name.lower() and g.stat().st_size > m["size_gb"] * 0.7e9]
-    return bool(main) and (not m.get("extra") or any("mmproj" in g.name.lower() for g in ggufs))
+    reader = [g for g in ggufs if "mmproj" in g.name.lower()]
+    whole = len(ggufs) > len(reader) and sum(g.stat().st_size for g in ggufs) > m["size_gb"] * 0.7e9
+    return whole and (not m.get("extra") or bool(reader))
+
+
+def is_covered(m: dict) -> bool:
+    """One of its editions is here: nobody needs both."""
+    other = uncensored(m)
+    return is_installed(m) or bool(other and is_installed(other))
+
+
+def has_room(m: dict, hw: dict) -> bool:
+    return not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= m["size_gb"] + SPARE_DISK_GB
 
 
 def pick(kind: str, hw: dict) -> dict | None:
@@ -240,7 +315,7 @@ def pick(kind: str, hw: dict) -> dict | None:
         ids = []
     for mid in [*ids, small]:
         m = by_id(mid)
-        if is_installed(m) or not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= m["size_gb"] + SPARE_DISK_GB:
+        if is_covered(m) or has_room(m, hw):
             return m
     return None
 
@@ -251,7 +326,7 @@ def recommendation(hw: dict) -> dict:
         m = pick(kind, hw)
         if not m:
             picks.append({"kind": kind, "title": title, "what": what, "id": "", "label": "", "size_gb": 0, "installed": False,
-                          "same_as": "", "why": f"Not enough free disk space ({hw['disk_free_gb']:.0f} GB left)."})
+                          "covered": False, "alt": None, "same_as": "", "why": f"Not enough free disk space ({hw['disk_free_gb']:.0f} GB left)."})
             continue
         fit = next((mid for need, mid in tiers if hw["vram_gb"] >= need), "")
         if hw["vram_gb"] < 3.5:
@@ -260,8 +335,13 @@ def recommendation(hw: dict) -> dict:
             why = "A smaller one, because the disk is nearly full."
         else:
             why = f"Sized for your {hw['vram_gb']:.0f} GB graphics card."
+        alt = uncensored(m)
+        if alt:
+            alt = {"id": alt["id"], "label": alt["label"], "size_gb": alt["size_gb"], "installed": is_installed(alt),
+                   "room": is_installed(alt) or has_room(alt, hw)}
         picks.append({"kind": kind, "title": title, "what": what, "id": m["id"], "label": m.get("label", m["id"]),
-                      "size_gb": m["size_gb"], "installed": is_installed(m), "same_as": seen.get(m["id"], ""), "why": why})
+                      "size_gb": m["size_gb"], "installed": is_installed(m), "room": is_installed(m) or has_room(m, hw),
+                      "covered": is_covered(m), "alt": alt, "same_as": seen.get(m["id"], ""), "why": why})
         seen.setdefault(m["id"], title)
     return {"gpu": hw["gpu_name"], "vram_gb": hw["vram_gb"], "ram_gb": hw["ram_gb"], "disk_free_gb": hw["disk_free_gb"], "picks": picks}
 
@@ -387,9 +467,12 @@ def cmd_recommend(hw: dict, as_json: bool = False) -> None:
         if not p["id"]:
             print(f"  {Y}–{X} {B}{p['title']:<15}{X} {p['why']}\n")
             continue
-        state = f"{G}installed{X}" if p["installed"] else f"{D}same model as {p['same_as']}{X}" if p["same_as"] else f"mkos-models download {p['kind']}"
+        state = f"{G}installed{X}" if p["installed"] else f"{G}you have its uncensored edition{X}" if p["covered"] else f"{D}same model as {p['same_as']}{X}" if p["same_as"] else f"mkos-models download {p['kind']}"
         print(f"  {G}✓{X} {B}{p['title']:<15}{X} {p['label']}  {D}{p['size_gb']:.1f} GB{X}\n"
-              f"      {D}{p['what']}. {p['why']}{X}\n      {state}\n")
+              f"      {D}{p['what']}. {p['why']}{X}\n      {state}")
+        if p["alt"] and not p["alt"]["installed"] and not p["same_as"]:
+            print(f"      {D}or the edition that never refuses, {p['alt']['size_gb']:.1f} GB:{X} mkos-models download {p['kind']} --uncensored")
+        print()
     print(f"{D}One model is enough to start: take the first. All others: mkos-models list{X}")
 
 
@@ -467,6 +550,12 @@ def parse_hf_target(target: str) -> tuple[dict | None, str | None, str | None]:
     return None, None, None
 
 
+def suits(m: dict) -> str:
+    """What an uncensored model is good for: the job its standard edition has."""
+    base = next((x for x in CATALOG if uncensored(x) is m), None)
+    return role_of(base)[0] if base else ""
+
+
 def role_of(m: dict) -> tuple[str, int]:
     """What the assistant's automatic choice uses this model for, and how good it is among them."""
     tags = m["tags"]
@@ -482,11 +571,13 @@ def role_of(m: dict) -> tuple[str, int]:
     return role, 5 if size >= 8.5 else 4 if size >= 4.5 else 3 if size >= 2.4 else 2
 
 
-def cmd_download(model_id: str, hw: dict, force: bool) -> None:
+def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> None:
     if model_id in KINDS:
         m = pick(model_id, hw)
         if not m:
             die(f"Not enough free disk space for a model ({hw['disk_free_gb']:.0f} GB left).")
+        if free:
+            m = uncensored(m)
         if is_installed(m):
             print(f"{G}✓{X} {m.get('label', m['id'])} is already installed.")
             return
@@ -583,7 +674,7 @@ def cmd_download(model_id: str, hw: dict, force: bool) -> None:
         # tells the AIOS backend how to list it (label, vision, uncensored)
         role, quality = role_of(m)
         (dest / "mkos-model.json").write_text(json.dumps(
-            {"role": role, "quality": quality, "id": m["id"], "label": m.get("label", m["id"]), "tags": m["tags"], "censored": m["censored"],
+            {"role": role, "quality": quality, "suits": suits(m), "id": m["id"], "label": m.get("label", m["id"]), "tags": m["tags"], "censored": m["censored"],
              "vision": "vision" in m["tags"], "desc": m["desc"]}, indent=2) + "\n")
 
         # Notify AIOS backend
@@ -635,6 +726,7 @@ def main() -> None:
     sub.add_parser("installed")
     sub.add_parser("space")
     dl = sub.add_parser("download"); dl.add_argument("id"); dl.add_argument("--force", action="store_true")
+    dl.add_argument("--uncensored", action="store_true", help="with chat, code or pictures: the edition that never refuses")
     rm = sub.add_parser("remove");   rm.add_argument("id")
     args = p.parse_args()
     hw = detect_hardware()
@@ -642,7 +734,7 @@ def main() -> None:
     elif args.cmd == "list":                     cmd_list(hw)
     elif args.cmd == "installed":                cmd_installed()
     elif args.cmd == "space":                    cmd_space(hw)
-    elif args.cmd == "download":                 cmd_download(args.id, hw, args.force)
+    elif args.cmd == "download":                 cmd_download(args.id, hw, args.force, args.uncensored)
     elif args.cmd == "remove":                   cmd_remove(args.id)
 
 

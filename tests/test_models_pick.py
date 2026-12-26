@@ -51,6 +51,72 @@ def test_models_that_never_refuse_are_not_recommended(mm):
     assert all(mm.by_id(mid)["censored"] for _, _, tiers, small in mm.KINDS.values() for mid in [small, *(m for _, m in tiers)])
 
 
+def on_disk(mm, mid):
+    """What a finished download of this model leaves behind (empty files of the right size)."""
+    m = mm.by_id(mid); d = mm.MODELS / mid; d.mkdir()
+    extra = m.get("extra", [])
+    for f, size in [(m["file"], (m["size_gb"] - 0.8 * bool(extra)) * 1e9), *((f, 0.8e9) for f in extra)]:
+        with open(d / f, "wb") as x:
+            x.truncate(int(size))
+    role, quality = mm.role_of(m)
+    (d / "mkos-model.json").write_text(json.dumps({"role": role, "quality": quality, "suits": mm.suits(m), "id": mid,
+        "label": m.get("label", mid), "tags": m["tags"], "censored": m["censored"], "vision": "vision" in m["tags"], "desc": m["desc"]}))
+
+
+@pytest.mark.parametrize("vram,ram", [(0, 3), (0, 15), (4, 7), (5.7, 15), (8, 15), (11.9, 31), (23.9, 62)])
+def test_every_suggestion_also_comes_uncensored_and_fits_too(mm, vram, ram):
+    for p in mm.recommendation(pc(vram, ram))["picks"]:
+        std, alt = mm.by_id(p["id"]), mm.by_id(p["alt"]["id"])
+        assert std["censored"] and not alt["censored"] and alt["id"].startswith(std["id"])
+        assert bool(std.get("extra")) == bool(alt.get("extra"))
+        need = next((n for n, mid in mm.KINDS[p["kind"]][2] if mid == std["id"]), 0)
+        assert not need or alt["size_gb"] / 1.074 + 0.8 <= need, alt["id"]
+
+
+def test_each_edition_says_for_itself_whether_it_is_here(mm):
+    on_disk(mm, "qwen3-8b-abliterated")
+    p = mm.recommendation(pc(6))["picks"][0]
+    assert p["alt"]["installed"] and p["covered"] and not p["installed"]
+    on_disk(mm, "qwen3-vl-2b")                                      # its picture reader is a big part of it
+    assert mm.is_installed(mm.by_id("qwen3-vl-2b"))
+
+
+def test_downloading_by_kind_takes_the_edition_asked_for(mm, monkeypatch):
+    got = []
+    monkeypatch.setattr(mm.subprocess, "run", lambda cmd, **kw: got.append(cmd[-1]) or mm.subprocess.CompletedProcess(cmd, 1))
+    for free in (False, True):
+        with pytest.raises(SystemExit):
+            mm.cmd_download("pictures", pc(6), False, free)
+    assert "Qwen/Qwen3-VL-4B" in got[0] and "VL-4B-Instruct-abliterated" in got[1]
+
+
+@pytest.mark.parametrize("chat,code,vl", [
+    ("qwen3-1.7b", "qwen3-1.7b", "qwen3-vl-2b"), ("qwen3-4b", "qwen3-4b", "qwen3-vl-4b"), ("qwen3-8b", "qwen3-8b", "qwen3-vl-8b"),
+    ("qwen3-14b", "qwen3-14b", "qwen3-vl-8b"), ("qwen3-30b-a3b", "qwen3-coder-30b", "qwen3-vl-30b-a3b")])
+def test_the_uncensored_ones_do_every_job_and_the_standard_ones_go_first(mm, tmp_path, monkeypatch, chat, code, vl):
+    from adapters.local import llama
+    from core import router
+    monkeypatch.setattr(llama, "HOME", tmp_path)
+    def picked():
+        monkeypatch.setattr(llama, "PROFILES", {k: v for k, v in llama.PROFILES.items() if v["dir"].startswith("qwen3-8b") or v["dir"] in ("qwen3-4b", "qwen3-vl-8b")})
+        models = llama.list_models()
+        go = lambda task, **kw: router.choose(task, models, None, "ZERO_COST", False, **kw)["model"]
+        return go("general"), go("code"), go("general", needs_vision=True)
+    for mid in {chat, code, vl}:
+        on_disk(mm, mid + "-abliterated")
+    assert picked() == tuple(f"local-{m}-abliterated" for m in (chat, code, vl))
+    for mid in {chat, code, vl}:
+        on_disk(mm, mid)
+    assert picked() == tuple(f"local-{m}" for m in (chat, code, vl))
+
+
+def test_tasks_accept_the_uncensored_editions(mm):
+    import app
+    for _, mid in mm.KINDS["chat"][2]:
+        a, b = app.TASK_MODELS.index(f"local-{mid}"), app.TASK_MODELS.index(f"local-{mid}-abliterated")
+        assert b == a + 1
+
+
 def test_a_nearly_full_disk_gets_a_smaller_one_or_an_explanation(mm):
     p = mm.recommendation(pc(24, 64, disk=8))["picks"][0]
     assert p["id"] == "qwen3-8b" and "disk" in p["why"]
