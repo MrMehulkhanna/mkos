@@ -63,7 +63,7 @@ def work(fn, done, fail=None):
         try:
             r = fn()
         except Exception as e:                      # shown to the user, never swallowed
-            GLib.idle_add(lambda: (fail or print)(e) and False)
+            GLib.idle_add(lambda e=e: (fail or print)(e) and False)
         else:
             GLib.idle_add(lambda: done(r) and False)
     threading.Thread(target=go, daemon=True).start()
@@ -136,7 +136,8 @@ class Archive(View):
         for i in items:
             self.kids.setdefault(i["name"].rpartition("/")[0], []).append(i)
         files = [i for i in items if not i["dir"]]
-        self.note = f"{len(files)} {'file' if len(files) == 1 else 'files'}, {kit.human(sum(i['size'] for i in files))} when extracted"
+        total = sum(i["size"] for i in files)
+        self.note = f"{len(files)} {'file' if len(files) == 1 else 'files'}" + (f", {kit.human(total)} when extracted" if total >= 0 else "")
         self.store = Gio.ListStore(item_type=Entry)
         f = Gtk.SignalListItemFactory()
         f.connect("setup", self.setup)
@@ -153,7 +154,8 @@ class Archive(View):
         self.widget = box
         self.go = button("folder-download-symbolic", "Take everything out into a new folder", self.extract, "Extract all", ["suggested-action"])
         self.tools = [self.go]
-        self.show("")
+        only = self.kids.get("", [])
+        self.show(only[0]["name"] if len(only) == 1 and only[0]["dir"] else "")
 
     def setup(self, _, li):
         row = Gtk.Box(spacing=12, margin_top=7, margin_bottom=7, margin_start=8, margin_end=8)
@@ -170,7 +172,7 @@ class Archive(View):
         row.icon.set_from_icon_name(ICONS["folder" if e.d["dir"] else kind_by_name(e.d["name"])])
         row.name.set_label(e.label)
         n = len(self.kids.get(e.d["name"], []))
-        row.size.set_label((f"{n} item" + "s" * (n != 1)) if e.d["dir"] else "link" if e.d["link"] else kit.human(e.d["size"]))
+        row.size.set_label((f"{n} item" + "s" * (n != 1)) if e.d["dir"] else "link" if e.d["link"] else kit.human(e.d["size"]) if e.d["size"] >= 0 else "")
         row.save.set_visible(not e.d["dir"] and not e.d["link"])
 
     def show(self, folder):
@@ -276,6 +278,8 @@ class Picture(View):
         a = GdkPixbuf.PixbufAnimation.new_from_file(str(path)) if kit.ext(path) in ("gif", "webp") else None
         if a and not a.is_static_image():
             return a
+        if kit.ext(path) in ("svg", "svgz"):        # a drawing has no size of its own: make it sharp
+            return GdkPixbuf.Pixbuf.new_from_file_at_size(str(path), 2400, 2400)
         p = a.get_static_image() if a else GdkPixbuf.Pixbuf.new_from_file(str(path))
         return p.apply_embedded_orientation() or p
 
@@ -464,6 +468,36 @@ class Pdf(View):
             pic.set_size_request(*self.size(self.pages[n - 1]))
             self.want(self.pages[n - 1])
         GLib.timeout_add(60, lambda: a.set_value(at * a.get_upper()) or False)
+
+    def find(self, text, back=False):
+        """Goes to the next page that has the words."""
+        if not text:
+            return True
+
+        def look(pages):
+            self.words = pages
+            text_ = " ".join(text.lower().split())
+            n, now = len(self.pages), getattr(self, "at", self.current())
+            for i in range(0 if self.looked != text else 1, n + 1):
+                p = (now - i if back else now + i) % n
+                if p < len(pages) and text_ in pages[p]:
+                    self.at, self.looked = p, text
+                    self.list.scroll_to(p, Gtk.ListScrollFlags.NONE, None)
+                    return self.win.say(f"Page {p + 1}")
+            self.win.say("Nothing found")
+        work(self.read, look)
+
+    looked = words = None
+
+    def read(self):
+        if self.words is None:
+            r = subprocess.run(["pdftotext", *(["-upw", self.password] if self.password else []), str(self.path), "-"], capture_output=True, timeout=120)
+            return [" ".join(p.lower().split()) for p in r.stdout.decode("utf-8", "replace").split("\f")]
+        return self.words
+
+    def current(self):
+        a = self.scroll.get_vadjustment()
+        return int(a.get_value() / max(1, a.get_upper()) * len(self.pages))
 
     def copy(self):
         work(lambda: subprocess.run(["pdftotext", *(["-upw", self.password] if self.password else []), str(self.path), "-"], capture_output=True, timeout=120).stdout.decode("utf-8", "replace"),
@@ -833,6 +867,9 @@ class Doc(TextFind, View):
             T(f"item{d}", left_margin=26 + 26 * d, indent=-20)
         add = lambda s, *tags: b.insert_with_tags_by_name(b.get_end_iter(), s, *[t for t in tags if t])
         slides = sum(x[0] == "slide" for x in blocks)
+        for i, x in enumerate(blocks[1:], 1):       # the first words on a slide are nearly always its title
+            if blocks[i - 1][0] == "slide" and x[0] == "para" and x[1]:
+                blocks[i] = ("heading", 3, x[1])
         for x in blocks:
             if x[0] == "slide":
                 add(f"SLIDE {x[1]}\n", "slide")
@@ -858,9 +895,14 @@ class Doc(TextFind, View):
 
     def table(self, rows):
         g = Gtk.Grid(margin_top=6, margin_bottom=10)
+        cols = max(map(len, rows), default=1)
+        longest = [max([len(x) for row in rows[:300] if c < len(row) for x in row[c].split("\n")] + [3]) for c in range(min(cols, 40))]
+        room = 88 - 3 * len(longest)                # share the page between the columns by what they hold
+        k = min(1, room / max(1, sum(longest)))
         for r, row in enumerate(rows[:300]):
             for c, s in enumerate(row[:40]):
-                g.attach(Gtk.Label(label=s, xalign=0, yalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=max(12, 84 // max(1, len(row))), selectable=True, css_classes=["tablecell"], hexpand=True), c, r, 1, 1)
+                n = max(4, int(longest[c] * k)) + 1
+                g.attach(Gtk.Label(label=s, xalign=0, yalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, width_chars=n, max_width_chars=n, selectable=True, css_classes=["tablecell"]), c, r, 1, 1)
         if len(rows) > 300:
             g.attach(Gtk.Label(label=f"… and {len(rows) - 300} more rows", xalign=0, css_classes=["dim-label", "tablecell"]), 0, 300, max(map(len, rows[:300])), 1)
         return g
@@ -1070,6 +1112,9 @@ class Window(Adw.ApplicationWindow):
             (getattr(v, "grid", None) or getattr(v, "text", None) or v.widget).grab_focus()
             if not self.inside:
                 Gtk.RecentManager.get_default().add_item(Gio.File.new_for_path(str(path)).get_uri())
+        self.put(None)
+        self.body.set_child(None)
+        GLib.timeout_add(350, lambda: self.path == path and not self.body.get_child() and self.spin.get_visible() and self.body.set_child(Adw.Spinner(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, width_request=56, height_request=56)) or False)
         work(lambda: load(path, kind, password), done, fail)
 
     def message(self, icon, title, text, path=None):
@@ -1216,7 +1261,7 @@ class Window(Adw.ApplicationWindow):
             self.ask_open()
         elif ctrl and name in ("w", "q"):
             self.close()
-        elif ctrl and name == "f" and self.view and self.view.find("") is not None:
+        elif ctrl and name == "f" and self.view and type(self.view).find is not View.find:
             self.searchbar.set_search_mode(True)
             self.search.grab_focus()
         elif self.view and not self.searchbar.get_search_mode() or self.view and ctrl:

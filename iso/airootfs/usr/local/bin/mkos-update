@@ -592,7 +592,15 @@ if [ -d "$SRC_REPO/iso/airootfs/usr/local/bin" ]; then
     fi
     if [ -d "$SRC_REPO/iso/airootfs/usr/share/icons" ]; then
         copy_tree_sudo "$SRC_REPO/iso/airootfs/usr/share/icons" /usr/share/icons
+        as_root gtk-update-icon-cache -qtf /usr/share/icons/hicolor 2>/dev/null || true
     fi
+    # the file opener and what opens with what; a person's own choices live in their home and win.
+    # Not the whole folder: the installer's entry belongs to the live system only.
+    for f in mkos-open.desktop mimeapps.list; do
+        [ -f "$SRC_REPO/iso/airootfs/usr/share/applications/$f" ] || continue
+        as_root install -Dm644 "$SRC_REPO/iso/airootfs/usr/share/applications/$f" "/usr/share/applications/$f"
+    done
+    as_root update-desktop-database -q /usr/share/applications 2>/dev/null || true
     if [ "$EUID" -eq 0 ]; then
         chmod 755 /usr/local/bin/mkos* /usr/local/bin/aios* 2>/dev/null || true
     elif command -v sudo >/dev/null 2>&1; then

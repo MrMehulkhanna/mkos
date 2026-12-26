@@ -95,6 +95,13 @@ check "disk probe is valid python"              python3 -c "import ast,sys; ast.
 check "dock entry opens the graphical installer" grep -q '^Exec=/usr/local/bin/mkos-installer$' "$AIRO/usr/share/applications/mkos-install.desktop"
 check "graphical installer launcher is executable" test -x "$AIRO/usr/local/bin/mkos-installer"
 
+section "file opener"
+for d in mkos-install.desktop; do check "the live-only entry stays off installed systems" bash -c "! grep -q '$d' '$AIRO/usr/local/lib/mkos/install-common.sh' '$AIRO/usr/local/bin/mkos-update'"; done
+for f in mkos-open.desktop mimeapps.list; do
+    check "installer and updater both deliver $f" bash -c "grep -q '$f' '$AIRO/usr/local/lib/mkos/install-common.sh' && grep -q '$f' '$AIRO/usr/local/bin/mkos-update'"
+done
+check "its window toolkit is in the package list" bash -c "grep -qx gtk4 '$AIRO/../packages.x86_64' && grep -qx libadwaita '$AIRO/../packages.x86_64'"
+
 section "live session"
 check "installer app entry is valid"      bash -c "if command -v desktop-file-validate >/dev/null 2>&1; then desktop-file-validate '$AIRO/usr/share/applications/mkos-install.desktop'; else grep -q '^\[Desktop Entry\]' '$AIRO/usr/share/applications/mkos-install.desktop' && grep -q '^Exec=/usr/local/bin/mkos-installer' '$AIRO/usr/share/applications/mkos-install.desktop' && grep -q '^Type=Application' '$AIRO/usr/share/applications/mkos-install.desktop'; fi"
 check "live user setup only on live media" grep -q "ConditionPathExists=/run/archiso" "$AIRO/etc/systemd/system/mkos-live-setup.service"

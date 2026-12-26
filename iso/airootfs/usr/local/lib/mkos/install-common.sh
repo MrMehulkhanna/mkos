@@ -60,6 +60,9 @@ mkos_copy_assets() {
              /etc/default/earlyoom \
              /usr/share/bash-completion/completions/mkos \
              /usr/share/zsh/site-functions/_mkos \
+             /usr/share/applications/mkos-open.desktop \
+             /usr/share/applications/mimeapps.list \
+             /usr/share/icons/hicolor/scalable/apps/mkos-open.svg \
              /etc/systemd/zram-generator.conf \
              /etc/systemd/logind.conf.d/10-mkos.conf \
              /etc/systemd/system/emergency.service.d/override.conf \

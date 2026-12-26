@@ -52,6 +52,9 @@ gst-plugins-bad
 brightnessctl
 playerctl
 zenity
+# MKOS Opener (mkos-open): zip, pictures, PDF, Excel, Word, slides, text
+gtk4
+libadwaita
 poppler
 
 # ── audio ────────────────────────────────────────────────────────────────

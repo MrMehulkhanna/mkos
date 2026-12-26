@@ -114,6 +114,43 @@ def bsdtar(args, password=None, out=subprocess.DEVNULL, stop=None):
     return p.returncode, err.decode("utf-8", "replace")
 
 
+def single(path):
+    """For notes.txt.gz and the like, one packed file and no archive: a function that opens it. None for real archives."""
+    import bz2
+    import gzip
+    import lzma
+    e = ext(path)
+    how = {"gz": gzip.open, "bz2": bz2.open, "xz": lzma.open, "lzma": lzma.open}.get(e)
+    if e == "zst":
+        try:
+            from compression import zstd
+            how = zstd.open
+        except ImportError:
+            return None
+    if not how or re.search(r"\.(tar|cpio)\.\w+$", str(path).lower()):
+        return None
+    try:
+        with how(path) as f:
+            head = f.read(512)
+    except (OSError, EOFError, ValueError, lzma.LZMAError):
+        raise Problem("This file is damaged.")
+    return None if head[257:262] == b"ustar" or head[:6] in (b"070701", b"070702", b"070707") else lambda: how(path)
+
+
+def unpack(opener, dst):
+    try:
+        with opener() as f, open(dst, "wb") as out:
+            shutil.copyfileobj(f, out, 2**20)
+    except (EOFError, ValueError, OSError) as e:
+        Path(dst).unlink(missing_ok=True)
+        if getattr(e, "errno", None):
+            raise
+        raise Problem("This file is damaged.")
+    except Exception:
+        Path(dst).unlink(missing_ok=True)
+        raise Problem("This file is damaged.")
+
+
 ROW = re.compile(r"^(\S{10,11})\s+\d+\s+\d+\s+\d+\s+(\d+)\s+(\w{3}\s+\d+\s+[\d:]+)\s(.*)$")
 
 
@@ -144,6 +181,9 @@ def list_archive(path):
     """[{name, size, dir, date, raw}]; folders that the archive only implies are added."""
     if os.path.getsize(path) == 0:
         raise Problem("This file is empty.")
+    if single(path):
+        name = Path(path).stem
+        return [{"name": name, "size": -1, "dir": False, "date": "", "raw": name, "link": False}]
     with tempfile.TemporaryFile() as t:
         rc, err = bsdtar(["--numeric-owner", "-tvf", os.path.abspath(path)], out=t)
         t.seek(0)
@@ -181,6 +221,10 @@ def pattern(name):
 def extract_one(path, raw, into, password=None):
     """One file out of an archive, to look at. Returns where it is."""
     out = Path(into) / (Path(raw).name or "file")
+    if one := single(path):
+        unpack(one, out)
+        out.chmod(0o600)
+        return out
     with open(out, "wb") as f:
         rc, err = bsdtar(["-xOf", os.path.abspath(path), "--", pattern(raw)], password, out=f)
     if rc:
@@ -197,6 +241,10 @@ def extract_all(path, dest=None, password=None, stop=None):
     parent = Path(dest) if dest else path.parent
     if not os.access(parent, os.W_OK):
         raise Problem("This folder can't be written to. Choose another one.")
+    if one := single(path):
+        final = free_name(parent / path.stem)
+        unpack(one, final)
+        return final, 0
     need = sum(i["size"] for i in list_archive(path))
     if need > shutil.disk_usage(parent).free:
         raise Problem(f"Not enough space: the files need {human(need)}.")
