@@ -27,9 +27,10 @@ def pc(vram=0.0, ram=16, disk=500.0):
     (0,    15, "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),        # no graphics card
     (0.5,  7,  "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),        # graphics inside the processor
     (4.0,  7,  "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),
-    (5.7,  15, "qwen3-8b",      "qwen3-8b",          "qwen3-vl-4b"),
-    (8.0,  15, "qwen3-8b",      "qwen3-8b",          "qwen3-vl-8b"),
-    (10.0, 31, "qwen3-8b",      "qwen3-8b",          "qwen3-vl-8b"),
+    (5.7,  7,  "qwen3-8b",      "qwen3-8b",          "qwen3-vl-4b"),        # too little memory for the big one
+    (5.7,  15, "qwen3-8b",      "qwen3.6-35b-a3b",   "qwen3-vl-4b"),        # shared between card and memory
+    (8.0,  15, "qwen3-8b",      "qwen3.6-35b-a3b",   "qwen3-vl-8b"),
+    (10.0, 31, "qwen3-8b",      "qwen3.6-35b-a3b",   "qwen3-vl-8b"),
     (11.9, 31, "qwen3-14b",     "qwen3-14b"        , "qwen3-vl-8b"),
     (15.9, 31, "qwen3-14b",     "qwen3-14b"        , "qwen3-vl-8b"),
     (23.9, 62, "qwen3-30b-a3b", "qwen3-coder-30b",   "qwen3-vl-30b-a3b"),
@@ -39,12 +40,17 @@ def test_the_pick_fits_the_pc(mm, vram, ram, chat, code, pictures):
     assert picks == {"chat": chat, "code": code, "pictures": pictures}
 
 
+def room_for(m, card):
+    """On the card alone, or, for a model that says how much memory it needs, on both with 5 GB left for everything else."""
+    return m["size_gb"] / 1.074 + 0.8 <= (card if not m.get("ram_gb") else card + m["ram_gb"] - 5)
+
+
 def test_every_pick_leaves_room_next_to_the_model(mm):
     for _, _, tiers, small in mm.KINDS.values():
         assert mm.by_id(small)
         for need, mid in tiers:
             if need:
-                assert mm.by_id(mid)["size_gb"] / 1.074 + 0.8 <= need, mid
+                assert room_for(mm.by_id(mid), need), mid
 
 
 def test_models_that_never_refuse_are_not_recommended(mm):
@@ -70,7 +76,31 @@ def test_every_suggestion_also_comes_uncensored_and_fits_too(mm, vram, ram):
         assert std["censored"] and not alt["censored"] and alt["id"].startswith(std["id"])
         assert bool(std.get("extra")) == bool(alt.get("extra"))
         need = next((n for n, mid in mm.KINDS[p["kind"]][2] if mid == std["id"]), 0)
-        assert not need or alt["size_gb"] / 1.074 + 0.8 <= need, alt["id"]
+        assert not need or room_for(alt, need), alt["id"]
+
+
+# ── making pictures and videos ────────────────────────────────────────────
+def test_making_is_offered_with_its_whole_size_and_says_when_it_is_there(mm):
+    a, b = mm.recommendation(pc(5.7))["makers"]
+    assert (a["id"], b["id"]) == ("make-pictures", "make-videos") and not a["installed"] and a["good"] and a["room"]
+    assert a["size_gb"] == round(sum(x[3] for x in mm.making.SETS["make-pictures"]["files"].values()), 1)
+    assert not mm.recommendation(pc(0))["makers"][1]["good"] and not mm.recommendation(pc(5.7, disk=9))["makers"][1]["room"]
+
+
+def test_making_counts_a_reader_that_is_there_already(mm, tmp_path, monkeypatch):
+    monkeypatch.setattr(mm.making, "MODELS", tmp_path / "models"); monkeypatch.setattr(mm.making, "DIR", tmp_path / "models/making")
+    whole = mm.recommendation(pc(5.7))["makers"][0]["size_gb"]
+    f = tmp_path / "models/qwen3-4b/Qwen3-4B-Q4_K_M.gguf"; f.parent.mkdir(parents=True)
+    with open(f, "wb") as x: x.truncate(2_500_000_000)
+    assert mm.making.missing("make-pictures") == ["model", "vae", "engine"]
+    assert mm.recommendation(pc(5.7))["makers"][0]["size_gb"] == round(whole - 2.5, 1)
+    assert mm.is_installed(mm.by_id("qwen3-4b"))           # and it is the chat model of that name
+
+
+def test_a_safetensors_file_counts_as_whole_and_an_error_page_does_not(mm, tmp_path):
+    good, bad = tmp_path / "a", tmp_path / "b"
+    good.write_bytes((16).to_bytes(8, "little") + b'{"__metadata__":1}'); bad.write_bytes(b"<html>not found</html>")
+    assert mm.arrived_whole(good, "") and not mm.arrived_whole(bad, "") and not mm.arrived_whole(good, "0" * 64)
 
 
 def test_each_edition_says_for_itself_whether_it_is_here(mm):

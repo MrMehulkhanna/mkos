@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""mkos-make — make a picture or a short video on this PC, without internet.
+
+  mkos-make picture "a red fox in the snow, morning light"
+  mkos-make picture "make it night, with stars" --from holiday.jpg     change a photo
+  mkos-make video "waves rolling onto a beach at sunset" --seconds 3
+  mkos-make video "the fox turns its head" --from fox.png              a photo starts to move
+  mkos-make status                                                     what is installed
+
+Options: --shape wide|tall|square, --seed N (the same number gives the same result), --out FILE, --no-open
+Pictures go to Pictures/Made, videos to Videos/Made. The models come with
+"mkos-models download make-pictures" and "mkos-models download make-videos".
+"""
+import argparse, fcntl, os, pathlib, random, re, shutil, subprocess, sys, tempfile, time, urllib.request
+
+LIB = next((p for p in (pathlib.Path(__file__).resolve().parents[1] / "lib/mkos", pathlib.Path("/usr/local/lib/mkos")) if (p / "making.py").is_file()), None)
+if not LIB:
+    sys.exit("mkos-make is not fully installed: run  mkos update")
+sys.path.insert(0, str(LIB))
+import making                                              # noqa: E402
+
+
+def die(msg: str):
+    print(msg, file=sys.stderr); sys.exit(1)
+
+
+def free_the_card():
+    """The chat model leaves the graphics card; it comes back by itself with the next question."""
+    try:
+        token = next((p.read_text().strip() for p in (making.HOME / "config/aios.token", pathlib.Path("/etc/mkos/aios.token")) if p.is_file()), "")
+        urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8778/api/unload", method="POST", headers={"Authorization": f"Bearer {token}"}), timeout=15).read()
+    except OSError:
+        pass                                                # no assistant running: nothing to free
+
+
+def run(cmd: list[str], steps: int) -> tuple[int, str]:
+    """Run the program, print how far it is, keep its last words in case it fails."""
+    # the desktop goes first; the graphics card does the work anyway
+    p = subprocess.Popen(["nice", "-n", "10", *cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=making.env())
+    tail, buf, said = [], b"", ""
+    try:
+        while chunk := p.stdout.read1(4096):
+            buf += chunk
+            *lines, buf = re.split(rb"[\r\n]", buf)
+            for line in (x.decode("utf-8", "replace").strip() for x in lines):
+                if not line:
+                    continue
+                m = re.search(r"\|\s*(\d+)/(\d+)\s*-", line)
+                now = f"step {m[1]} of {m[2]}" if m and int(m[2]) == steps else "finishing" if re.search(r"decod", line, re.I) else ""
+                if now and now != said:
+                    said = now
+                    print(now, flush=True)
+                if not m:
+                    tail = [*tail[-11:], line]
+        return p.wait(), "\n".join(tail)
+    finally:
+        if p.poll() is None:
+            p.terminate()
+
+
+def main():
+    a = argparse.ArgumentParser(prog="mkos-make", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument("kind", choices=["picture", "video", "status"])
+    a.add_argument("prompt", nargs="?", default="")
+    a.add_argument("--from", dest="photo", default="")
+    a.add_argument("--shape", choices=["wide", "tall", "square"], default="wide")
+    a.add_argument("--seconds", type=float, default=3)
+    a.add_argument("--seed", type=int, default=-1)
+    a.add_argument("--out", default="")
+    a.add_argument("--no-open", action="store_true")
+    a.add_argument("--verbose", action="store_true")
+    o = a.parse_args()
+    if o.kind == "status":
+        for which, s in making.SETS.items():
+            lack = making.missing(which)
+            print(f"{s['title']:<15} {s['label']:<18} " + ("ready" if not lack else f"not here: mkos-models download {which}  ({making.size_gb(which, lack)} GB)"))
+        return
+    if not o.prompt.strip():
+        die(f'Say what to make: mkos-make {o.kind} "a red fox in the snow"')
+    which = making.KIND[o.kind]
+    if lack := making.missing(which):
+        die(f"The model for this is not here yet ({making.size_gb(which, lack)} GB). Get it in Settings > AI, or with: mkos-models download {which}")
+    photo = ""
+    if o.photo:
+        photo = str(pathlib.Path(o.photo).expanduser().resolve())
+        if not pathlib.Path(photo).is_file():
+            die(f"There is no {o.photo}")
+    folder = pathlib.Path.home() / ("Pictures" if o.kind == "picture" else "Videos") / "Made"
+    out = pathlib.Path(o.out).expanduser().resolve() if o.out else folder / f"{making.name_for(o.prompt)}{'.png' if o.kind == 'picture' else '.mp4'}"
+    first, k = out, 2
+    while out.exists():                                     # nothing is written over
+        out, k = first.with_stem(f"{first.stem}-{k}"), k + 1
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    lock = open(pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "mkos-make.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("waiting for the one before it", flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    seed = o.seed if o.seed >= 0 else random.randrange(2**31)
+    print("getting ready", flush=True)
+    free_the_card()
+    t0 = time.time()
+    with tempfile.TemporaryDirectory(prefix="mkos-make-", dir=out.parent) as tmp:
+        raw = pathlib.Path(tmp) / ("out.png" if o.kind == "picture" else "out.avi")
+        cmd = making.command(o.kind, o.prompt.strip(), str(raw), o.shape, photo, o.seconds, seed, making.device())
+        if o.verbose:
+            print(" ".join(cmd), file=sys.stderr)
+        rc, tail = run(cmd, 4 if o.kind == "picture" else 3)
+        if o.verbose:
+            print(tail, file=sys.stderr)
+        if rc or not raw.is_file() or raw.stat().st_size < 1000:
+            why = "There was not enough free memory. Close some apps and try again." if re.search(r"out of memory|OutOfDeviceMemory|alloc\w* .*fail|bad_alloc", tail, re.I) or rc in (-9, 137) else tail.splitlines()[-1] if tail else f"it stopped with code {rc}"
+            die(f"That did not work. {why}")
+        if o.kind == "video":
+            r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(raw), "-c:v", "libx264", "-crf", "17", "-preset", "medium", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                                str(pathlib.Path(tmp) / "out.mp4")], capture_output=True, text=True)
+            if r.returncode:
+                die("The video could not be saved: " + (r.stderr.strip().splitlines() or ["ffmpeg failed"])[-1])
+            raw = pathlib.Path(tmp) / "out.mp4"
+        shutil.move(raw, out)
+    print(f"took {time.time() - t0:.0f} s, seed {seed}", flush=True)
+    print(f"saved {out}", flush=True)
+    if not o.no_open:
+        subprocess.Popen(["xdg-open", str(out)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)

@@ -1,0 +1,85 @@
+"""“Make a picture of …”: hands the sentence to mkos-make and tells how far it is.
+
+What it can make, and with which model, is in iso/…/lib/mkos/making.py, shared
+with the command and the model list in Settings.
+"""
+import asyncio
+import os
+import pathlib
+import re
+import shutil
+import signal
+import sys
+
+from core import activity
+
+ROOT = pathlib.Path(__file__).resolve().parents[2] / "iso/airootfs/usr/local"
+for lib in (ROOT / "lib/mkos", pathlib.Path("/usr/local/lib/mkos")):
+    if (lib / "making.py").is_file():
+        if str(lib) not in sys.path:
+            sys.path.append(str(lib))
+        break
+try:
+    import making
+except ImportError:                                         # an older installation: the assistant answers as before
+    making = None
+
+_EDIT = re.compile(r"^\s*(?:please )?(make (?:it|this|the|him|her|them|me)\b|turn (?:it|this|the)\b|change\b|edit\b|remove\b|add\b|replace\b|put\b|give (?:it|him|her|me)\b|colou?r\b|"
+                   r"animate\b|let (?:it|him|her|them)\b)", re.I)
+_MOVE = re.compile(r"\b(animate|video|clip|move|moving|moves)\b", re.I)
+
+
+def wants(text: str, images: list[str]) -> dict | None:
+    """What to make, or None. With a photo attached: what to change in it."""
+    if not making:
+        return None
+    if job := making.wants(text):
+        return {**job, "photo": images[0] if images else ""}
+    if len(images) == 1 and _EDIT.match(text):
+        return {"kind": "video" if _MOVE.search(text) else "picture", "prompt": text.strip(), "shape": "wide", "seconds": 3, "photo": images[0]}
+    return None
+
+
+def ready(job: dict) -> str:
+    """Nothing, or why it can't start."""
+    which = making.KIND[job["kind"]]
+    lack = making.missing(which)
+    return "" if not lack else (f"I need a model for that first: “{making.SETS[which]['title']}” in Settings › AI, {making.size_gb(which, lack)} GB. "
+                                "After that it works without internet.")
+
+
+async def run(job: dict, jid: str):
+    """→ ("note", how far it is) …, then ("file", path) or ("error", why)."""
+    tool = ROOT / "bin/mkos-make"
+    argv = [str(tool) if tool.is_file() else shutil.which("mkos-make") or "mkos-make", job["kind"], "--no-open", "--shape", job["shape"], "--seconds", str(job["seconds"])]
+    argv += ["--from", job["photo"]] if job.get("photo") else []
+    p = await asyncio.create_subprocess_exec(*argv, "--", job["prompt"], stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, start_new_session=True)
+    errors, made = asyncio.create_task(p.stderr.read()), ""
+    try:
+        line = asyncio.create_task(p.stdout.readline())
+        while True:
+            await asyncio.wait({line}, timeout=1)
+            if activity.stopped(jid):
+                raise activity.Cancelled()
+            if not line.done():
+                continue
+            said = line.result().decode("utf-8", "replace").strip()
+            if not line.result():
+                break
+            if said.startswith("saved "):
+                made = said[6:]
+            elif said:
+                yield "note", said
+            line = asyncio.create_task(p.stdout.readline())
+        await p.wait()
+        if made and p.returncode == 0:
+            yield "file", made
+        else:
+            why = (await errors).decode("utf-8", "replace").strip().splitlines()
+            yield "error", why[-1] if why else "It stopped without saying why."
+    finally:
+        if p.returncode is None:
+            try:
+                os.killpg(p.pid, signal.SIGTERM)            # the program it started as well
+            except ProcessLookupError:
+                pass

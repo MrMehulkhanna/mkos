@@ -13,7 +13,7 @@ from core.perms import policy
 from core import auth
 from core.tools import exec as tools
 from core import audit as pc_audit
-from core import activity, router, providers, hardware, agent, pilot, rag
+from core import activity, router, providers, hardware, agent, maker, pilot, rag
 from core.voice import transcribe as stt
 from adapters.local.llama import LlamaAdapter, boost_off, list_models, PROFILES, DEFAULT_MODEL
 
@@ -631,6 +631,35 @@ async def _pilot_stream(req: ChatRequest):
         yield _sse(str(e), "error")
     yield _sse({}, "done")
 
+async def _make_stream(job: dict, title: str):
+    """A picture or a video, made here. The chat model leaves the graphics card meanwhile."""
+    jid = activity.new_job("make", title, mode="LOCAL")
+    yield _sse({"model": "", "mode": "LOCAL", "task": job["kind"], "reason": "made on this PC", "job": jid}, "meta")
+    ok = False
+    try:
+        if why := maker.ready(job):
+            yield _sse(why)
+        else:
+            yield _sse(f"Making your {job['kind']}: {job['prompt'][:200]}\n\n")
+            async for kind, said in maker.run(job, jid):
+                if kind == "note":
+                    activity.emit(jid, "generate", said)
+                    yield _sse(f"· {said}\n")
+                elif kind == "file":
+                    ok = True
+                    home = str(pathlib.Path.home())
+                    yield _sse({"path": said}, "file")
+                    yield _sse(f"\nSaved in {said.replace(home, '~', 1)}")
+                else:
+                    yield _sse(f"\n{said}")
+    except activity.Cancelled:
+        yield _sse("\n⏹ Stopped.")
+    except Exception as e:
+        yield _sse(str(e), "error")
+    finally:
+        activity.end_job(jid, ok=ok)
+    yield _sse({}, "done")
+
 async def _audit_stream(req: ChatRequest):
     jid = activity.new_job("audit", req.message, mode="INSTANT")
     yield _sse({"model": "", "mode": "INSTANT", "task": "audit", "reason": "measured, not guessed", "job": jid}, "meta")
@@ -647,6 +676,8 @@ async def _audit_stream(req: ChatRequest):
 async def ask(req: ChatRequest):
     if not req.images and _known_command(req.message):
         return StreamingResponse(_command_stream(req.message), media_type="text/event-stream")
+    if job := maker.wants(req.message, req.images):
+        return StreamingResponse(_make_stream(job, req.message), media_type="text/event-stream")
     if not req.images and pc_audit.wants(req.message):
         return StreamingResponse(_audit_stream(req), media_type="text/event-stream")
     if not req.images and LOCAL and pilot.wants(req.message):

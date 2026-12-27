@@ -246,6 +246,9 @@ Singleton {
                     root.messages.setProperty(root._aiIndex, "text", cur + (cur.length ? "\n" : "") + "↳ " + v.stage + ": " + v.msg + "\n")
                 } else if (ev.event === "pending") {
                     root.pending = v
+                } else if (ev.event === "file") {            // a picture or video it made: shown like an attachment
+                    const isPicture = /\.(png|jpe?g|webp)$/i.test(v.path)
+                    root.messages.setProperty(root._aiIndex, isPicture ? "images" : "files", v.path)
                 } else if (ev.event === "error") {
                     root.messages.setProperty(root._aiIndex, "text", "⚠ " + v)
                 } else if (ev.event === "done") {

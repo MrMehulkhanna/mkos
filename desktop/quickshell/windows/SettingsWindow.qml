@@ -1600,6 +1600,22 @@ OverlayWindow {
                     }
                 }
             }
+            Repeater {                                      // making pictures and videos: not a chat model, so it has its own rows
+                model: Aios.recommended ? Aios.recommended.makers || [] : []
+                SettingRow {
+                    id: makeRow
+                    required property var modelData
+                    readonly property bool offer: !modelData.installed && modelData.room
+                    label: modelData.title + "  ·  " + modelData.label
+                    description: modelData.what + ". " + modelData.runs + (modelData.installed ? " Say “make a " + (modelData.id === "make-videos" ? "video" : "picture") + " of …” to the assistant." : "")
+                    Btn {
+                        icon: makeRow.offer ? "download" : makeRow.modelData.installed ? "check" : "x"
+                        label: makeRow.modelData.installed ? "Installed" : !makeRow.modelData.room ? "Needs " + Math.ceil(makeRow.modelData.size_gb + 2) + " GB free" : "Download  " + makeRow.modelData.size_gb.toFixed(1) + " GB"
+                        opacity: makeRow.offer ? 1 : 0.6
+                        onClicked: if (makeRow.offer) Aios.downloadModel(makeRow.modelData.id)
+                    }
+                }
+            }
             H { text: "MORE OF THE BEST OPEN MODELS"; visible: moreModels.count > 0 }
             Text {
                 visible: moreModels.count > 0

@@ -1,0 +1,129 @@
+"""Pictures and videos: what a sentence asks for, and what the program is told."""
+import importlib.util
+import pathlib
+
+import pytest
+
+LIB = pathlib.Path(__file__).resolve().parents[1] / "iso/airootfs/usr/local/lib/mkos/making.py"
+
+
+@pytest.fixture
+def mk(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIOS_HOME", str(tmp_path))
+    spec = importlib.util.spec_from_file_location("making", LIB)
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.mark.parametrize("said,kind,prompt", [
+    ("make a picture of a fox in the snow", "picture", "a fox in the snow"),
+    ("Draw a cat wearing a hat.", "picture", "a cat wearing a hat"),
+    ("Can you create a short video of waves at sunset?", "video", "waves at sunset"),
+    ("please make me a wallpaper with mountains", "picture", "mountains"),
+    ("make a logo for a tea shop", "picture", "logo of a tea shop"),
+])
+def test_understands_what_to_make(mk, said, kind, prompt):
+    got = mk.wants(said)
+    assert (got["kind"], got["prompt"]) == (kind, prompt)
+
+
+@pytest.mark.parametrize("said", [
+    "make a folder called pictures", "make a video call to Rahul", "make the picture bigger", "draw a conclusion from this", "create a picture folder in Documents",
+    "play a video of cats", "make a note about the picture", "create a video player app", "what is a picture of dorian gray", "change my wallpaper", "open my pictures",
+    "make the screen brighter", "find a picture of my dog", "make a list of videos",
+])
+def test_leaves_everything_else_alone(mk, said):
+    assert mk.wants(said) is None
+
+
+def test_length_and_shape_are_heard(mk):
+    assert mk.wants("generate a 4 second video of a train")["seconds"] == 4
+    assert mk.wants("make a tall picture of a lighthouse")["shape"] == "tall" and mk.wants("design a poster about clean water")["shape"] == "tall"
+
+
+@pytest.mark.parametrize("listing,card", [
+    ("Vulkan0\tIntel(R) Iris(R) Xe Graphics (RPL-P)\nVulkan1\tNVIDIA GeForce RTX 4050 Laptop GPU\nCPU\t13th Gen Intel(R)", "vulkan1"),
+    ("Vulkan0\tAMD Radeon RX 7800 XT (RADV NAVI32)\nVulkan1\tAMD Radeon Graphics (RADV RAPHAEL)", "vulkan0"),
+    ("Vulkan0\tIntel(R) UHD Graphics 620\nCPU\tx", "vulkan0"),
+    ("Vulkan0\tIntel(R) UHD Graphics 770\nVulkan1\tIntel(R) Arc(TM) A750 Graphics", "vulkan1"),
+    ("CPU\tx", "cpu"),
+])
+def test_takes_the_real_graphics_card(mk, listing, card):
+    assert mk.pick_device(listing) == card
+
+
+def test_what_the_program_is_told(mk):
+    c = mk.command("video", "a; rm -rf ~", "/x/out.avi", "tall", "/x/me.jpg", 3, 7, "vulkan1")
+    val = lambda k: c[c.index(k) + 1]
+    assert val("-p") == "a; rm -rf ~"                       # one argument, never a shell line
+    assert (int(val("--video-frames")) - 1) % 4 == 0 and val("-i") == "/x/me.jpg" and (val("-W"), val("-H")) == ("480", "832") and val("--backend") == "vulkan1"
+    assert "-r" in mk.command("picture", "x", "/o.png", photo="/p.jpg") and "-r" not in mk.command("picture", "x", "/o.png")
+    long = mk.command("video", "x", "/o.avi", seconds=99)
+    assert int(long[long.index("--video-frames") + 1]) <= 5 * mk.FPS + 1
+
+
+def test_file_names_are_plain(mk):
+    assert mk.name_for("A red Fox, in the snow / ../etc") == "red-fox-snow-etc" and mk.name_for("लोमड़ी") == "untitled"
+
+
+# ── through the assistant ─────────────────────────────────────────────────
+import asyncio
+import json
+
+from core import activity, maker
+
+
+def ask(message, images=(), tool=None, monkeypatch=None):
+    import app as backend
+
+    async def all_():
+        r = await backend.ask(backend.ChatRequest(message=message, images=list(images)))
+        return [x async for x in r.body_iterator]
+    return "".join(asyncio.run(all_()))
+
+
+def test_without_the_model_it_says_what_is_missing(monkeypatch):
+    monkeypatch.setattr(maker.making, "missing", lambda which: ["model", "engine"])
+    got = ask("make a picture of a fox in the snow")
+    assert "Make pictures" in got and "2.6 GB" in got and "event: file" not in got
+
+
+def fake(tmp_path, monkeypatch, body):
+    t = tmp_path / "bin/mkos-make"; t.parent.mkdir(); t.write_text("#!/usr/bin/env python3\nimport sys, time\n" + body); t.chmod(0o755)
+    monkeypatch.setattr(maker, "ROOT", tmp_path); monkeypatch.setattr(maker.making, "missing", lambda which: [])
+
+
+def test_the_picture_comes_back_as_a_file(tmp_path, monkeypatch):
+    fake(tmp_path, monkeypatch, "print('step 1 of 4', flush=True); print('saved /tmp/' + sys.argv[-1].replace(' ', '-') + '.png')")
+    got = ask("make a picture of a fox; rm -rf ~")
+    assert 'event: file\ndata: {"path": "/tmp/a-fox;-rm--rf-~.png"}' in got and "step 1 of 4" in got
+
+
+def test_a_failure_is_told_and_nothing_is_shown(tmp_path, monkeypatch):
+    fake(tmp_path, monkeypatch, "print('That did not work. There was not enough free memory.', file=sys.stderr); sys.exit(1)")
+    got = ask("make a picture of a fox")
+    assert "not enough free memory" in got and "event: file" not in got
+
+
+def test_stop_ends_the_program(tmp_path, monkeypatch):
+    fake(tmp_path, monkeypatch, f"open({str(tmp_path / 'started')!r}, 'w').close(); time.sleep(8); open({str(tmp_path / 'late')!r}, 'w').close()")
+
+    async def main():
+        jid = activity.new_job("make", "x")
+
+        async def go():
+            return [x async for x in maker.run({"kind": "picture", "prompt": "x", "shape": "wide", "seconds": 3, "photo": ""}, jid)]
+        t = asyncio.create_task(go())
+        while not (tmp_path / "started").exists(): await asyncio.sleep(0.05)
+        activity.cancel_job(jid)
+        with pytest.raises(activity.Cancelled): await asyncio.wait_for(t, 5)
+        await asyncio.sleep(0.2)
+    asyncio.run(main())
+    assert not (tmp_path / "late").exists()
+
+
+@pytest.mark.parametrize("said,photos,kind", [("make it night", 1, "picture"), ("remove the car", 1, "picture"), ("animate this", 1, "video"),
+                                              ("what is in this photo?", 1, None), ("remove the car", 0, None), ("make it night", 2, None)])
+def test_a_photo_can_be_changed(said, photos, kind):
+    got = maker.wants(said, ["/x/a.jpg", "/x/b.jpg"][:photos])
+    assert (got and got["kind"]) == kind

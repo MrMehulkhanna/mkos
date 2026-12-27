@@ -1,0 +1,126 @@
+"""Making pictures and short videos on this PC: what is needed, and how it is called.
+
+The work is done by stable-diffusion.cpp (MIT, github.com/leejet/stable-diffusion.cpp),
+one ready-made program that runs on NVIDIA, AMD and Intel graphics through
+Vulkan. Models and program are downloaded only when somebody wants them.
+"""
+import os, pathlib, re, subprocess
+
+HOME = pathlib.Path(os.environ.get("AIOS_HOME", pathlib.Path.home() / "aios"))
+MODELS = HOME / "models"
+DIR = MODELS / "making"
+ENGINE = {
+    "name": "stable-diffusion.cpp", "size_gb": 0.04,
+    "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/"
+           "sd-master-400a530-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip",
+    "sha256": "62a5d3f3913ec80cda499c2d2bd52e6d2e49eff6aa021dfbb2a5aa2bb8193d61",
+}
+# file: (Hugging Face repo, path in it, where it goes under models/, GB)
+SETS = {
+    "make-pictures": {
+        "title": "Make pictures", "label": "FLUX.2 klein 4B", "license": "Apache-2.0",
+        "what": "New pictures from a sentence, and changes to your own photos",
+        "files": {
+            "model": ("unsloth/FLUX.2-klein-4B-GGUF", "flux-2-klein-4b-Q4_K_M.gguf", "making/picture/flux-2-klein-4b-Q4_K_M.gguf", 2.6),
+            # reads the sentence; also a chat model of its own, so it lives with those
+            "text": ("Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", "qwen3-4b/Qwen3-4B-Q4_K_M.gguf", 2.5),
+            "vae": ("Comfy-Org/flux2-klein-4B", "split_files/vae/flux2-vae.safetensors", "making/picture/flux2-vae.safetensors", 0.34),
+        },
+    },
+    "make-videos": {
+        "title": "Make videos", "label": "FastWan 2.2 5B", "license": "Apache-2.0",
+        "what": "Clips of a few seconds from a sentence or from one of your photos",
+        "files": {
+            "model": ("Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF", "FastWan2.2-TI2V-5B-q6_k.gguf", "making/video/FastWan2.2-TI2V-5B-q6_k.gguf", 4.2),
+            "text": ("city96/umt5-xxl-encoder-gguf", "umt5-xxl-encoder-Q4_K_M.gguf", "making/video/umt5-xxl-encoder-Q4_K_M.gguf", 3.7),
+            "vae": ("Comfy-Org/Wan_2.2_ComfyUI_Repackaged", "split_files/vae/wan2.2_vae.safetensors", "making/video/wan2.2_vae.safetensors", 1.4),
+        },
+    },
+}
+KIND = {"picture": "make-pictures", "video": "make-videos"}
+SHAPES = {"picture": {"wide": (1280, 720), "tall": (720, 1280), "square": (1024, 1024)},
+          "video": {"wide": (832, 480), "tall": (480, 832), "square": (608, 608)}}
+FPS, SECONDS = 16, (1, 5)
+
+
+def engine() -> pathlib.Path:
+    return DIR / "engine/sd/sd-cli"
+
+
+def missing(which: str) -> list[str]:
+    """The files of a set that are not here yet, by name; "engine" for the program."""
+    lack = [k for k, (_, _, to, gb) in SETS[which]["files"].items()
+            if not (MODELS / to).is_file() or (MODELS / to).stat().st_size < gb * 0.9e9]
+    return lack + ([] if engine().is_file() else ["engine"])
+
+
+def size_gb(which: str, only: list[str] | None = None) -> float:
+    """What a download would bring, in GB: everything, or only the parts named."""
+    files = SETS[which]["files"]
+    return round(sum(files[k][3] for k in (files if only is None else only) if k in files), 1)
+
+
+def pick_device(listing: str) -> str:
+    """The strongest graphics card the program sees. Graphics inside the processor only when there is nothing else."""
+    cards = re.findall(r"^(Vulkan\d+)\s+(.+)$", listing, re.M)
+    inside = re.compile(r"Iris|UHD|HD Graphics|Intel\(R\) Graphics|Arc\(TM\) Graphics|Radeon(\(TM\))? (\d+M )?Graphics|Vega|llvmpipe", re.I)
+    best = sorted(cards, key=lambda c: (bool(inside.search(c[1])), "nvidia" not in c[1].lower()))
+    return best[0][0].lower() if best else "cpu"
+
+
+def device() -> str:
+    try:
+        r = subprocess.run([str(engine()), "--list-devices"], capture_output=True, text=True, timeout=30, env=env())
+        return pick_device(r.stdout + r.stderr)
+    except (OSError, subprocess.SubprocessError):
+        return "cpu"
+
+
+def env() -> dict:
+    return {**os.environ, "LD_LIBRARY_PATH": str(engine().parent)}
+
+
+def command(kind: str, prompt: str, out: str, shape: str = "wide", photo: str = "", seconds: float = 3, seed: int = -1, on: str = "cpu") -> list[str]:
+    """The program and everything it is told, for one picture or clip."""
+    f = {k: str(MODELS / to) for k, (_, _, to, _) in SETS[KIND[kind]]["files"].items()}
+    w, h = SHAPES[kind][shape]
+    cmd = [str(engine()), "--diffusion-model", f["model"], "--vae", f["vae"], "-p", prompt, "-W", str(w), "-H", str(h), "-s", str(seed), "-o", out,
+           "--backend", on, "--cfg-scale", "1", "--attn-type", "flash", "--vae-tiling", "--mmap"]
+    if kind == "picture":
+        return cmd + ["--llm", f["text"], "--steps", "4", "--sampling-method", "euler", *(["-r", photo] if photo else [])]
+    frames = max(SECONDS[0], min(SECONDS[1], seconds)) * FPS // 4 * 4 + 1        # the model counts in fours, and one
+    return cmd + ["-M", "vid_gen", "--t5xxl", f["text"], "--steps", "3", "--sampling-method", "lcm", "--sigmas", "1,0.757,0.522,0",
+                  "--video-frames", str(int(frames)), "--fps", str(FPS), *(["-i", photo] if photo else [])]
+
+
+def name_for(prompt: str) -> str:
+    words = re.findall(r"[a-z0-9]+", prompt.lower())
+    return "-".join([w for w in words if w not in ("a", "an", "the", "of", "with", "and", "in", "on")][:6]) or "untitled"
+
+
+# ── said to the assistant ─────────────────────────────────────────────────
+_ASK = re.compile(
+    r"^\s*(?:(?:hey|hi|ok|okay|please|now|mkos|computer|assistant)[,\s]+)*(?:(?:can|could|would|will) you |i (?:want|need) (?:you to |to )?)?(?:please )?"
+    r"(?P<verb>make|create|generate|draw|paint|render|design|imagine|animate|film)(?: me| us)?\s+(?:(?P<sec>\d)[- ]?sec(?:ond)?s?\s+)?(?:an? |some |the |one )?"
+    r"(?P<adj>(?:(?:new|nice|beautiful|hd|short|small|quick|wide|tall|square|realistic|cute|cool|funny|\d[- ]?sec(?:ond)?s?)\s+)*)"
+    r"(?P<thing>picture|image|photo|photograph|drawing|painting|illustration|sketch|wallpaper|poster|logo|video|clip|animation|movie)\b"
+    r"(?:\s+(?:of|showing|with|where|that shows|about|for|from|in which)\b|\s*[:,])?\s*(?P<what>.+)$", re.I | re.S)
+_DRAW = re.compile(r"^\s*(?:please )?(?:draw|paint|sketch)(?: me| us)?\s+(?P<what>.{3,})$", re.I | re.S)
+_NOT = re.compile(r"\b(folder|file|files|called|named|list|note|playlist|player|viewer|smaller|bigger|full ?screen|brighter|darker|conclusions?|attention|my wallpaper)\b", re.I)
+
+
+def wants(text: str) -> dict | None:
+    """“Make a picture of a fox in the snow” → what to make, or None when it is about something else."""
+    text = text.strip().rstrip(".!? ")
+    m = _ASK.match(text)
+    if not m:
+        d = _DRAW.match(text)
+        return {"kind": "picture", "prompt": d["what"].strip(), "shape": "wide", "seconds": 3} if d and not _NOT.search(text) and "conclusion" not in text else None
+    if _NOT.search(text.split(m["what"])[0]) or re.match(r"(folder|file|player|viewer|call|editor|smaller|bigger)\b", m["what"], re.I) or re.search(r"\b(called|named)\b", m["what"][:12]):
+        return None
+    thing, words = m["thing"].lower(), (m["adj"] or "").lower()
+    kind = "video" if thing in ("video", "clip", "animation", "movie") else "picture"
+    style = "" if thing in ("picture", "image", "video", "clip", "movie", "wallpaper") else thing + " of "
+    sec = re.search(r"\d", m["sec"] or words)
+    shape = next((s for s in ("tall", "square") if s in words), "tall" if thing == "poster" else "square" if thing == "logo" else "wide")
+    return {"kind": kind, "prompt": (style + m["what"].strip())[:900], "shape": shape, "seconds": int(sec[0]) if sec else 3}

@@ -14,15 +14,24 @@
 #    mkos-models recommend [--json]     the right model for THIS PC, per kind of work
 #    mkos-models download chat          that recommendation (also: code, pictures)
 #    mkos-models download chat --uncensored   the same model with its refusals removed
+#    mkos-models download make-pictures   what "mkos-make picture" needs (also: make-videos)
 #    mkos-models download <id>          fetch and store in ~/aios/models/<id>
 #                                         (the AI panel lists it right away)
 #    mkos-models remove   <id>          delete the local copy
 #    mkos-models installed              show what's already downloaded
 #    mkos-models space                  show disk / VRAM budget
 # ============================================================================
-import argparse, hashlib, json, os, pathlib, re, shutil, subprocess, sys, textwrap, urllib.request
+import argparse, hashlib, json, os, pathlib, re, shutil, subprocess, sys, textwrap, urllib.request, zipfile
 
 HOME = pathlib.Path.home()
+for _lib in (pathlib.Path(__file__).resolve().parents[1] / "lib/mkos", pathlib.Path("/usr/local/lib/mkos")):
+    if (_lib / "making.py").is_file():
+        sys.path.insert(0, str(_lib))
+        break
+try:
+    import making
+except ImportError:                                     # an older system part: everything else still works
+    making = None
 MODELS = pathlib.Path(os.environ.get("AIOS_HOME", HOME / "aios")) / "models"
 MODELS.mkdir(parents=True, exist_ok=True)
 
@@ -211,6 +220,18 @@ CATALOG = [
      "size_gb": 18.7, "vram_gb": 21, "tags": ["chat", "coding", "quality", "big", "uncensored"], "moe": True,
      "censored": False,
      "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
+    {"id": "qwen3.6-35b-a3b", "label": "Qwen3.6 35B", "params": "35 billion",
+     "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
+     "file": "Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf",
+     "size_gb": 10.8, "vram_gb": 5, "ram_gb": 15, "tags": ["chat", "coding", "quality", "big"], "moe": True,
+     "censored": True,
+     "desc": "A big model packed small, for PCs with a 6 GB card and 16 GB of memory. Much better at code than the 8B."},
+    {"id": "qwen3.6-35b-a3b-abliterated", "label": "Qwen3.6 35B Uncensored", "params": "35 billion",
+     "repo": "mradermacher/Huihui-Qwen3.6-35B-A3B-abliterated-i1-GGUF",
+     "file": "Huihui-Qwen3.6-35B-A3B-abliterated.i1-IQ2_XXS.gguf",
+     "size_gb": 9.5, "vram_gb": 5, "ram_gb": 15, "tags": ["chat", "coding", "quality", "big", "uncensored"], "moe": True,
+     "censored": False,
+     "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
     {"id": "qwen4-35b-a3b", "engine": "1.1.1", "label": "Qwen4 35B", "params": "56 billion",
      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
      "file": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
@@ -369,12 +390,13 @@ KINDS = {
     "code":     ("Code", "Programming and scripts",
                  # 14 small jobs, answers run and checked, on a 6 GB card: Qwen3 8B 5 right,
                  # Qwen2.5 Coder 7B 5 right. No reason for a second download below 24 GB.
-                 [(19.5, "qwen3-coder-30b"), (11, "qwen3-14b"), (5.5, "qwen3-8b"), (0, "qwen3-4b")], "qwen3-1.7b"),
-    "pictures": ("Pictures", "Screenshots, photos and documents",
+                 # Qwen3.6 35B packed to 2 bits: 11 right, 30 words a second on that card with 16 GB of memory.
+                 [(19.5, "qwen3-coder-30b"), (11, "qwen3-14b"), (5.5, "qwen3.6-35b-a3b"), (5.5, "qwen3-8b"), (0, "qwen3-4b")], "qwen3-1.7b"),
+    "pictures": ("Understand pictures", "Reads your screenshots, photos and documents",
                  [(21.5, "qwen3-vl-30b-a3b"), (7.5, "qwen3-vl-8b"), (0, "qwen3-vl-4b")], "qwen3-vl-2b"),
 }
 # Shown in Settings under the suggestions. All of them can be downloaded on every PC; `runs()` says what to expect.
-MORE = ["qwen3.5-4b", "qwen3.5-9b", "gpt-oss-20b", "gemma-4-26b", "qwen3.8-27b", "muse-glimmer-1.5-30b", "qwen3.5-35b-a3b", "qwen4-35b-a3b"]
+MORE = ["qwen3.5-4b", "qwen3.5-9b", "qwen3.6-35b-a3b", "gpt-oss-20b", "gemma-4-26b", "qwen3.8-27b", "muse-glimmer-1.5-30b", "qwen3.5-35b-a3b", "qwen4-35b-a3b"]
 SMALL_RAM_GB = 7         # below this (and without a real graphics card) the small ones
 SPARE_DISK_GB = 2        # stays free after a download
 
@@ -454,7 +476,7 @@ def pick(kind: str, hw: dict) -> dict | None:
     """The model for this kind of work on this PC, or None when the disk is too full for any."""
     _, _, tiers, small = KINDS[kind]
     vram, ram = hw["vram_gb"], hw["ram_gb"]
-    ids = [mid for need, mid in tiers if vram >= need]
+    ids = [mid for need, mid in tiers if vram >= need and ram >= by_id(mid).get("ram_gb", 0)]
     if vram < 3.5 and ram < SMALL_RAM_GB:
         ids = []
     for mid in [*ids, small]:
@@ -472,11 +494,13 @@ def recommendation(hw: dict) -> dict:
             picks.append({"kind": kind, "title": title, "what": what, "id": "", "label": "", "size_gb": 0, "installed": False,
                           "covered": False, "alt": None, "same_as": "", "why": f"Not enough free disk space ({hw['disk_free_gb']:.0f} GB left)."})
             continue
-        fit = next((mid for need, mid in tiers if hw["vram_gb"] >= need), "")
+        fit = next((mid for need, mid in tiers if hw["vram_gb"] >= need and hw["ram_gb"] >= by_id(mid).get("ram_gb", 0)), "")
         if hw["vram_gb"] < 3.5:
             why = "Small enough to run without a strong graphics card."
         elif fit != m["id"]:
             why = "A smaller one, because the disk is nearly full."
+        elif m.get("ram_gb") and m["size_gb"] > hw["vram_gb"]:
+            why = f"A 35-billion model on a {hw['vram_gb']:.0f} GB card: it shares the work with your {hw['ram_gb'] + 1} GB of memory. Close big apps first."
         else:
             why = f"Sized for your {hw['vram_gb']:.0f} GB graphics card."
         alt = uncensored(m)
@@ -487,7 +511,21 @@ def recommendation(hw: dict) -> dict:
                       "size_gb": m["size_gb"], "installed": is_installed(m), "room": is_installed(m) or has_room(m, hw),
                       "covered": is_covered(m), "alt": alt, "same_as": seen.get(m["id"], ""), "why": why})
         seen.setdefault(m["id"], title)
-    return {"gpu": hw["gpu_name"], "vram_gb": hw["vram_gb"], "ram_gb": hw["ram_gb"], "disk_free_gb": hw["disk_free_gb"], "picks": picks, "more": more(hw)}
+    return {"gpu": hw["gpu_name"], "vram_gb": hw["vram_gb"], "ram_gb": hw["ram_gb"], "disk_free_gb": hw["disk_free_gb"], "picks": picks, "makers": makers(hw), "more": more(hw)}
+
+
+def makers(hw: dict) -> list:
+    """Making pictures and videos: what it needs and how it will run here."""
+    out = []
+    for which, s in (making.SETS.items() if making else ()):
+        lack, vram = making.missing(which), hw["vram_gb"]
+        size = making.size_gb(which, lack) if lack else making.size_gb(which)
+        need = 5.5 if which == "make-videos" else 3.5        # GB on the card; below that it takes far too long
+        runs_ = ("Runs on your graphics card. The chat model steps aside while it works." if vram >= need
+                 else f"Needs a graphics card with {need + .5:.0f} GB or more to be any fun; without one it takes very long.")
+        out.append({"id": which, "title": s["title"], "label": s["label"], "what": s["what"], "size_gb": size, "installed": not lack,
+                    "room": not lack or not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= size + SPARE_DISK_GB, "runs": runs_, "good": vram >= need})
+    return out
 
 # ---------------------------------------------------------------------------
 
@@ -617,6 +655,9 @@ def cmd_recommend(hw: dict, as_json: bool = False) -> None:
         if p["alt"] and not p["alt"]["installed"] and not p["same_as"]:
             print(f"      {D}or the edition that never refuses, {p['alt']['size_gb']:.1f} GB:{X} mkos-models download {p['kind']} --uncensored")
         print()
+    for p in rec["makers"]:
+        print(f"  {G + '✓' if p['good'] else Y + '–'}{X} {B}{p['title']:<15}{X} {p['label']}  {D}{p['size_gb']:.1f} GB{X}\n      {D}{p['what']}. {p['runs']}{X}\n      "
+              + (f"{G}installed{X}: mkos-make {'video' if 'video' in p['id'] else 'picture'} \"a red fox in the snow\"" if p["installed"] else f"mkos-models download {p['id']}") + "\n")
     print(f"{B}More of the best open models{X}\n")
     for m in rec["more"]:
         print(f"  {G+'✓' if m['installed'] else D+'·'}{X} {m['label']:<22}{m['size_gb']:>5.1f} GB  {D}{m['runs']}{X} {Y}{m['note']}{X}\n      mkos-models download {m['id']}")
@@ -650,10 +691,62 @@ def expected_sha(repo: str, file: str) -> str:
         return ""
 
 
+def fetch(url: str, part: pathlib.Path) -> bool:
+    """Download with a progress bar; goes on where an earlier try stopped."""
+    return subprocess.run(["curl", "-fL", "--retry", "5", "--retry-delay", "3", "-C", "-", "--progress-bar", "-o", str(part), url]).returncode == 0
+
+
+def download_maker(which: str, hw: dict) -> None:
+    """What mkos-make needs: the program (one for every graphics card) and its models."""
+    lack, s = making.missing(which), making.SETS[which]
+    if not lack:
+        print(f"{G}✓{X} {s['title']}: {s['label']} is already installed.")
+        return
+    size = making.size_gb(which, lack)
+    if hw["disk_free_gb"] and hw["disk_free_gb"] * 1.074 < size + SPARE_DISK_GB:
+        die(f"Only {hw['disk_free_gb']:.0f} GB free; this needs {size + SPARE_DISK_GB:.0f} GB.")
+    print(f"{B}Downloading{X} {s['title']}: {s['label']}  ({size:.1f} GB, {s['license']})\n")
+    if "engine" in lack:
+        z = making.DIR / "engine/engine.zip.part"
+        z.parent.mkdir(parents=True, exist_ok=True)
+        print(f"Fetching {making.ENGINE['name']}...")
+        if not fetch(making.ENGINE["url"], z):
+            die("Download failed. Please check your internet connection.")
+        with open(z, "rb") as f:
+            whole = hashlib.file_digest(f, "sha256").hexdigest() == making.ENGINE["sha256"]
+        if not whole:
+            z.unlink()
+            die("The program was damaged on the way, so it was removed. Please try again.")
+        new = z.parent / "sd.new"
+        shutil.rmtree(new, ignore_errors=True)
+        with zipfile.ZipFile(z) as f:
+            f.extractall(new)
+        for x in ("sd-cli", "sd-server"):
+            (new / x).chmod(0o755)
+        shutil.rmtree(making.engine().parent, ignore_errors=True)
+        new.rename(making.engine().parent)
+        z.unlink()
+    for repo, file, to, _ in (s["files"][k] for k in lack if k != "engine"):
+        here = making.MODELS / to
+        here.parent.mkdir(parents=True, exist_ok=True)
+        part = here.with_name(here.name + ".part")
+        print(f"Fetching {here.name}...")
+        if not fetch(f"https://huggingface.co/{repo}/resolve/main/{file}", part):
+            die("Download failed. Please check your internet connection; the next try goes on from here.")
+        print("Checking that it arrived whole...")
+        if not arrived_whole(part, expected_sha(repo, file)):
+            part.unlink()
+            die("The file was damaged on the way, so it was removed. Please download it again.")
+        part.rename(here)
+    say = "video" if "video" in which else "picture"
+    print(f"\n{G}✓ Ready.{X} Ask the assistant to make a {say}, or run:  mkos-make {say} \"a red fox in the snow\"")
+
+
 def arrived_whole(path: pathlib.Path, sha: str) -> bool:
     """Is this the file that was offered? The model itself isn't run: it is ready as soon as it is here."""
     with open(path, "rb") as f:
-        if f.read(4) != b"GGUF":
+        start = f.read(9)
+        if start[:4] != b"GGUF" and start[8:] != b"{":      # the other sort, safetensors: a length, then what is inside
             return False
         f.seek(0)
         return not sha or hashlib.file_digest(f, "sha256").hexdigest() == sha
@@ -704,6 +797,8 @@ def role_of(m: dict) -> tuple[str, int]:
 
 
 def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> None:
+    if making and model_id in making.SETS:
+        return download_maker(model_id, hw)
     if model_id in KINDS:
         m = pick(model_id, hw)
         if not m:
@@ -792,9 +887,8 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
             continue                                    # came with an earlier try
         part = here.with_name(here.name + ".part")
         print(f"Fetching {here.name}...")
-        r = subprocess.run(["curl", "-fL", "--retry", "5", "--retry-delay", "3", "-C", "-",
-                            "--progress-bar", "-o", str(part), f"https://huggingface.co/{m['repo']}/resolve/main/{f}"])
-        if r.returncode != 0:
+        if not fetch(f"https://huggingface.co/{m['repo']}/resolve/main/{f}", part):
+            r.returncode = 1
             break
         print("Checking that it arrived whole...")
         if not arrived_whole(part, expected_sha(m["repo"], f)):
@@ -825,6 +919,12 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
 
 
 def cmd_remove(model_id: str) -> None:
+    if making and model_id in making.SETS:                  # the reader of the sentence stays when it is a chat model too
+        gone = [making.MODELS / to for _, _, to, _ in making.SETS[model_id]["files"].values() if to.startswith("making/")]
+        for f in gone:
+            f.unlink(missing_ok=True)
+        print(f"{G}✓ removed {making.SETS[model_id]['label']}{X}")
+        return
     dest = MODELS / model_id
     if not dest.exists():
         die(f"not installed: {model_id}")
