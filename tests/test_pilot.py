@@ -5,6 +5,7 @@ is a small fake; tools/agent_exam.py runs the real thing.
 """
 import asyncio
 import json
+import re
 
 import pytest
 
@@ -942,3 +943,141 @@ def test_adding_two_prices_is_no_step():
     ("save the address of the library on x.org in library.txt", False), ("check when the museum opens", False)])
 def test_which_goals_only_set_something(goal, only):
     assert pilot.Task(goal, Script({}), "m", "")._only_sets() == only
+
+
+# ── the sixth set: counting, taking away, “the second step”, and a button nobody asked for ──
+DISHES = ("Today's dishes", "Paneer tikka (vegetarian) 180 rupees", "Fish curry 220 rupees", "Dal makhani (vegetarian) 150 rupees", "Chicken biryani 240 rupees", "Aloo gobi (vegetarian) 120 rupees")
+
+
+def counter(w, plan, yes, stated=0, answer="There are {n}."):
+    class Counter(Script):
+        async def run(self, req):
+            self.asked.append(req); q = str(req.messages) + str(req.system)
+            if "You plan tasks" in q: yield json.dumps(plan)
+            elif "one line that itself states" in q: yield json.dumps({"line": stated})
+            elif "For every line: is it one" in q:
+                rows = re.findall(r"\\n\[(\d+)\] (.*?)(?=\\n\[|'|\")", str(req.messages))
+                yield json.dumps({k: "yes" if any(y in x for y in yes) else "no" for k, x in rows})
+            elif "RECORD:" in q: yield json.dumps({"parts": [{"part": "it", "proof": "it was read", "done": True}]})
+            else: yield json.dumps({"answer": answer, "quote": w.title, "found": True, "kind": "none", "values": []})
+    return Counter()
+
+
+def test_the_code_counts_what_the_model_points_at():
+    w = Window(text=DISHES, title="Today's dishes")
+    t, end = run("how many vegetarian dishes are on the list here?", w, counter(w, PLAN("Read the list of dishes", "Count how many are vegetarian"), ("vegetarian",), answer="There are 3 vegetarian dishes."))
+    assert end["ok"] and "3" in end["text"] and any(n.startswith("Worked out: there are 3 (vegetarian dishes)") for n in t.notes)
+
+
+def test_a_line_that_says_how_many_is_not_counted_as_one():
+    w = Window(text=("Town hall", "The big hall holds 300 guests.", "Tea is served."), title="Town hall")
+    t, end = run("how many people can the big hall take?", w, counter(w, PLAN("Read how many people the big hall takes"), ("guests",), stated=1, answer="300 guests."))
+    assert end["ok"] and "300" in end["text"] and not any("there is 1" in n for n in t.notes)
+    w = Window(text=("Town library", "Our reading room has 80 seats."), title="Town library")
+    t, end = run("how many seats does the reading room have?", w, counter(w, PLAN("Read the number of seats"), (), answer="It has 80 seats."))
+    assert end["ok"] and any("80 seats" in n for n in t.notes)
+
+
+@pytest.mark.parametrize("goal,what", [("how many vegetarian dishes are on the list on x.org/dishes?", "vegetarian dishes"), ("how many files are in my Downloads?", ""), ("how many pictures are in my Pictures?", ""),
+    ("how much more does the large pizza cost than the small one?", ""), ("how many more seats does the hall have than the room?", ""), ("tell me how many names are in guests.txt", "names"), ("how many red cars are listed here?", "red cars")])
+def test_what_has_to_be_counted(goal, what):
+    assert pilot.Task(goal, Script({}), "m", "")._counts() == what
+
+
+def test_how_much_more_is_a_difference():
+    assert pilot._TELLS.match("Subtract the two prices") and pilot._TELLS.match("Find the difference between the two") and not pilot._TELLS.match("Find the price of the small one")
+    t = pilot.Task("how much more does the large pizza cost than the small one?", Script({"kind": "sum", "values": [{"name": "Large pizza", "number": "410"}, {"name": "Small pizza", "number": "240"}]}), "m", "")
+    t.notes = ["Pizza: Large pizza: 410 rupees", "Pizza: Small pizza: 240 rupees"]
+    asyncio.run(t._work_out())
+    assert t.notes[-1] == "Worked out: the difference between Large pizza and Small pizza is 170"
+    t = pilot.Task("how much cheaper is the small one than the large one?", Script({"kind": "lowest", "values": [{"name": "Large", "number": "410"}, {"name": "Small", "number": "240"}]}), "m", "")
+    t.notes = ["Large 410", "Small 240"]
+    asyncio.run(t._work_out())
+    assert t.notes[-1].endswith("is 170")
+
+
+def test_the_second_step_is_the_line_that_begins_with_two():
+    rows = ("Plain rice", "For four people.", "1. Wash it twice.", "2. Soak it for 30 minutes.", "3. Cook it in two cups of water.")
+    w = Window(text=rows, title="Plain rice")
+    assert pilot.Task("what is step 2 on http://x.org/recipe?", None, "m", "")._called() == "http://x.org/recipe?"      # so “recipe” is no news to it
+    w.text = [*w.text, "One recipe a day."]
+    t, end = run("what is the second step of the recipe here?", w, counter(w, PLAN("Read the second step of the recipe"), (), answer="Soak it for 30 minutes."))
+    assert end["ok"] and any("Soak it for 30 minutes" in n for n in t.notes)
+
+
+def test_a_question_never_ends_in_an_order():
+    w = Window(("button", "Order", "press"), text=("Large pizza: 410 rupees",), title="Pizza")
+    _, _, ev = go("how much does the large pizza cost here?", w, PLAN("Look for the button with the price"), {"found": False, "quote": ""}, PRESS(1))
+    assert not w.did and all(e["kind"] != "approve" for e in ev)
+
+
+def test_all_the_pictures_are_not_only_the_jpgs(papers):
+    from core import files
+    (papers / "Pictures").mkdir(exist_ok=True)
+    down = papers / "Downloads"
+    for f in down.iterdir(): f.is_file() and f.unlink()
+    for n in ("a.jpg", "b.PNG", "list.txt"): (down / n).write_text(n)
+    goal = "put all the pictures from my Downloads into my Pictures folder"
+    t = pilot.Task(goal, Script({}), "m", "")
+    # the plan speaks of *.jpg, and of a folder from its examples
+    s = t._file_step("Move Downloads/*.jpg to Pictures/Trip")
+    assert s["action"] == "move_files" and s["to"] == "Pictures" and [p.name for p in files.match(s["path"])[0]] == ["a.jpg", "b.PNG"]
+    assert t._file_step("Move all pictures from Downloads to Pictures") == s
+    # one that stays behind is noticed
+    t.log = ["move Downloads/*.jpg to Pictures: moved a.jpg"]
+    (down / "a.jpg").unlink()
+    assert "b.PNG" in t._surely_missing()
+    (down / "b.PNG").unlink()
+    assert t._surely_missing() == ""
+    # said with its ending, only those are meant
+    t = pilot.Task("move the jpg files from Downloads to Pictures", Script({}), "m", "")
+    (down / "a.jpg").write_text("a")
+    assert t._file_step("Move Downloads/*.jpg to Pictures")["path"] == "Downloads/*.jpg"
+
+
+def test_a_new_price_goes_into_its_line(papers):
+    f = papers / "Documents/prices.txt"
+    f.write_text("tea 20\ncoffee 40\n")
+    goal = "in prices.txt in my Documents the tea costs 25 now, please change it"
+    t = pilot.Task(goal, Script({}), "m", "")
+    assert not t._only_sets()                                                               # a file, not a page
+    t.steps = ["Read the file Documents/prices.txt", "Change the line that says tea to 25"]; t.at = 1
+    s = t._new_number(t._file_step(t.steps[1]))
+    assert (s["old"], s["text"]) == ("tea 20", "tea 25")
+    for old, new, want in (("tea", "tea 25", "tea 25"), ("tea 20", "25", "tea 25"), ("20", "25", "25"), ("tea 20", "green tea 25", "green tea 25")):
+        assert t._new_number({"action": "change_file", "path": "Documents/prices.txt", "old": old, "text": new})["text"] == want
+    # a line put at the end changes nothing, and nobody calls it done
+    f.write_text("tea 20\ncoffee 40\ntea\n"); t.wrote = True; t.log = ["change ~/Documents/prices.txt: added"]
+    assert "25" in t._surely_missing()
+    f.write_text("tea 25\ncoffee 40\n")
+    assert t._surely_missing() == ""
+
+
+def test_nothing_is_added_when_something_is_to_be_changed(papers):
+    f = papers / "Documents/prices.txt"
+    f.write_text("tea 20\n")
+    _, _, ev = go("the tea in Documents/prices.txt is wrong, please correct it to 25", Window(), PLAN("Correct the tea in the file"), {"action": "change_file", "path": "Documents/prices.txt", "text": "tea", "old": ""})
+    assert f.read_text() == "tea 20\n" and all("add “tea”" not in e.get("cmd", "") for e in ev)
+
+
+def test_a_choice_that_did_not_work_is_not_crossed_off():
+    class Stubborn(Window):
+        async def ask(self, op, **kw):
+            if op == "choose": return {"ok": False, "error": "it still says Never"}
+            return await super().ask(op, **kw)
+    w = Stubborn(title="Alarm")
+    w.items = [{"id": 1, "role": "combo box", "name": "Repeat", "kind": "choose", "value": "Never", "options": ["Never", "Every day", "Weekdays"]}]
+    t, end = run("make the alarm here repeat on weekdays", w, reader(w, PLAN("Make the alarm repeat on weekdays"), [], controls={"1": "Weekdays"}, parts=[{"part": "repeat", "proof": "Weekdays", "done": True}]))
+    assert not end["ok"]
+
+
+def test_what_may_go_into_a_box_is_said_by_the_user():
+    got = pilot._phrases("what does monsoon mean according to the dictionary on http://127.0.0.1:8797/dictionary?")
+    assert "monsoon" in got and "dictionary" in got and "Word" not in got and not any("127" in x or x.startswith("the ") for x in got)
+    assert "mehul@example.com" in pilot._phrases("sign up on x.org/letter with mehul@example.com") and "New Delhi" in pilot._phrases("trains from Jammu to New Delhi on x.org")
+    assert len(pilot._phrases("word " * 400)) <= 150
+
+
+def test_walnuts_are_nuts_and_minutes_are_not():
+    assert pilot.Task._unmentioned("Check for nuts", "Allergy note: contains walnuts, egg and wheat.") == ""
+    assert pilot.Task._unmentioned("Check for nuts", "Bakes for 50 minutes at 180 degrees.") == "nuts"

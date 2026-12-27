@@ -464,26 +464,32 @@ def choose(num, text):
     if want is None:
         return {"ok": False, "error": "it offers: " + ", ".join(every)}
     chosen = lambda: next((k for k, (_, c) in enumerate(options(x)) if has(c.get_state_set(), S.SELECTED)), 0)
+
+    def comes(what, wait=1.2):
+        end = time.time() + wait
+        while not (ok := what()) and time.time() < end:
+            time.sleep(0.05)
+        return ok
+    has_keys = lambda: has(x.get_state_set(), S.FOCUSED)
+    # while its list is open the box itself has no focus; Firefox does not call that “expanded”
+    is_open = lambda: has(x.get_state_set(), S.EXPANDED) or not has_keys()
     focus(x)
-    time.sleep(0.15)
-    if (at := chosen()) != want:
+    if (at := chosen()) != want and comes(has_keys):
         steps = sum(has(c.get_state_set(), S.SENSITIVE) for _, c in (entries[at + 1:want + 1] if want > at else entries[want:at]))
         if not key("alt+Down"):
             return {"ok": False, "error": "another window is in front"}
-        end = time.time() + 1
-        while not (opened := has(x.get_state_set(), S.EXPANDED)) and time.time() < end:
-            time.sleep(0.05)
-        if opened:
+        if comes(is_open):
             time.sleep(0.15)
             key(*["Down" if want > at else "Up"] * steps, "Return")
-            time.sleep(0.3)
             try:
-                if has(x.get_state_set(), S.EXPANDED):
-                    key("Escape")
-                elif chosen() == want:
+                if comes(lambda: chosen() == want):
                     return {"ok": True, "value": every[want]}
+                if is_open():
+                    key("Escape")
             except GLib.Error:                              # the page loaded itself anew with what was chosen
                 return {"ok": True, "value": every[want]}
+    focus(x)
+    time.sleep(0.15)
     for _ in range(3):                                      # entries that can't be picked are stepped over: look again and go on from there
         at = chosen()
         if at == want:

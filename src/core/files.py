@@ -76,7 +76,9 @@ def match(what: str) -> tuple[list[pathlib.Path], str]:
     d, err = place(folder or ".")
     if err or not d.is_dir():
         return [], err or f"there is no folder {folder}"
-    hit = [x for x in visible(d) if x.is_file() and fnmatch.fnmatch(x.name.lower(), pattern.lower())]
+    m = re.fullmatch(r"(.*)\{([^{}]+)\}(.*)", pattern)       # *.{jpg,png}
+    each = [f"{m[1]}{x.strip()}{m[3]}" for x in m[2].split(",")] if m else [pattern]
+    hit = [x for x in visible(d) if x.is_file() and any(fnmatch.fnmatch(x.name.lower(), e.lower()) for e in each)]
     return hit, "" if hit else f"no file in {short(d)} fits {pattern}. There is: " + (", ".join(x.name for x in visible(d)[:20]) or "nothing")
 
 
