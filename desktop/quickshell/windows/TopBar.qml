@@ -33,7 +33,11 @@ PanelWindow {
     // buttons must never act on something that is not on the screen.
     readonly property var activeWindow: {
         const t = Hyprland.activeToplevel || Hyprland.toplevels.values.find(t => t.wayland && t.wayland.activated)
-        return t && t.workspace && (t.workspace.active || t.workspace.id < 0) ? t : null
+        if (t && t.workspace && (t.workspace.active || t.workspace.id < 0)) return t
+        // the window used last has gone somewhere else, others are still in view: the last used of those
+        const ws = hyprMon && hyprMon.activeWorkspace
+        const last = o => (o.lastIpcObject || {}).focusHistoryID ?? 99
+        return ws ? Hyprland.toplevels.values.filter(o => o.workspace && o.workspace.id === ws.id).sort((a, b) => last(a) - last(b))[0] || null : null
     }
     readonly property bool isFocusedScreen: Hyprland.focusedMonitor && hyprMon && Hyprland.focusedMonitor.name === hyprMon.name
     readonly property bool isSecondScreen: Quickshell.screens.length > 1 && (bar.hyprMon ? bar.hyprMon.id !== 0 : screen !== Quickshell.screens[0])
@@ -47,7 +51,29 @@ PanelWindow {
     //   2  < 1300 px   media icon only, no stats, no search button
     readonly property int tier: !screen ? 0 : screen.width >= 1800 ? 0 : screen.width >= 1300 ? 1 : 2
 
+    // What gives way when the bar gets full, one thing after the other: the
+    // song's title, a shorter window title, the date. Nothing may ever lie on
+    // top of something else: the clock used to cover the buttons beside it.
+    property int squeeze: 0
+    function fit() {
+        const free = glass.width - 10 - 8 - 28
+        const title = titleText.text && bar.isFocusedScreen ? Math.min(titleSize.advanceWidth, 240) : 0, left = leftRow.width - (titleText.visible ? titleText.width : 0)
+        const song = mediaTitle.visible ? mediaTitle.width + mediaRow.spacing : 0, right = rightRow.width - song
+        const songFull = mediaChip.visible && bar.tier < 2 ? songWidth + mediaRow.spacing : 0
+        const day = dayText.implicitWidth + clockRow.spacing, time = timeText.implicitWidth + 20, less = Math.min(title, 130)
+        const needs = [left + title + right + songFull + day + time, left + title + right + day + time, left + less + right + day + time, left + less + right + time]
+        const n = needs.findIndex(w => w <= free)
+        squeeze = n < 0 ? 4 : n
+    }
+    Timer { id: fitSoon; interval: 30; onTriggered: bar.fit() }
+    // measured on their own: a Text that is hidden or squeezed to nothing no longer knows how wide it would like to be
+    TextMetrics { id: titleSize; font: titleText.font; text: titleText.text; onAdvanceWidthChanged: fitSoon.restart() }
+    TextMetrics { id: songSize; font: mediaTitle.font; text: mediaTitle.text; onAdvanceWidthChanged: fitSoon.restart() }
+    readonly property real songWidth: Math.min(Math.ceil(songSize.advanceWidth) + 1, tier === 0 ? 150 : 84)
+
     Glass {
+        id: glass
+        onWidthChanged: fitSoon.restart()
         anchors { fill: parent; leftMargin: Theme.barMargin; rightMargin: Theme.barMargin; topMargin: Theme.barMargin; bottomMargin: 0 }
         radius: Theme.radiusMd
         elevation: 1
@@ -55,6 +81,8 @@ PanelWindow {
 
         // ── LEFT ────────────────────────────────────────────────────────
         Row {
+            id: leftRow
+            onWidthChanged: fitSoon.restart()
             anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
             spacing: 10
 
@@ -159,13 +187,14 @@ PanelWindow {
 
             // focused window title
             Text {
+                id: titleText
                 anchors.verticalCenter: parent.verticalCenter
-                visible: bar.isFocusedScreen
+                visible: bar.isFocusedScreen && bar.squeeze < 4
                 text: bar.activeWindow ? bar.activeWindow.title : "Desktop"
                 color: Theme.text2
                 font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
                 elide: Text.ElideRight
-                width: Math.min(implicitWidth, 240)
+                width: Math.min(implicitWidth, bar.squeeze < 2 ? 240 : 130)
             }
         }
 
@@ -173,7 +202,12 @@ PanelWindow {
         SystemClock { id: clock; precision: Settings.showSeconds ? SystemClock.Seconds : SystemClock.Minutes }
         Rectangle {
             id: clockBox
-            anchors.centerIn: parent
+            // in the middle, unless something stands there
+            anchors.verticalCenter: parent.verticalCenter
+            readonly property real first: leftRow.x + leftRow.width + 10
+            readonly property real last: rightRow.x - width - 8
+            x: Math.max(first, Math.min((parent.width - width) / 2, last))
+            Behavior on x { NumberAnimation { duration: Theme.normal; easing.type: Theme.easeMove } }
             visible: !Hyprland.focusedMonitor || !hyprMon || (Hyprland.focusedMonitor.name === hyprMon.name)
             width: clockRow.width + 20; height: 26; radius: 13
             color: clockMa.containsMouse ? Theme.hover : "transparent"
@@ -183,11 +217,14 @@ PanelWindow {
                 anchors.centerIn: parent
                 spacing: 8
                 Text {
+                    id: dayText
+                    visible: bar.squeeze < 3
                     text: Qt.formatDateTime(clock.date, "ddd d MMM")
                     color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
+                    id: timeText
                     text: Qt.formatDateTime(clock.date, Settings.clock24h ? (Settings.showSeconds ? "HH:mm:ss" : "HH:mm") : (Settings.showSeconds ? "h:mm:ss AP" : "h:mm AP"))
                     color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontMd; font.weight: Font.Bold
                     anchors.verticalCenter: parent.verticalCenter
@@ -210,6 +247,8 @@ PanelWindow {
 
         // ── RIGHT ────────────────────────────────────────────────────────
         Row {
+            id: rightRow
+            onWidthChanged: fitSoon.restart()
             anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
             spacing: 2
 
@@ -291,12 +330,14 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Text {
+                        id: mediaTitle
+                        readonly property bool fits: bar.tier < 2 && bar.squeeze < 1
                         text: mediaChip.player ? (mediaChip.player.trackTitle || mediaChip.player.identity || "") : ""
                         color: Theme.text2
                         font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.Medium
                         elide: Text.ElideRight
-                        visible: bar.tier < 2
-                        width: bar.tier < 2 ? Math.min(implicitWidth, bar.tier === 0 ? 150 : 84) : 0
+                        visible: fits
+                        width: fits ? bar.songWidth : 0
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }

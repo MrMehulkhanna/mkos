@@ -3,7 +3,7 @@ import Quickshell
 import "root:/Config"
 import "root:/Services"
 
-// Arrange / minimise / maximise / close for the focused window. Focus moves
+// Split and arrange / minimise / maximise / close for the focused window. Focus moves
 // only on click (input:follow_mouse = 2 in hyprland.lua), so reaching these
 // buttons across other windows never changes which window they act on.
 // Settings > Windows can put them at the right end of the bar instead.
@@ -29,7 +29,7 @@ Rectangle {
         id: ctlRow
         anchors.centerIn: parent
         spacing: 1
-        WinButton { icon: "arrange"; hint: "Arrange this window"; on: winCtl.menuOpen
+        SplitGauge { on: winCtl.menuOpen
               onClicked: { const p = winCtl.mapToItem(null, 0, winCtl.height); Shell.arrange(winCtl.current, winCtl.address, p.x) } }
         WinButton { icon: "chevron-down"; hint: "Minimise"; tint: Theme.yellow; onClicked: winCtl.act(["minimize"]) }
         WinButton { icon: winCtl.big ? "shrink" : "grow"; hint: winCtl.big ? "Back to its size" : "Maximise"; tint: Theme.green

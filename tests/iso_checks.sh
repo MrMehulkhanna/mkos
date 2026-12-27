@@ -179,17 +179,24 @@ check "GTK is pointed at that icon theme" bash -c "grep -q gtk-icon-theme-name '
 check "no /home/mk in the image" bash -c "! grep -rIl '/home/mk' '$AIRO' '$REPO/desktop'"
 
 section "packages"
+# The names no repository knows. One call for all of them: one per name took minutes on a busy PC.
+unknown() {
+    local out
+    out=$(LC_ALL=C pacman -Si "$@" 2>&1 >/dev/null) && return
+    sed -n "s/^error: package '\(.*\)' was not found$/\1/p" <<<"$out" | grep . || echo "(pacman: ${out%%$'\n'*})"
+}
 if command -v pacman >/dev/null; then
-    missing=$(grep -vE '^\s*(#|$)' "$REPO/iso/packages.x86_64" | while read -r p; do pacman -Si "$p" >/dev/null 2>&1 || echo "$p"; done)
+    check "a package that does not exist is noticed" test "$(unknown bash mkos-no-such-package jq)" = mkos-no-such-package
+    mapfile -t names < <(grep -vE '^\s*(#|$)' "$REPO/iso/packages.x86_64")
+    missing=$(unknown "${names[@]}")
     [ -z "$missing" ] && ok "every live package exists in the repos" || bad "unknown packages: $missing"
     # what the installers pacstrap (the bundled AUR packages come from the ISO's [mkos] repo)
-    missing=$(MKOS_DESKTOP_LIST=$DESK MKOS_REPO_DIR=/nonexistent mkos_packages | while read -r p; do pacman -Si "$p" >/dev/null 2>&1 || echo "$p"; done)
+    mapfile -t names <<<"$PKGS"
+    missing=$(unknown "${names[@]}")
     [ -z "$missing" ] && ok "every package the installers request exists" || bad "installers would fail on: $missing"
     # optional app bundles ([multilib] packages are only checked when this host has that repository)
-    missing=$(mkos_app_bundles | cut -d'|' -f4 | tr ' ' '\n' | while read -r p; do
-        [ -n "$p" ] || continue
-        case "$p" in lib32-*|steam) pacman -Sl multilib >/dev/null 2>&1 || continue ;; esac
-        pacman -Si "$p" >/dev/null 2>&1 || echo "$p"; done)
+    mapfile -t names < <(mkos_app_bundles | cut -d'|' -f4 | tr ' ' '\n' | grep . | { if pacman -Sl multilib >/dev/null 2>&1; then cat; else grep -vE '^(lib32-|steam$)'; fi; })
+    missing=$(unknown "${names[@]}")
     [ -z "$missing" ] && ok "every app-bundle package exists" || bad "app bundles would fail on: $missing"
 fi
 

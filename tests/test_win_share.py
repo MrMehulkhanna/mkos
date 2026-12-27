@@ -23,7 +23,14 @@ def mw(monkeypatch):
     mod.windows, mod.sent = [], []
     monkeypatch.setattr(mod, "query", lambda what: {"clients": mod.windows, "monitors": [MON], "activewindow": mod.windows[0]}[what])
     monkeypatch.setattr(mod, "hypr", lambda *a: "str: dwindle\nset: true")
-    monkeypatch.setattr(mod, "dispatch", mod.sent.append)
+
+    def dispatch(what):
+        mod.sent.append(what)
+        moved = re.search(r'window\.move\(\{ workspace = (\d+),.*address:(\w+)', what)
+        for w in mod.windows if moved else []:
+            if w["address"] == moved[2]:
+                w["workspace"] = {"id": int(moved[1]), "name": moved[1]}
+    monkeypatch.setattr(mod, "dispatch", dispatch)
     return mod
 
 
@@ -71,3 +78,51 @@ def test_a_new_window_shares_with_a_snapped_one(mw):
     mw.sent.clear(); mw.windows[1]["at"] = [300, 300]
     mw.join("0x1")
     assert not mw.sent
+
+
+def test_a_window_from_another_workspace_comes_beside_this_one(mw):
+    mw.windows = [window("0x1", [7, 41], [1426, 762]), window("0x2", [7, 41], [1426, 762], ws=3)]
+    real = mw.dispatch
+
+    def dispatch(what):         # and both get smaller, as Hyprland makes them
+        real(what)
+        if ".move(" in what:
+            mw.windows[0].update(size=[710, 762]); mw.windows[1].update(at=[723, 41], size=[710, 762])
+    mw.dispatch = dispatch
+    mw.beside("0x2", "0x1")
+    move = next(x for x in mw.sent if ".move(" in x)
+    assert "workspace = 1," in move and "0x2" in move and "follow = false" in move
+    assert layouts(mw) == ["movetoroot", "splitratio 1.0000 exact"]                 # half each, the one in use keeps its side
+    assert mw.sent[-1] == 'hl.dsp.focus({ window = "address:0x1" })'
+
+
+def test_a_minimised_window_comes_back_beside_this_one(mw):
+    mw.windows = [window("0x1", [7, 41], [1426, 762], fullscreen=1), window("0x2", [7, 41], [1426, 762], ws=0)]
+    mw.beside("0x2")
+    assert any(".move(" in x and "0x2" in x for x in mw.sent)
+    assert any("fullscreen" in x and "0x1" in x for x in mw.sent)                   # a maximised window makes room
+
+
+def test_a_window_is_never_put_beside_itself_or_a_closed_one(mw):
+    mw.windows = [window("0x1", [7, 41], [1426, 762])]
+    mw.beside("0x1"); mw.beside("0x1", "0x1"); mw.beside("0x99", "0x1")
+    assert not mw.sent
+
+
+def test_a_third_window_does_not_resize_the_other_two(mw):
+    mw.windows = [window("0x1", [7, 41], [900, 762]), window("0x3", [913, 41], [520, 762]), window("0x2", [7, 41], [1426, 762], ws=2)]
+    mw.beside("0x2", "0x1")
+    assert any(".move(" in x for x in mw.sent) and not layouts(mw)
+
+
+def test_on_an_empty_workspace_the_window_just_comes_here(mw, monkeypatch):
+    mw.windows = [window("0x2", [7, 41], [1426, 762], ws=2)]
+    here = {**MON, "focused": True, "activeWorkspace": {"id": 4, "name": "4"}}
+    monkeypatch.setattr(mw, "query", lambda what: {"clients": mw.windows, "monitors": [here], "activewindow": {}}[what])
+    mw.beside("0x2")
+    assert mw.sent == ['hl.dsp.window.move({ workspace = 4, window = "address:0x2" })']
+
+
+def test_side_by_side_and_stacked(mw):
+    mw.turn("0x1")
+    assert mw.sent == ['hl.dsp.focus({ window = "address:0x1" })', 'hl.dsp.layout("togglesplit")']

@@ -170,6 +170,13 @@ Canvas {
             poly(ctx, [[10.5, 18], [10.5, 13.5], [6, 13.5]], false); line(ctx, 10, 14, 5.5, 18.5); break
         case "arrange":
             rr(ctx, 4, 5, 7, 14, 1.8); ctx.fill(); rr(ctx, 13.5, 5, 6.5, 6, 1.6); ctx.stroke(); rr(ctx, 13.5, 13.5, 6.5, 5.5, 1.6); ctx.stroke(); break
+        case "swap":
+            line(ctx, 5, 9, 18.5, 9); poly(ctx, [[15, 5.5], [18.5, 9], [15, 12.5]], false)
+            line(ctx, 19, 15.5, 5.5, 15.5); poly(ctx, [[9, 12], [5.5, 15.5], [9, 19]], false); break
+        case "split-h":
+            rr(ctx, 4, 5, 7, 14, 1.8); ctx.stroke(); rr(ctx, 13.5, 5, 7, 14, 1.8); ctx.stroke(); break
+        case "split-v":
+            rr(ctx, 4.5, 4, 15, 7, 1.8); ctx.stroke(); rr(ctx, 4.5, 13.5, 15, 7, 1.8); ctx.stroke(); break
         case "restore":
             poly(ctx, [[5.5, 9.5], [14.5, 9.5], [14.5, 18.5], [5.5, 18.5]], true)
             poly(ctx, [[9.5, 5.5], [18.5, 5.5], [18.5, 14.5]], false)

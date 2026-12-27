@@ -10,6 +10,9 @@
                                   other than the active one)
   mkos-win join ADDRESS           a window just opened: a snapped one that would
                                   cover it moves over and they share the screen
+  mkos-win beside ADDRESS [BASE]  bring a window from any workspace, or a
+                                  minimised one, next to the active window
+  mkos-win turn [ADDRESS]         side by side <-> one above the other
   mkos-win layout                 next layout: tiles → master + stack →
                                     3 columns (master in the middle) → tiles
   mkos-win show-desktop           toggle special workspace to reveal clean desktop (Win+D)
@@ -139,6 +142,42 @@ def join(address):
         dispatch(f'hl.dsp.focus({{ window = "address:{address}" }})')
 
 
+def beside(address, base=None):
+    """Bring a window from anywhere next to the one in use. Two windows get half the screen each."""
+    clients = query("clients") or []
+    new = next((w for w in clients if w["address"] == address), None)
+    base = next((w for w in clients if w["address"] == base), None) if base else query("activewindow")
+    if not new or base and base.get("address") == address:
+        return
+    if not base or not base.get("address"):         # an empty workspace: it comes here alone
+        here = next((m["activeWorkspace"]["id"] for m in query("monitors") if m.get("focused")), None)
+        dispatch(f'hl.dsp.window.move({{ workspace = {here}, window = "address:{address}" }})')
+        return
+    mon = next((m for m in query("monitors") if m["id"] == base["monitor"]), None)
+    ws = base["workspace"].get("id") or f'"name:{base["workspace"].get("name", "")}"'   # hidden ones have no number
+    if new["workspace"].get("name") != base["workspace"].get("name"):
+        dispatch(f'hl.dsp.focus({{ window = "address:{base["address"]}" }})')       # it opens beside this one
+        dispatch(f'hl.dsp.window.move({{ workspace = {ws}, follow = false, window = "address:{address}" }})')
+    for w in (base, new):
+        at = f'window = "address:{w["address"]}"'
+        if w.get("fullscreen"):
+            dispatch(f'hl.dsp.window.fullscreen({{ mode = "maximized", {at} }})')
+        if w.get("floating"):
+            dispatch(f'hl.dsp.window.float({{ action = "disable", {at} }})')
+    now = {w["address"]: w for w in query("clients") or []}
+    base = now.get(base["address"], base)
+    if mon and len(neighbours(base, mon)) == 1:
+        share(base, "right" if base["at"][0] > now.get(address, new)["at"][0] else "left", mon)
+    dispatch(f'hl.dsp.focus({{ window = "address:{base["address"]}" }})')
+
+
+def turn(address=None):
+    if address:
+        dispatch(f'hl.dsp.focus({{ window = "address:{address}" }})')
+    master = (hypr("getoption", "general:layout").split()[1:2] or ["dwindle"])[0] == "master"
+    dispatch(f'hl.dsp.layout("{"orientationnext" if master else "togglesplit"}")')
+
+
 def snap(where, address=None):
     if address:
         win = next((w for w in query("clients") or [] if w["address"] == address), None)
@@ -230,6 +269,10 @@ def main(argv):
         snap(argv[1], argv[2] if len(argv) > 2 else None)
     elif len(argv) == 2 and argv[0] == "join":
         join(argv[1])
+    elif len(argv) in (2, 3) and argv[0] == "beside":
+        beside(*argv[1:])
+    elif argv[:1] == ["turn"]:
+        turn(*argv[1:2])
     elif argv[:1] == ["layout"]:
         next_layout()
     elif argv[:1] == ["show-desktop"]:
