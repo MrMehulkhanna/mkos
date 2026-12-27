@@ -51,6 +51,18 @@ def known(path: str) -> str:
     return short(hit[0]) if len(hit) == 1 else path
 
 
+def where(name: str) -> str:
+    """The one file of this name, however deep it lies. Nothing when there is none, or more than one."""
+    hit, seen = [], 0
+    for base, dirs, names in os.walk(home()):
+        dirs[:] = sorted(x for x in dirs if not x.startswith(".") and x not in ("node_modules", "__pycache__"))
+        seen += len(names)
+        hit += [pathlib.Path(base) / n for n in names if n.lower() == name.lower()]
+        if seen > 60_000 or len(hit) > 1:
+            break
+    return short(hit[0]) if len(hit) == 1 else ""
+
+
 def visible(folder: pathlib.Path) -> list[pathlib.Path]:
     return sorted((x for x in folder.iterdir() if not x.name.startswith(".")), key=lambda x: x.name.lower())
 
@@ -180,7 +192,8 @@ def change(path: str, new: str, old: str = "") -> tuple[bool, str]:
     if old:
         if was.count(old) != 1:
             return False, f"“{old[:60]}” is in {short(p)} {was.count(old)} times, not once"
-        now = was.replace(old, new)
+        # a whole line that goes takes its line break with it
+        now = re.sub(rf"(?m)^{re.escape(old)}(?:\n|\Z)", "", was) if not new and old in was.splitlines() else was.replace(old, new)
     else:
         now = was + ("" if not was or was.endswith("\n") else "\n") + new.strip("\n") + "\n"
     if now == was or not old and not new.strip():
@@ -194,4 +207,4 @@ def change(path: str, new: str, old: str = "") -> tuple[bool, str]:
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
-    return p.read_bytes().decode() == now, f"changed {short(p)}: " + (f"“{old[:60]}” is now “{new[:60]}”" if old else f"added “{new.strip()[:100]}” at the end")
+    return p.read_bytes().decode() == now, f"changed {short(p)}: " + (f"“{old[:60]}” is gone" if old and not new else f"“{old[:60]}” is now “{new[:60]}”" if old else f"added “{new.strip()[:100]}” at the end")

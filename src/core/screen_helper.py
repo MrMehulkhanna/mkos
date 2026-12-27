@@ -452,9 +452,11 @@ def write(num, text, enter=False):
 
 
 def choose(num, text):
-    """Pick an entry of a drop-down list with the keyboard, like a person: only then does the page notice."""
+    """Pick an entry of a drop-down list with the keyboard, like a person: only then does the page notice. The list is
+    opened first: then the page hears of one choice, not of every entry on the way, and some load anew at each."""
     x, role, name, kind = items[num]
-    every = [o for o, _ in options(x)]
+    entries = options(x)
+    every = [o for o, _ in entries]
     low = text.strip().lower()
     want = next((k for k, o in enumerate(every) if o.lower() == low), None)
     if want is None:
@@ -464,6 +466,24 @@ def choose(num, text):
     chosen = lambda: next((k for k, (_, c) in enumerate(options(x)) if has(c.get_state_set(), S.SELECTED)), 0)
     focus(x)
     time.sleep(0.15)
+    if (at := chosen()) != want:
+        steps = sum(has(c.get_state_set(), S.SENSITIVE) for _, c in (entries[at + 1:want + 1] if want > at else entries[want:at]))
+        if not key("alt+Down"):
+            return {"ok": False, "error": "another window is in front"}
+        end = time.time() + 1
+        while not (opened := has(x.get_state_set(), S.EXPANDED)) and time.time() < end:
+            time.sleep(0.05)
+        if opened:
+            time.sleep(0.15)
+            key(*["Down" if want > at else "Up"] * steps, "Return")
+            time.sleep(0.3)
+            try:
+                if has(x.get_state_set(), S.EXPANDED):
+                    key("Escape")
+                elif chosen() == want:
+                    return {"ok": True, "value": every[want]}
+            except GLib.Error:                              # the page loaded itself anew with what was chosen
+                return {"ok": True, "value": every[want]}
     for _ in range(3):                                      # entries that can't be picked are stepped over: look again and go on from there
         at = chosen()
         if at == want:

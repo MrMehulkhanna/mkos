@@ -41,9 +41,14 @@ class Window:
 
 class Script:
     """A model that answers with the given lines, then repeats the last."""
+    controls: dict = {}                                     # what it says when it is shown the controls of a page
+
     def __init__(self, *answers): self.answers, self.asked = list(answers), []
 
     async def run(self, req):
+        if "CONTROLS:" in str(req.messages):
+            yield json.dumps(self.controls)
+            return
         self.asked.append(req)
         a = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
         yield json.dumps(a)
@@ -713,7 +718,7 @@ def test_a_guessed_file_name_is_looked_for_by_its_words(papers):
     t = pilot.Task("which text file in my Documents mentions a passport?", Script({}), "m", "")
     assert t._file_step("Read the file Documents/passport.txt") == {"action": "find_files", "path": "Documents", "text": "passport"}
     t.goal = "read passport.txt in my Documents"
-    assert t._file_step("Read the file Documents/passport.txt") is None         # the user named it: it isn't there, and that is said
+    assert t._file_step("Read the file Documents/passport.txt")["action"] == "read_file" and t.nowhere == "passport.txt"      # the user named it: it isn't there, and that is said
 
 
 # ── the fourth set of exam tasks showed these ───────────────────────────────
@@ -810,3 +815,130 @@ def test_adding_up_adds_nothing_to_the_file(papers):
     t.adapter = Script(PLAN("Read the opening hours", "Add the line “opens at 10:30”"))
     asyncio.run(anext(t._plan()))
     assert t.steps[-1] == "Add the line “opens at 10:30” to trip.txt"
+
+
+# ── the fifth set showed these: nine new kinds of task, three right, seven wrongly called done ──
+def reader(w, plan, pages, parts=None, answer="Done.", controls=None):
+    """A model that reads what is really there: pages maps a line to the quote it gives when that line is on the page."""
+    class Reader(Script):
+        async def run(self, req):
+            self.asked.append(req); q = str(req.messages) + str(req.system)
+            if "CONTROLS:" in q: yield json.dumps(controls or {})
+            elif "You plan tasks" in q: yield json.dumps(plan)
+            elif "EMPTY BOXES" in q: yield json.dumps({str(i["id"]): "40" for i in w.items if i["kind"] == "write"})
+            elif "LINKS AND BUTTONS" in q: yield json.dumps({"open": next(i["id"] for i in w.items if i["kind"] == "press")})
+            elif "You read a page" in q:
+                hit = next((x for k, x in pages if any(k in t for t in w.text) or any(k in i.get("value", "") for i in w.items)), "")
+                yield json.dumps({"quote": hit or w.title, "found": bool(hit)})
+            elif "RECORD:" in q: yield json.dumps({"parts": parts or [{"part": "it", "proof": "it was read", "done": True}]})
+            else: yield json.dumps({"answer": answer})
+    return Reader()
+
+
+def run(goal, w, model):
+    t = pilot.Task(goal, model, "m", backend.activity.new_job("t", "x"), screen=w)
+
+    async def all_():
+        return [e async for e in t.run()]
+    return t, asyncio.run(all_())[-1]
+
+
+def test_what_it_typed_itself_is_no_answer():
+    class Changer(Window):
+        async def ask(self, op, **kw):
+            out = await super().ask(op, **kw)
+            if op == "press": self.text.append("40 dollars are 3380 rupees")
+            return out
+    w = Changer(("entry", "Amount in dollars", "write"), ("button", "Convert", "press"), text=("Money changer",), title="Money changer")
+    t, end = run("how many rupees are 40 dollars on this page?", w, reader(w, PLAN("Count how many rupees are 40 dollars"), [("3380", "40 dollars are 3380 rupees"), ("40", "Amount in dollars: 40")], answer="40 dollars are 3380 rupees."))
+    assert end["ok"] and "3380" in end["text"] and w.did[-1] == ("press", "Convert", None)
+
+
+def test_a_headline_is_the_way_to_the_answer():
+    class News(Window):
+        async def ask(self, op, **kw):
+            out = await super().ask(op, **kw)
+            if op == "press": self.text, self.items, self.title = ["School wins chess cup", "Rohan Gupta won the last game in 31 moves."], [], "Chess cup"
+            return out
+    w = News(("link", "New bridge opens", "press"), ("link", "School wins chess cup", "press"), text=("New bridge opens", "School wins chess cup"), title="Village news")
+    pages = [("Rohan", "Rohan Gupta won the last game in 31 moves."), ("chess", "School wins chess cup")]
+    t, end = run("who won the last chess game according to this page?", w, reader(w, PLAN("Read who won the last chess game"), pages, answer="Rohan Gupta won."))
+    assert end["ok"] and w.did == [("press", "School wins chess cup", None)] and any("Rohan" in n for n in t.notes)
+    # but a question about the headlines is answered by a headline
+    w = News(("link", "School wins chess cup", "press"), text=("School wins chess cup",), title="Village news")
+    t, end = run("which headline on this page is about chess?", w, reader(w, PLAN("Read the headline about chess"), pages, answer="School wins chess cup"))
+    assert end["ok"] and not w.did
+
+
+def test_half_a_table_row_is_not_enough():
+    rows = ["Name: Nova 5 · Battery: 5200 mAh · Weight: 198 g", "Name: Pixel Berry · Battery: 4600 mAh · Weight: 171 g"]
+    assert pilot.Task._whole_row("171 g", rows) == rows[1] and pilot.Task._whole_row("mAh", rows) == "mAh" and pilot.Task._whole_row(rows[0], rows) == rows[0]
+    assert pilot._LOWEST.search("which of the two is lighter?") and pilot._MATHS.search("which one is heavier?") and pilot._HIGHEST.search("which is taller?")
+
+
+def test_a_file_nobody_has_is_said_and_not_read_from_the_screen(papers):
+    w = Window(text=("2 files: 2 bytes",), title="Downloads")
+    t, end = run("what does my file holiday.txt say?", w, reader(w, PLAN("Read the file holiday.txt"), [("files", "2 files: 2 bytes")]))
+    assert not end["ok"] and "no file called holiday.txt" in end["text"]
+    (papers / "Documents/Trips").mkdir()
+    (papers / "Documents/Trips/holiday.txt").write_text("Leave on Friday\n")          # it lies deeper: found
+    t, end = run("what does my file holiday.txt say?", w, reader(w, PLAN("Read the file holiday.txt"), [], answer="Leave on Friday"))
+    assert end["ok"] and any("Leave on Friday" in n for n in t.notes)
+
+
+def test_a_line_is_taken_out_of_the_right_file(papers):
+    todo = papers / "Documents/todo.txt"
+    todo.write_text("buy paint\ndentist at 4\ncall Ravi\n")
+    goal = "remove the line about the dentist from todo.txt in my Documents"
+    # the plan speaks of a file from its examples: the user's file is meant
+    model = Script(PLAN("Read the file Documents/todo.txt", "Remove the line about dentist from Documents/plan.txt"), {"parts": [{"part": "remove", "proof": "gone", "done": True}]}, {"answer": "The dentist line is gone."})
+    task, _, ev = go(goal, Window(), *model.answers)
+    assert ev[-1]["kind"] == "approve" and ev[-1]["cmd"] == "remove “dentist at 4” from ~/Documents/todo.txt" and "dentist" in todo.read_text()
+    pilot.claim(ev[-1]["token"])
+
+    async def rest():
+        return [e async for e in task.run()]
+    assert asyncio.run(rest())[-1]["ok"] and todo.read_text() == "buy paint\ncall Ravi\n"
+    # and while it is still in there, nobody says it is done
+    todo.write_text("dentist at 4\n")
+    t = pilot.Task(goal, Script({}), "m", ""); t.log = ["save ~/Documents/plan.txt: saved"]
+    assert "remove the line about dentist" in t._surely_missing()
+
+
+def test_a_note_with_three_things_has_all_three(papers):
+    goal = "save a note called shopping in my Documents with bread, eggs and soap, one per line"
+    t = pilot.Task(goal, Script({}), "m", "")
+    t.steps = ["Add the line bread to Documents/shopping.txt"]
+    assert t._file_step(t.steps[0]) == {"action": "save_file", "path": "Documents/shopping.txt", "text": "bread"}
+    assert t.save("Documents/shopping.txt", "bread")[0] and "eggs" in t._surely_missing()
+    assert t._file_step("Add the line eggs to Documents/shopping.txt")["action"] == "save_file"
+    for x in ("eggs", "soap"): t.save("Documents/shopping.txt", x)
+    assert (papers / "Documents/shopping.txt").read_text() == "bread\neggs\nsoap\n" and t._surely_missing() == ""
+    t.steps, t.made = ["Save Documents/list.txt with the text: bread, eggs and soap, one per line"], set()
+    assert t._plain_step()["text"] == "bread\neggs\nsoap"
+
+
+def test_what_a_page_offers_is_set_in_one_go_and_only_what_was_said():
+    w = Window(("entry", "Time", "write"), ("entry", "Label", "write"), ("button", "Delete alarm", "press"), title="Alarm")
+    w.items[0]["value"] = "07:00"
+    model = reader(w, PLAN("Find the line with Alarm", "Change 06:30 to 06:30 in that line"), [], controls={"1": "06:30", "2": "Morning"})
+    t, end = run("set the time of the alarm here to 06:30", w, model)
+    assert end["ok"] and w.did == [("write", "Time", "06:30")]                            # nobody said Morning, and nothing is deleted
+
+
+def test_nothing_is_deleted_that_nobody_spoke_of():
+    w = Window(("button", "Delete alarm", "press"), title="Alarm")
+    _, _, ev = go("press the button here for the time", w, PLAN("Press the button for the time"), PRESS(1))
+    assert not w.did and all(e["kind"] != "approve" for e in ev)                         # the user isn't even bothered with it
+
+
+def test_adding_two_prices_is_no_step():
+    assert pilot._TELLS.match("Add the two prices") and pilot._TELLS.match("Add both amounts together") and not pilot._TELLS.match("Add the line bread to list.txt")
+    assert not pilot._TELLS.match("Add green tea to the cart")
+
+
+@pytest.mark.parametrize("goal,only", [("on x.org/alarm make the alarm repeat on weekdays", True), ("open x.org/settings and turn on dark mode, leave everything else as it is", True),
+    ("set the time of the alarm on x.org to 06:30", True), ("what does the lamp on x.org cost?", False), ("change milk to oat milk in list.txt", False), ("turn on the lamp and tell me what it costs", False),
+    ("save the address of the library on x.org in library.txt", False), ("check when the museum opens", False)])
+def test_which_goals_only_set_something(goal, only):
+    assert pilot.Task(goal, Script({}), "m", "")._only_sets() == only

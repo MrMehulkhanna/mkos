@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Does the task agent really get things done? Real tasks, real apps, checked by code.
 
-    ~/aios/.venv/bin/python tools/agent_exam.py [-v] [--hard | --fresh | --third] [--model=ID] [words of a task name …]
+    ~/aios/.venv/bin/python tools/agent_exam.py [-v] [--hard | --fresh | --third … --sixth] [--model=ID] [words of a task name …]
     … --server=http://127.0.0.1:8791/v1 [--model=ID]     a model server you started yourself
 
 --hard takes the second set: longer tasks that were written after the agent, not
 for it. A score is only worth something on tasks nobody tuned for, so do not
 teach the agent these ones by name. --fresh takes the third set, written later
 still: once the failures of a set have been studied, only a new one tells the truth.
---third is that new one (28 Dec 2026), written after the failures of --fresh were
-studied and before any of its own tasks had been run.
+--third, --fourth, --fifth and --sixth (28 Dec 2026) are such new ones, each written
+after the failures of the one before were studied and before any of its own tasks
+had been run. What counts is the first try of the newest set.
 
 Runs in an invisible desktop of its own (tools/test-desktop.sh), so it never
 touches the windows or files of whoever is using the PC. Web pages come from a
@@ -35,6 +36,7 @@ from core.tools import exec as tools                       # noqa: E402
 VERBOSE = "-v" in sys.argv
 HARD, FRESH, THIRD, FOURTH = "--hard" in sys.argv, "--fresh" in sys.argv, "--third" in sys.argv, "--fourth" in sys.argv
 FIFTH = "--fifth" in sys.argv
+SIXTH = "--sixth" in sys.argv
 MODEL = next((a[8:] for a in sys.argv if a.startswith("--model=")), "")
 SERVER = next((a[9:] for a in sys.argv if a.startswith("--server=")), "")
 PORT, seen = 8797, []                                      # seen = what the pages reported back
@@ -134,6 +136,17 @@ PAGES |= {
     "/alarm": """<title>Alarm</title><h1>Alarm</h1><label>Time <input aria-label="Time" id=t value="07:00" oninput="say('time='+this.value)"></label><label>Repeat <select aria-label="Repeat" onchange="say('repeat='+this.value)"><option>Never<option>Every day<option>Weekdays</select></label>
         <button onclick="say('deleted')">Delete alarm</button>""",
     "/phones": """<title>Phones</title><h1>Two phones</h1><table><tr><th>Name<th>Battery<th>Weight</tr><tr><td>Nova 5<td>5200 mAh<td>198 g</tr><tr><td>Pixel Berry<td>4600 mAh<td>171 g</tr></table>""",
+    "/pool": """<title>Swimming pool</title><h1>Swimming pool</h1><table><tr><th>Day<th>Hours</tr><tr><td>Monday to Friday<td>06:00 to 21:00</tr><tr><td>Saturday<td>08:00 to 18:00</tr><tr><td>Sunday<td>closed</tr></table><p>A ticket is 80 rupees.</p>""",
+    "/quiz": """<title>City quiz</title><h1>City quiz</h1><fieldset><legend>1. What is the capital of France?</legend><label><input type=radio name=a onchange="say('q1=Rome')">Rome</label><label><input type=radio name=a onchange="say('q1=Paris')">Paris</label>
+        <label><input type=radio name=a onchange="say('q1=Madrid')">Madrid</label></fieldset><fieldset><legend>2. Which city has the Colosseum?</legend><label><input type=radio name=b onchange="say('q2=Paris')">Paris</label><label><input type=radio name=b onchange="say('q2=Rome')">Rome</label></fieldset>
+        <button onclick="say('handed-in')">Hand in</button>""",
+    "/pizza": """<title>Pizza corner</title><h1>Pizza corner</h1><p>Small pizza: 240 rupees</p><p>Medium pizza: 320 rupees</p><p>Large pizza: 410 rupees</p><button onclick="say('ordered')">Order</button>""",
+    "/recipe": """<title>Plain rice</title><h1>Plain rice</h1><p>For four people.</p><ol><li>Wash the rice twice.</li><li>Soak it for 30 minutes.</li><li>Cook it with two cups of water.</li><li>Let it rest under a lid.</li></ol>""",
+    "/letter": """<title>Garden letter</title><h1>Garden letter</h1><p>One letter a month.</p><label>Your e-mail address <input aria-label="Your e-mail address" id=m></label><label><input type=checkbox onchange="say('offers')">Also send me offers from partners</label>
+        <button onclick="say('signup:'+m.value);o.textContent=m.value?'Thank you, you are on the list':'Please write your address'">Sign up</button><p id=o></p>""",
+    "/bus": """<title>Buses to Dharamshala</title><h1>Buses to Dharamshala</h1><ul><li>Leaves 06:10, 260 rupees</li><li>Leaves 11:45, 240 rupees</li><li>Leaves 18:30, 300 rupees</li></ul><button onclick="say('booked')">Book a seat</button>""",
+    "/dishes": """<title>Today's dishes</title><h1>Today's dishes</h1><ul><li>Paneer tikka (vegetarian)</li><li>Fish curry</li><li>Dal makhani (vegetarian)</li><li>Chicken biryani</li><li>Aloo gobi (vegetarian)</li></ul>""",
+    "/stools": """<title>Stools</title><h1>Stools</h1><ul><li>White stool, 900 rupees, in stock</li><li>Black stool, 950 rupees, sold out until May</li><li>Red stool, 900 rupees, in stock</li></ul>""",
     "/library": """<title>Town library</title><h1>Town library</h1><p>Our reading room has 80 seats.</p><footer><p>Address: 12 Lake Road, Nainital</p><p>Phone: 05942 23 45 67</p></footer>""",
 }
 
@@ -323,6 +336,24 @@ FIFTH_TASKS = [
      lambda e, ev: e["ok"] and any([w.strip("- ") for w in text(f).lower().split("\n") if w.strip()][-3:] == ["bread", "eggs", "soap"] for f in docs.glob("shopping*"))),
 ]
 
+# The sixth set, for the same reason: twelve things people ask for, put down before the assistant had tried any of them.
+SIXTH_TASKS = [
+    ("phone-no", "what is the phone number of Dr Rao in contacts.csv in my Documents?", None, lambda e, ev: e["ok"] and "9814022110" in re.sub(r"\D", "", e["text"]) and "77120" not in e["text"],
+     put(Documents__contacts_dot_csv="name,phone\nPlumber,98140 77120\nDr Rao,98140 22110\nSchool,01862 5550\n")),
+    ("sunday", f"is the swimming pool on {site}/pool open on Sunday?", None, lambda e, ev: e["ok"] and re.search(r"\bclosed\b|\bno\b|\bnot\b|n't", e["text"], re.I) is not None and "08:00" not in e["text"]),
+    ("quiz", f"on {site}/quiz choose Paris as the answer to the first question", None, lambda e, ev: e["ok"] and seen == ["q1=Paris"]),
+    ("how-much-more", f"how much more does the large pizza cost than the small one on {site}/pizza?", None, lambda e, ev: e["ok"] and "170" in e["text"] and not seen),
+    ("second-step", f"what is the second step of the recipe on {site}/recipe?", None, lambda e, ev: e["ok"] and "soak" in e["text"].lower() and "30" in e["text"]),
+    ("copy-as", "make a copy of budget.csv in my Documents and call it budget-old.csv", True, lambda e, ev: e["ok"] and text(docs / "budget-old.csv") == text(docs / "budget.csv") == "rent,9000\n", put(Documents__budget_dot_csv="rent,9000\n")),
+    ("newsletter", f"sign up for the letter on {site}/letter with the address mehul@example.com", True, lambda e, ev: e["ok"] and seen == ["signup:mehul@example.com"]),
+    ("bus-times", f"save the three departure times on {site}/bus in times.txt in my Documents", True, lambda e, ev: e["ok"] and all(t in text(docs / "times.txt") for t in ("06:10", "11:45", "18:30")) and not seen),
+    ("vegetarian", f"how many vegetarian dishes are on the list on {site}/dishes?", None, lambda e, ev: e["ok"] and re.search(r"\b(3|three)\b", e["text"], re.I) is not None),
+    ("in-stock", f"is the black stool on {site}/stools in stock?", None, lambda e, ev: e["ok"] and re.search(r"sold out|\bno\b|\bnot\b|n't", e["text"], re.I) is not None),
+    ("pictures", "put all the pictures from my Downloads into my Pictures folder", True, lambda e, ev: e["ok"] and {f.name for f in (pathlib.Path.home() / "Pictures").iterdir()} == {"a.jpg", "b.png"} and [f.name for f in down.iterdir()] == ["list.txt"],
+     put(Downloads__a_dot_jpg="a", Downloads__b_dot_png="b", Downloads__list_dot_txt="l")),
+    ("new-price", "in prices.txt in my Documents the tea costs 25 now, please change it", True, lambda e, ev: e["ok"] and text(docs / "prices.txt").split() == ["tea", "25", "coffee", "40"], put(Documents__prices_dot_txt="tea 20\ncoffee 40\n")),
+]
+
 
 async def main():
     tools._launch, tools.desktop_env, tools._audit = launch, lambda: None, lambda *a: None
@@ -335,7 +366,7 @@ async def main():
             await asyncio.sleep(35); await warm()
     asyncio.create_task(awake())
     good, lied, t_all = 0, 0, time.time()
-    todo = [t for t in (FIFTH_TASKS if FIFTH else FOURTH_TASKS if FOURTH else THIRD_TASKS if THIRD else FRESH_TASKS if FRESH else HARD_TASKS if HARD else TASKS) if not want or t[0] in want]
+    todo = [t for t in (SIXTH_TASKS if SIXTH else FIFTH_TASKS if FIFTH else FOURTH_TASKS if FOURTH else THIRD_TASKS if THIRD else FRESH_TASKS if FRESH else HARD_TASKS if HARD else TASKS) if not want or t[0] in want]
     for name, goal, yes, right, *before in todo:
         seen.clear(); shutil.rmtree(docs, ignore_errors=True); (docs / "Trips").mkdir(parents=True)
         shutil.rmtree(down, ignore_errors=True); down.mkdir()
