@@ -210,7 +210,7 @@ PLANNER = (
 _READS = re.compile(r"(read|find( out)?|get|check|look up|look at|see|note( down)?|learn|identify|determine|collect|extract|count)\b(?!.*\b(check ?box|tick box)\b)", re.I)
 _TELLS = re.compile(r"(tell|show|report|inform|give|let|answer|compare|calculate|compute|work out|subtract|deduct|divide|multiply|(?:find|get|see|determine)(?: out)? the difference|add (?:them |it |the numbers |the amounts |everything )?up|add (?!(?:the |a |an )?(?:new )?(?:line|words?|text|item)\b)[^.]*\b(?:prices|costs|numbers|amounts|values|figures|together)|sum)\b", re.I)
 _EACH = re.compile(r"\b(each|every|all|both|one by one|two|three|four|five|six)\b", re.I)
-_MATHS = re.compile(r"\b(total|sum|altogether|together|in all|combined|cheaper|lower|higher|smaller|bigger|larger|lighter|heavier|longer|shorter|taller|older|newer|younger|earlier|later|faster|slower|add(ed)? up|average|mean|cheap\w*|expensive|lowest|highest|most|least|biggest|smallest|largest|longest|shortest|oldest|"
+_MATHS = re.compile(r"\b(total|sum|altogether|together|in all|combined|cheaper|lower|higher|smaller|bigger|larger|lighter|heavier|longer|shorter|taller|older|newer|younger|earlier|later|faster|slower|add(ed)? up|average|the mean(?= of\b| value\b)|cheap\w*|expensive|lowest|highest|most|least|biggest|smallest|largest|longest|shortest|oldest|"
                     r"newest|earliest|latest|best|(publish|releas|buil|found|born|came|open|made|writ|start)\w* (first|last)|difference|how (many|much)|count|compare|more than|less than|fewer)\b", re.I)
 # what is asked for has a number in it: a line without one is not the answer, whatever the model says
 _NUMBER = re.compile(r"\b(prices?|costs?|how (much|many|long|old|tall|far|high|big|fast)|total|sum|amount|number|warranty|length|height|weight|size|age|dates?|years?|times?|hours|"
@@ -250,6 +250,8 @@ _TAKE_OUT = re.compile(r"\b(?:remove|delete|take out|drop|erase|cross (?:off|out
                        r"['\"“]?(.+?)['\"”]? (?:from|in|out of|off) (?:my |the )?(?:file |list |note )?([\w~][\w~/.-]*\.(?:txt|md|csv))\b", re.I)
 _NOTE_WITH = re.compile(r"\b(?:save|write|make|create|start|put)\b.*?\b(?:note|file|list|text|\w+\.(?:txt|md|csv))\b.*?(?:\bwith(?: the (?:lines?|items?|words?|text|things))?|\bcontaining|\bthat says|:)\s+(.+)$", re.I | re.S)
 _ONE_EACH = re.compile(r",?\s*(?:(?:with )?(?:one|each)(?: item| word| thing)? (?:per|in|on)(?: a| its| an| each)?(?: own| separate)? line|(?:on|in) separate lines|line by line|as a list|below each other|under each other)\b", re.I)
+_IN_IT = re.compile(r"open (?:the |my )?(?:folder ['\"“]?([\w][\w .-]*?)['\"”]?|['\"“]?([\w][\w .-]*?)['\"”]? folder)(?: (?:in it|inside|inside it|in there|in that folder|there))?", re.I)
+_FOLDERS = re.compile(r"\b(?:folder|directory) (?:called |named )?['\"“]?([A-Z][\w-]*)|\b([A-Z][\w-]*) folder\b")
 _TEXT_FILE = re.compile(r"[\w~][\w~/.-]*\.(?:txt|md|csv)\b", re.I)
 _WRITES = re.compile(r"\b(save|write|note|make|create|start|list|put|store|record|add|append)\b", re.I)
 _GOES = re.compile(r"(go to|open|visit)\b", re.I)
@@ -475,6 +477,7 @@ class Task:
         self.meant: int | None = None               # the window in front that the user's words are about
         self.wrote = False                          # it wrote into a file, or made one
         self.typed: dict[str, str] = {}             # what it wrote into boxes itself: name → words
+        self.told = ""                              # what the page said when a button was pressed after that
         self.follow, self.second, self.followed = "", "", set()     # a headline that is a link: the answer is behind it
         self.unmet: dict[tuple, str] = {}           # buttons the page answered with “please fill in …”
         self.counted = False                        # “how many” is answered
@@ -738,8 +741,10 @@ class Task:
                     return ok, got
             if s.get("wanted"):
                 return await (self._each(s["wanted"]) if _EACH.search(s["wanted"]) else self._fact(s["wanted"]))
-            if self._reads() and (no := self._unmentioned(self.steps[self.at], f"{self.source[1] if self.source else self._page()} {self._called()}")):
+            if self._reads() and (no := self._unmentioned(self.steps[self.at], f"{self.source[1] if self.source else self._not_mine(self._page())} {self._called()}")):
                 return False, f"it says nothing about “{no}”"
+            if not self.source and norm(t) in {norm(f"{k} {v}") for k, v in self.typed.items()}:
+                return False, "that is only what was written into the page: press the button that goes with it"
             return self.read(t, self.source[1] if self.source else "")
         elif a in ("read_file", "find_files"):
             ok, got = files.read(s.get("path", "")) if a == "read_file" else files.find(t, s.get("path", ""))
@@ -800,7 +805,8 @@ class Task:
         looks = [x for q, x in _LOOKS if q.search(wanted) or about and q.search(self.goal)]
         if any(x.search(t) for x in looks for t in rows) and not any(x.search(quote) for x in looks) and not _NO_NUMBER.search(quote):
             a["found"] = False                      # the page has a price, a time, a year, and this line has none
-        self.silent = "" if about else self._unmentioned(wanted, f"{page} {self._called()}")
+        told = bool(quote) and norm(quote)[:40] in norm(self.told)          # the page's answer to what was typed need not repeat it
+        self.silent = "" if about or told else self._unmentioned(wanted, f"{self._not_mine(page)} {self._called()}")
         if self.silent:
             return False, f"it says nothing about “{self.silent}”"
         if not a.get("found") or not self._says(quote, wanted, title + (f" {wanted}" if about else ""), "" if about else self.goal):
@@ -818,6 +824,13 @@ class Task:
         if ok:                                      # where it was read tells one price from another
             self.notes[keep:] = [f"{title}: {quote}" if norm(title) not in norm(quote) else quote]
         return ok, got
+
+    def _not_mine(self, page: str) -> str:
+        """The page without what this program wrote into its boxes: its own words are no news."""
+        for k, v in self.typed.items():
+            if v.strip():
+                page = re.sub(rf"{re.escape(k)}:? ?{re.escape(v)}", lambda _: k, page, flags=re.I)
+        return page
 
     def _called(self) -> str:
         """“The recipe on x.org/recipe”: the page need not say that it is one."""
@@ -1025,6 +1038,8 @@ class Task:
             return False, "there is nothing to save"
         if made_up := self._made_up(text):
             return False, f"“{made_up}” was not read anywhere: read it first"
+        if lost := self._no_fact(text):
+            return False, f"that is only the name of it. Save what was read: {lost}"
         if str(p) in self.made and p.exists():      # its own file: the next facts go under the first ones
             old = p.read_text().splitlines()
             text = "\n".join([*old, *(x for x in text.splitlines() if x.strip() and x not in old)])
@@ -1039,6 +1054,13 @@ class Task:
         self.made.add(str(p))
         tools._audit("pilot", "save_file", str(p), "allow", f"{len(text)} characters")
         return p.read_text().strip() == text.strip(), f"saved ~/{rel} ({len(text.split())} words)"
+
+    def _no_fact(self, text: str) -> str:
+        """“Price of tea, opening hours”, and what was read has numbers in it: the file would say nothing."""
+        numbers = {x for n in self.notes for x in re.findall(r"\d+(?:[.,:]\d+)*", n.split(": ", 1)[-1])}
+        if not numbers or not _INTO_FILE.search(self.goal) or not _NUMBER.search(self.goal) or any(x in text for x in numbers):
+            return ""
+        return "; ".join(n[:160] for n in self.notes if any(c.isdigit() for c in n))[:400]
 
     @staticmethod
     def note_path(path: str) -> str:
@@ -1255,7 +1277,18 @@ class Task:
             p, err = self.home_path(m[1])
             if not err and p.exists() and p != pathlib.Path.home().resolve():
                 return {"action": "open_path", "path": m[1]}
+        if (m := _IN_IT.fullmatch(step)) and (into := self._folder_in_it(m[1] or m[2])):
+            return {"action": "open_path", "path": into}
         return None
+
+    def _folder_in_it(self, name: str) -> str:
+        """“… and the folder Trips in it”: in the folder that was opened last."""
+        opened = [m[1] for x in self.log if (m := re.match(r"open (\S.*?): (?!did not work)", x))]
+        for path in reversed(opened):
+            p, err = self.home_path(f"{path}/{name}")
+            if not err and p.is_dir():
+                return f"{path}/{name}"
+        return ""
 
     def _reads(self) -> bool:
         """This step is there to find something out on a page."""
@@ -1598,6 +1631,11 @@ class Task:
         if m := _FILES.search(self.goal):
             if not any(re.match(r"(mv|cp|rsync|rename|move|copy)\b", x) for x in did):
                 return f"{m[1].lower()} the files"
+        if re.match(r"\s*(?:please )?(open|show|go to)\b", self.goal, re.I) and not _FILES.search(self.goal):
+            where = norm(" ".join([*did, *self.notes, self.view.get("title", "") if self.view.get("ok") else ""]))
+            for a, b in _FOLDERS.findall(self.goal):
+                if norm(a or b) not in where:
+                    return f"open the folder {a or b}"
         if _CHANGE.search(self.goal) and any(re.search(r": saved ~/.* \d+\.\w+ \(", x) for x in did):
             return "change the file itself: a new one was saved beside it"
         if (m := _INTO_FILE.search(self.goal)) and not self.wrote:
@@ -1713,7 +1751,9 @@ class Task:
             if s["action"] in ("write", "write_enter"):
                 self.typed[i.get("name", "")] = s.get("text", "")
             elif s["action"] in ("open_site", "search_web", "open_app"):
-                self.typed = {}
+                self.typed, self.told = {}, ""
+            if s["action"] in ("press", "write_enter") and self.typed:
+                self.told = happened
             self.was_set |= s.get("_sets", set())
             self.wrote |= s["action"] in ("change_file", "save_file", "command")
             if self._reads() and s["action"] not in ("read", "read_file", "find_files"):

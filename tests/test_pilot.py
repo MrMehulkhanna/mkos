@@ -1128,3 +1128,34 @@ def test_a_button_that_wanted_something_first_is_not_done():
     ("Jammu to Delhi: first train 06:15, second train 09:40", False), ("Thank you, you are on the list", False), ("Please wait", False), ("Please check your inbox", False), ("First prize: a bicycle", False)])
 def test_when_a_page_asks_for_something_first(said, wants):
     assert bool(pilot._WANTS_FIRST.search(said)) == wants
+
+
+def test_a_folder_in_the_folder_that_was_just_opened(tmp_path):
+    (tmp_path / "Documents/Trips").mkdir(parents=True)
+    t = pilot.Task("open my Documents folder and then open the folder Trips in it", None, "m", "j", screen=Window())
+    t.steps, t.log = ["Open the folder Trips in it"], ["open Documents: now in thunar: Documents - Thunar"]
+    assert t._plain_step() == {"action": "open_path", "path": "Documents/Trips"}
+    t.log.append("press “Open Parent”: the title is now “home - Thunar”")
+    assert "Trips" in t._surely_missing()                                                    # going up is not going in
+    t.log.append("open Documents/Trips: now in thunar: Trips - Thunar")
+    assert t._surely_missing() == ""
+
+
+def test_what_a_word_means_is_no_sum():
+    assert not pilot._MATHS.search("what does monsoon mean according to this dictionary?") and pilot._MATHS.search("tell me the mean of these numbers")
+
+
+def test_the_fact_goes_into_the_file_and_not_its_name(home):
+    t = pilot.Task("save the price of masala tea and the opening hours together in Documents/plan.txt", None, "m", "", screen=Window())
+    t.notes = ["Tea shop: Masala tea 180 rupees.", "Museum: Opening hours: 10:30 to 17:45"]
+    ok, why = t.save("Documents/plan.txt", "price of masala tea, opening hours")
+    assert not ok and "180" in why and not (home / "Documents/plan.txt").exists()
+    assert t.save("Documents/plan.txt", "Masala tea 180 rupees\nOpen 10:30 to 17:45")[0]
+
+
+def test_a_word_it_typed_into_a_box_is_not_on_the_page():
+    w = Window(("entry", "Your name", "write"), text=("Tea shop", "Green tea 240 rupees.", "Your name coffee"), title="Tea shop")
+    t = pilot.Task("tell me the price of coffee on this page", Script({}), "m", "", screen=w)
+    t.steps, t.view, t.typed = ["Read the price of coffee"], asyncio.run(t._look()), {"Your name": "coffee"}
+    ok, why = asyncio.run(t.act({"action": "read", "text": "Your name coffee"}))
+    assert not ok and "coffee" in why and not t.notes
