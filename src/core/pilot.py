@@ -477,7 +477,7 @@ class Task:
         self.meant: int | None = None               # the window in front that the user's words are about
         self.wrote = False                          # it wrote into a file, or made one
         self.typed: dict[str, str] = {}             # what it wrote into boxes itself: name → words
-        self.told = ""                              # what the page said when a button was pressed after that
+        self.replied = ""                           # what the page said when a button was pressed after that
         self.follow, self.second, self.followed = "", "", set()     # a headline that is a link: the answer is behind it
         self.unmet: dict[tuple, str] = {}           # buttons the page answered with “please fill in …”
         self.counted = False                        # “how many” is answered
@@ -774,6 +774,8 @@ class Task:
         else:
             return False, "unknown step"
         self.view, change = await self._settle(before, 8)
+        if a == "open_path" and not err and not change and p.is_dir():        # a second window of the file manager: its title proves it
+            change = next((f"now in {w[0]}: {w[1]}" for w in (await self.screen.ask("windows")).get("windows", []) if p.name.lower() in w[1].lower()), "")
         return (False, err) if err else (self.view.get("ok", False), change or "it opened")
 
     async def _fact(self, wanted: str, about: str = "") -> tuple[bool, str]:
@@ -805,7 +807,7 @@ class Task:
         looks = [x for q, x in _LOOKS if q.search(wanted) or about and q.search(self.goal)]
         if any(x.search(t) for x in looks for t in rows) and not any(x.search(quote) for x in looks) and not _NO_NUMBER.search(quote):
             a["found"] = False                      # the page has a price, a time, a year, and this line has none
-        told = bool(quote) and norm(quote)[:40] in norm(self.told)          # the page's answer to what was typed need not repeat it
+        told = bool(quote) and norm(quote)[:40] in norm(self.replied)          # the page's answer to what was typed need not repeat it
         self.silent = "" if about or told else self._unmentioned(wanted, f"{self._not_mine(page)} {self._called()}")
         if self.silent:
             return False, f"it says nothing about “{self.silent}”"
@@ -1026,7 +1028,8 @@ class Task:
 
     def _made_up(self, text: str, old: str = "") -> str:
         """The first number in this text that the user did not say and nobody read."""
-        known = set(re.findall(r"\d+", " ".join([self.goal, old, *self.notes, *self.told])))
+        here = self._not_mine(self._page()) if self.view.get("ok") else ""          # it stands on the page that is open
+        known = set(re.findall(r"\d+", " ".join([self.goal, old, *self.notes, *self.told, here])))
         return next((w for w in re.findall(r"\d+", text) if w not in known), "")
 
     def save(self, path: str, text: str) -> tuple[bool, str]:
@@ -1751,9 +1754,9 @@ class Task:
             if s["action"] in ("write", "write_enter"):
                 self.typed[i.get("name", "")] = s.get("text", "")
             elif s["action"] in ("open_site", "search_web", "open_app"):
-                self.typed, self.told = {}, ""
+                self.typed, self.replied = {}, ""
             if s["action"] in ("press", "write_enter") and self.typed:
-                self.told = happened
+                self.replied = happened
             self.was_set |= s.get("_sets", set())
             self.wrote |= s["action"] in ("change_file", "save_file", "command")
             if self._reads() and s["action"] not in ("read", "read_file", "find_files"):

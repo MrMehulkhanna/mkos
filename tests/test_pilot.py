@@ -1159,3 +1159,19 @@ def test_a_word_it_typed_into_a_box_is_not_on_the_page():
     t.steps, t.view, t.typed = ["Read the price of coffee"], asyncio.run(t._look()), {"Your name": "coffee"}
     ok, why = asyncio.run(t.act({"action": "read", "text": "Your name coffee"}))
     assert not ok and "coffee" in why and not t.notes
+
+
+def test_a_number_on_the_open_page_was_read(home):
+    w = Window(("entry", "Search", "write"), text=("Town library", "Address: 12 Lake Road, Nainital"), title="Town library")
+    t = pilot.Task("save the address of the library on this page in library.txt in my Documents", None, "m", "", screen=w)
+    t.view = asyncio.run(t._look())
+    assert t._made_up("14 Lake Road") == "14" and t.save("Documents/library.txt", "Address: 12 Lake Road, Nainital")[0]
+
+
+def test_what_the_user_said_meanwhile_stays_apart_from_what_the_page_said():
+    w = Window(("entry", "Amount", "write"), ("button", "Convert", "press"), title="Money")
+    t = pilot.Task("convert 40 on this page", Script({}), "m", "", screen=w)
+    t.steps, t.view = ["Convert 40"], asyncio.run(t._look())
+    asyncio.run(t._do({"action": "write", "id": 1, "text": "40", "part": True}))
+    asyncio.run(t._do({"action": "press", "id": 2, "part": True}))
+    assert t.told == [] and isinstance(t.replied, str)
