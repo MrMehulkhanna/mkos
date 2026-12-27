@@ -1,5 +1,6 @@
 """Pictures and videos: what a sentence asks for, and what the program is told."""
 import importlib.util
+import os
 import pathlib
 
 import pytest
@@ -60,6 +61,20 @@ def test_what_the_program_is_told(mk):
     assert "-r" in mk.command("picture", "x", "/o.png", photo="/p.jpg") and "-r" not in mk.command("picture", "x", "/o.png")
     long = mk.command("video", "x", "/o.avi", seconds=99)
     assert int(long[long.index("--video-frames") + 1]) <= 5 * mk.FPS + 1
+
+
+def test_models_are_copied_the_quick_way(mk):
+    assert mk.env()["GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM"] == "1"      # without it: 477 s for a picture instead of 20
+
+
+@pytest.mark.parametrize("on,polite", [("vulkan1", False), ("cpu", True)])
+def test_steps_aside_only_when_the_processor_does_the_work(on, polite, tmp_path, monkeypatch):
+    import importlib.machinery
+    monkeypatch.setenv("AIOS_HOME", str(tmp_path)); monkeypatch.syspath_prepend(str(LIB.parent))
+    loader = importlib.machinery.SourceFileLoader("mkos_make", str(LIB.parents[2] / "bin/mkos-make"))
+    tool = importlib.util.module_from_spec(importlib.util.spec_from_loader("mkos_make", loader)); loader.exec_module(tool)
+    rc, said = tool.run(["python3", "-c", "import os; print('level', os.nice(0))"], 4, on)
+    assert rc == 0 and f"level {os.nice(0) + 10 if polite else os.nice(0)}" in said
 
 
 def test_file_names_are_plain(mk):

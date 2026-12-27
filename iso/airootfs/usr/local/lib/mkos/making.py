@@ -77,7 +77,9 @@ def device() -> str:
 
 
 def env() -> dict:
-    return {**os.environ, "LD_LIBRARY_PATH": str(engine().parent)}
+    # Models are copied onto the card in blocks. Written straight into its memory, as the program
+    # does by itself where it can, the same copy took 55 seconds instead of one on an RTX 4050.
+    return {**os.environ, "LD_LIBRARY_PATH": str(engine().parent), "GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM": "1"}
 
 
 def command(kind: str, prompt: str, out: str, shape: str = "wide", photo: str = "", seconds: float = 3, seed: int = -1, on: str = "cpu") -> list[str]:

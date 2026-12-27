@@ -33,10 +33,11 @@ def free_the_card():
         pass                                                # no assistant running: nothing to free
 
 
-def run(cmd: list[str], steps: int) -> tuple[int, str]:
+def run(cmd: list[str], steps: int, on: str = "cpu") -> tuple[int, str]:
     """Run the program, print how far it is, keep its last words in case it fails."""
-    # the desktop goes first; the graphics card does the work anyway
-    p = subprocess.Popen(["nice", "-n", "10", *cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=making.env())
+    # without a graphics card it takes every core for minutes: the desktop goes first. With one it
+    # needs the processor only now and then, and waiting its turn there made a picture take three times as long.
+    p = subprocess.Popen([*(["nice", "-n", "10"] if on == "cpu" else []), *cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=making.env())
     tail, buf, said = [], b"", ""
     try:
         while chunk := p.stdout.read1(4096):
@@ -104,10 +105,11 @@ def main():
     t0 = time.time()
     with tempfile.TemporaryDirectory(prefix="mkos-make-", dir=out.parent) as tmp:
         raw = pathlib.Path(tmp) / ("out.png" if o.kind == "picture" else "out.avi")
-        cmd = making.command(o.kind, o.prompt.strip(), str(raw), o.shape, photo, o.seconds, seed, making.device())
+        on = making.device()
+        cmd = making.command(o.kind, o.prompt.strip(), str(raw), o.shape, photo, o.seconds, seed, on)
         if o.verbose:
             print(" ".join(cmd), file=sys.stderr)
-        rc, tail = run(cmd, 4 if o.kind == "picture" else 3)
+        rc, tail = run(cmd, 4 if o.kind == "picture" else 3, on)
         if o.verbose:
             print(tail, file=sys.stderr)
         if rc or not raw.is_file() or raw.stat().st_size < 1000:
