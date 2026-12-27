@@ -76,15 +76,18 @@ panel. Each fix became part of the system.
 | **Launcher** | Tap `Super`: apps, files, settings and actions; `>` runs a command, `?` asks the assistant. |
 | **Control Center** | `Super+O`: Wi-Fi, Bluetooth, sound, brightness, night light, power profile, focus modes, media. |
 | **Widget board** | `Super+B`: a calm, glanceable board. |
-| **Wallpapers** | 27 stills and 8 live loops, most of them drawn from the MK mark. Live ones pause on battery. |
+| **Open any file** | MKOS Opener, one small app for ZIP and other archives, pictures, PDF, Word, Excel, slides, text, video and sound. Change cells in an Excel file and the totals follow. |
+| **Wallpapers** | 16 live ones that move and 19 stills, many of them drawn from the MK mark. Live ones pause on battery. |
 | **Window buttons** | Minimise, maximise and close in the bar — after the title or at the right end, your choice. Focus follows your click. |
+| **Touchpad controls** | Slide a finger along the left edge for volume, the right edge for brightness, the top edge to move through the song. Rest a finger in the top right corner, or press `Super+Shift+P`, and the whole pad becomes a control pad. |
 | **Task manager** | `Ctrl+Shift+Esc`: CPU *and* GPU use per process, with a stop button. |
 
 **Windows and workspaces**
 
 | | |
 |---|---|
-| **Snap** | Drag a window to a screen edge or corner, use the window menu in the top bar, or `Super+← →` halves, `Super+↑` maximise, `Super+Alt+1/2/3` thirds. |
+| **Snap** | Drag a window to a screen edge or corner and the others make room, use the window menu in the top bar, or `Super+← →` halves, `Super+↑` maximise, `Super+Alt+1/2/3` thirds. |
+| **Split from the bar** | A small picture of your windows in the top bar: pull it and the line between them moves. Click it for a map where you swap, stack and bring in windows. |
 | **Layouts** | `Super+Alt+M` cycles tiles, master-and-stack and three columns. |
 | **Workspaces** | `Super+1…9`; `Super+Shift+1…9` sends a window, `Super+Ctrl+1…9` follows it. |
 | **Two monitors** | Drag screens into place in Settings; `Super+P` switches PC only, duplicate, extend or second screen only. |
@@ -114,9 +117,10 @@ panel. Each fix became part of the system.
 | | |
 |---|---|
 | **Assistant** | `Super+I` or the `ai` command. A local model on your own GPU; for system questions it reads real diagnostics first. One tap in Control Center turns it off completely. |
-| **The right model for your PC** | Settings → AI looks at your graphics card and memory and offers one model each for chat, code and pictures, with one button to download it. |
+| **The right model for your PC** | Settings → AI looks at your graphics card and memory and offers one model for each job: chat and tasks, code, understanding pictures, making pictures and making videos. Each comes in a standard and an uncensored edition, with one button to download it. A longer list goes up to 35 billion parameters and says how each will run on your PC. |
+| **Pictures and videos, made here** | `mkos-make picture "a fox in the snow"`. On a laptop with 6 GB of graphics memory a 1280×720 picture takes about 20 seconds and a short clip one to two minutes. |
 | **Voice typing** | `Super+H`, speak, `Super+H`. Transcribed locally into whatever has focus. |
-| **Say it, and it is done** | `Super+T`, then "open a browser and search for train times". It plans the steps, does them, checks the result, and asks before anything risky. `Super+X` stops it. |
+| **Say it, and it is done** | `Super+T`, then "open a browser and search for train times". It plans the steps, does them, checks the result, and asks before anything risky. `Super+X` stops it. This is early: in our own exams the 8B model finished 32 of 60 tasks it had never seen, so keep jobs short and look at the result. |
 | **Copy text off the screen** | `Super+Shift+O` on a video, a PDF or an error dialog. |
 | **Two PCs, one desk** | `Super+D`: a second MKOS laptop as an extra screen (4:4:4 colour, ~50 ms on a cable), one mouse and keyboard, a shared clipboard. |
 
@@ -280,12 +284,12 @@ An issue with `mkos doctor` output attached is the fastest way to a fix.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 145 unit tests, 193 ISO checks
+.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 634 unit tests, 210 ISO checks
 bash iso/build.sh                                               # the ISO
 sudo iso/test-install.sh alongside-btrfs wipe-ext4              # real installs, booted in QEMU
 ```
 
-About 6,800 lines of Python, 10,700 of QML and 57 system tools.
+About 18,000 lines of Python, 13,000 of QML and 61 system tools.
 
 ---
 
