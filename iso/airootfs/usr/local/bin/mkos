@@ -20,6 +20,7 @@ declare -A DESC=(
     [doctor]="Health check — what needs fixing and how (--fix applies the safe fixes)"
     [mode]="AI on/off, Game mode, Battery saver (also in Control Center)"
     [dictate]="Voice typing anywhere (Super+H) · say a command, get it typed (Super+Shift+H)"
+    [make]="Make a picture or a short video from a sentence, on this PC"
     [clipboard]="Clipboard history (Super+Shift+V)"
     [emoji]="Emoji picker (Super+.)"
     [colorpick]="Pick a colour on screen, hex to the clipboard (Super+Shift+C)"

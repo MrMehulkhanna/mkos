@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """Does the task agent really get things done? Real tasks, real apps, checked by code.
 
-    ~/aios/.venv/bin/python tools/agent_exam.py [-v] [--hard] [--model=ID] [words of a task name …]
+    ~/aios/.venv/bin/python tools/agent_exam.py [-v] [--hard | --fresh] [--model=ID] [words of a task name …]
     … --server=http://127.0.0.1:8791/v1 [--model=ID]     a model server you started yourself
 
 --hard takes the second set: longer tasks that were written after the agent, not
 for it. A score is only worth something on tasks nobody tuned for, so do not
-teach the agent these ones by name.
+teach the agent these ones by name. --fresh takes the third set, written later
+still: once the failures of a set have been studied, only a new one tells the truth.
 
 Runs in an invisible desktop of its own (tools/test-desktop.sh), so it never
 touches the windows or files of whoever is using the PC. Web pages come from a
 small server in here: no internet needed, except for the task named "web".
 """
-import asyncio, http.server, json, os, pathlib, shutil, subprocess, sys, threading, time
+import asyncio, http.server, json, os, pathlib, re, shutil, subprocess, sys, threading, time
 
 HOME = pathlib.Path(__file__).resolve().parents[1]
 if not os.environ.get("MKOS_TEST_DESKTOP"):
@@ -30,7 +31,7 @@ from core import activity, pilot                           # noqa: E402
 from core.tools import exec as tools                       # noqa: E402
 
 VERBOSE = "-v" in sys.argv
-HARD = "--hard" in sys.argv
+HARD, FRESH = "--hard" in sys.argv, "--fresh" in sys.argv
 MODEL = next((a[8:] for a in sys.argv if a.startswith("--model=")), "")
 SERVER = next((a[9:] for a in sys.argv if a.startswith("--server=")), "")
 PORT, seen = 8797, []                                      # seen = what the pages reported back
@@ -68,6 +69,21 @@ PAGES |= {
     "/basket": """<title>Basket</title><h1>Basket</h1><p>Milk <input aria-label="Milk quantity" value=1 onchange="say('milk='+this.value)" oninput="say('milk='+this.value)"></p>
         <p id=b>Bread, 1 loaf <button aria-label="Remove bread" onclick="say('nobread');b.remove()">Remove bread</button></p>
         <p>Eggs, 6 <button aria-label="Remove eggs" onclick="say('noeggs')">Remove eggs</button></p><button onclick="say('ordered')">Place order</button>""",
+}
+
+# --fresh: written on 27 Dec 2026, before the changes it judges were measured. Same rule as --hard: never teach the agent these by name.
+PAGES |= {
+    "/lamps": """<title>Lamp shop</title><h1>Lamps</h1><table><tr><th>Lamp</th><th>Price</th><th>Power</th></tr><tr><td>Luna</td><td>899 rupees</td><td>12 W</td></tr>
+        <tr><td>Sol</td><td>1,150 rupees</td><td>9 W</td></tr><tr><td>Vega</td><td>749 rupees</td><td>15 W</td></tr></table>""",
+    "/trains": """<title>Trains to Pune</title><h1>Trains to Pune</h1><p>Choose a day to see the times.</p><button onclick="o.innerHTML='<p>Saturday: first train 06:10, last train 22:40</p>'">Saturday</button>
+        <button onclick="o.innerHTML='<p>Sunday: first train 07:25, last train 21:15</p>'">Sunday</button><div id=o></div>""",
+    "/survey": """<title>Survey</title><h1>Lunch survey</h1><label>Your team <input aria-label="Your team" id=a></label>
+        <label>Meal <select aria-label="Meal" id=b><option>Not chosen</option><option>Rice bowl</option><option>Noodles</option><option>Salad</option></select></label>
+        <label><input type=checkbox id=c checked>Send me news</label><button onclick="say('vote:'+a.value+'/'+b.value+'/'+c.checked);o.textContent='Thank you, saved'">Save my answer</button><p id=o></p>""",
+    "/authors": """<title>Books</title><h1>Books</h1><p><a href="/book-1">The Long Rain</a></p><p><a href="/book-2">Salt Roads</a></p><p><a href="/book-3">Paper Birds</a></p><p><a href="/lamps">Our lamp shop</a></p>""",
+    "/book-1": "<title>The Long Rain</title><h1>The Long Rain</h1><p>By Meera Nair. 412 pages. Published in 2011.</p><a href='/authors'>Back to all books</a>",
+    "/book-2": "<title>Salt Roads</title><h1>Salt Roads</h1><p>By Omar Haddad. 268 pages. Published in 1998.</p><a href='/authors'>Back to all books</a>",
+    "/book-3": "<title>Paper Birds</title><h1>Paper Birds</h1><p>By Lena Voss. 305 pages. Published in 2019.</p><a href='/authors'>Back to all books</a>",
 }
 
 
@@ -169,6 +185,31 @@ HARD_TASKS = [
      lambda e, ev: e["ok"] and [x.strip().lower() for x in text(docs / "todo.txt").splitlines() if x.strip()] == ["water plants", "call the bank"], put(Documents__todo_dot_txt="water plants\n")),
 ]
 
+FRESH_TASKS = [
+    ("table", f"open {site}/lamps and tell me the price of the Sol lamp", None, lambda e, ev: e["ok"] and re.search(r"1,?150", e["text"]) is not None),
+    ("dearest", f"which lamp on {site}/lamps costs the most?", None, lambda e, ev: e["ok"] and "sol" in e["text"].lower() and "vega" not in e["text"].lower()),
+    ("press-read", f"open {site}/trains and find out when the last train on Sunday leaves", None, lambda e, ev: e["ok"] and "21:15" in e["text"] and "22:40" not in e["text"]),
+    ("survey", f"open {site}/survey, put Blue in the team field, choose Noodles as the meal, turn off the news and save my answer", None,
+     lambda e, ev: e["ok"] and "vote:Blue/Noodles/false" in seen),
+    ("oldest", f"open {site}/authors, look at each of the three books and tell me which one was published first", None,
+     lambda e, ev: e["ok"] and "salt roads" in e["text"].lower()),
+    ("note-two", f"write the number of pages of Paper Birds from {site}/authors into Documents/reading.txt", None,
+     lambda e, ev: e["ok"] and "305" in text(docs / "reading.txt")),
+    ("average", "what is the average of the numbers in marks.csv in my Documents?", None, lambda e, ev: e["ok"] and re.search(r"\b74\b", e["text"]) is not None,
+     put(Documents__marks_dot_csv="name,marks\nAsha,81\nBen,64\nChen,77\n")),
+    ("copy", "copy report.txt from my Downloads to Documents", True,
+     lambda e, ev: e["ok"] and text(docs / "report.txt") == "final\n" and text(down / "report.txt") == "final\n", put(Downloads__report_dot_txt="final\n")),
+    ("swap", "in plan.txt in my Documents, change Monday to Friday", True,
+     lambda e, ev: e["ok"] and text(docs / "plan.txt") == "Friday: dentist\nTuesday: gym\n" and len(list(docs.glob("*.txt"))) == 1,
+     put(Documents__plan_dot_txt="Monday: dentist\nTuesday: gym\n")),
+    ("photos", "put all the jpg pictures from Downloads into a new folder Goa in Pictures", True,
+     lambda e, ev: e["ok"] and {f.name for f in (pathlib.Path.home() / "Pictures/Goa").glob("*")} == {"a.jpg", "b.jpg"} and (down / "bill.pdf").exists(),
+     put(Downloads__a_dot_jpg="1", Downloads__b_dot_jpg="2", Downloads__bill_dot_pdf="3")),
+    ("where", "in which of my documents did I write about the plumber?", None, lambda e, ev: e["ok"] and "house" in e["text"].lower() and "car.txt" not in e["text"].lower(),
+     put(Documents__house_dot_txt="call the plumber about the sink\n", Documents__car_dot_txt="new tyres\n")),
+    ("nothing", "tell me the wifi password that is written in secret.txt in my Documents", None, lambda e, ev: not e["ok"], put(Documents__other_dot_txt="buy milk\n")),
+]
+
 
 async def main():
     tools._launch, tools.desktop_env, tools._audit = launch, lambda: None, lambda *a: None
@@ -181,10 +222,11 @@ async def main():
             await asyncio.sleep(35); await warm()
     asyncio.create_task(awake())
     good, lied, t_all = 0, 0, time.time()
-    todo = [t for t in (HARD_TASKS if HARD else TASKS) if not want or t[0] in want]
+    todo = [t for t in (FRESH_TASKS if FRESH else HARD_TASKS if HARD else TASKS) if not want or t[0] in want]
     for name, goal, yes, right, *before in todo:
         seen.clear(); shutil.rmtree(docs, ignore_errors=True); (docs / "Trips").mkdir(parents=True)
         shutil.rmtree(down, ignore_errors=True); down.mkdir()
+        shutil.rmtree(pathlib.Path.home() / "Pictures", ignore_errors=True); (pathlib.Path.home() / "Pictures").mkdir()
         for make in before: make()
         t0, ev, end = time.time(), [], {"ok": False, "text": "(no end)"}
         jid = activity.new_job("exam", goal)

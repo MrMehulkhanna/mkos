@@ -207,6 +207,14 @@ _TELLS = re.compile(r"(tell|show|report|inform|give|let|answer|compare|calculate
 _EACH = re.compile(r"\b(each|every|all|both|one by one|two|three|four|five|six)\b", re.I)
 _MATHS = re.compile(r"\b(total|sum|altogether|add(ed)? up|average|mean|cheap\w*|expensive|lowest|highest|most|least|biggest|smallest|largest|longest|shortest|oldest|"
                     r"newest|earliest|latest|best|difference|how (many|much)|count|compare|more than|less than|fewer)\b", re.I)
+# what is asked for has a number in it: a line without one is not the answer, whatever the model says
+_NUMBER = re.compile(r"\b(prices?|costs?|how (much|many|long|old|tall|far|high|big|fast)|total|sum|amount|number|warranty|length|height|weight|size|age|dates?|years?|times?|hours|"
+                     r"phone|extension|pin ?code|distance|duration|score|marks|rating|percent\w*|temperature|population|when|average|quantity|pages|speed)\b", re.I)
+_LOWEST = re.compile(r"\b(cheapest|lowest|least|smallest|shortest|lightest|minimum|fewest)\b", re.I)
+_HIGHEST = re.compile(r"\b(most expensive|costs? the most|dearest|highest|biggest|largest|longest|tallest|heaviest|maximum|greatest)\b", re.I)
+_ORDER = re.compile(r"\b(oldest|newest|earliest|latest|first|last|best|worst|fastest|slowest)\b", re.I)
+_SMALL = {"the", "and", "for", "from", "with", "what", "which", "who", "when", "how", "long", "much", "many", "is", "are", "of", "a", "an", "in", "on", "it", "its", "read", "find", "out", "get", "to",
+          "page", "each", "every", "all", "both", "one", "that", "this", "check", "see", "look", "at", "me", "my", "does", "do", "s", "tell", "answer", "note", "learn", "identify"}
 _AGAIN = re.compile(r"\b(again|retry|once more)\b", re.I)
 _FILE = r"[\w~][\w ~/.,()&+-]*\.\w{2,5}"
 
@@ -225,6 +233,19 @@ def _straight_to_search(steps: list[str]) -> list[str]:
         else:
             out.append(s)
     return out
+
+
+_ADDRESS = re.compile(r"https?://[^\s,;]+|\b(?:[\w-]+\.)+(?:com|org|net|in|io|edu|gov|co|dev|app)(?:/[^\s,;]*)?\b", re.I)
+
+
+def _with_addresses(steps: list[str], goal: str) -> list[str]:
+    """The user named a page and the plan forgot to open it: put that in, before the step that reads it."""
+    left = [u for u in dict.fromkeys(x.rstrip(".") for x in _ADDRESS.findall(goal)) if not any(u in s for s in steps)]
+    reads = [k for k, s in enumerate(steps) if _READS.match(s)]
+    if not left or len(left) != len(reads) and len(left) > 1:
+        return steps
+    at = dict(zip(reads if len(left) > 1 else [0], left))
+    return [x for k, s in enumerate(steps) for x in ([f"Go to {at[k]}", s] if k in at else [s])]
 
 
 def _read_before_saving(steps: list[str]) -> list[str]:
@@ -325,6 +346,8 @@ class Task:
         self.checked = 0                            # how often the end result was checked against the goal
         self.held: dict | None = None               # the step waiting for approval
         self.fresh = False                          # the window changed since this step last looked for its fact
+        self.again = 0                              # presses repeated because the page asked for it
+        self.looked = False                         # this step looked at the page as it is now, and did not find it
         self.last = ""                              # what the last action brought
         self.made: set[str] = set()                 # files this task wrote itself
         self.worked = False                         # the numbers were worked out
@@ -370,7 +393,10 @@ class Task:
     # ── looking ───────────────────────────────────────────────────────────
     async def _look(self) -> dict:
         words = [w for w in re.findall(r"\w+", (self.goal + " " + self.focus).lower()) if len(w) > 3]
-        return await self.screen.ask("look", pid=self.pid, app="" if self.pid else self.app, words=words)
+        v = await self.screen.ask("look", pid=self.pid, app="" if self.pid else self.app, words=words)
+        if not re.search(r"\btabs?\b", self.goal + " ".join(self.steps), re.I):       # other open pages have nothing to do with this
+            v["items"] = [i for i in v.get("items", []) if not (i.get("bar") and i["role"] == "page tab")]
+        return v
 
     async def _settle(self, before: dict, limit: float = 3.0) -> tuple[dict, str]:
         """Look until the window stops changing: pages load in pieces."""
@@ -555,7 +581,7 @@ class Task:
         rows = [*v["text"], *(f"{i['name']}: {i['value']}" for i in v["items"] if i.get("value") and i["kind"] != "secret")]
         a = await self._ask(f"GOAL: {self.goal}\nWANTED: {wanted}" + (f" (of {about})" if about else "") + f"\nPAGE “{v['title']}”:\n<<<\n" + "\n".join(rows) + "\n>>>", FACT, 200, READER)
         quote = (a.get("quote") or "").strip().strip("“”\"")
-        if not a.get("found") or not quote:
+        if not a.get("found") or not self._says(quote, wanted, v["title"]):
             return False, "the answer is not on this page yet: write in its search box, or press the button or link that leads to it"
         keep, title = len(self.notes), re.sub(r" [—–-] (Mozilla )?Firefox$", "", v["title"])
         ok, got = self.read(quote)
@@ -563,20 +589,39 @@ class Task:
             self.notes[keep:] = [f"{title}: {quote}" if norm(title) not in norm(quote) else quote]
         return ok, got
 
+    @staticmethod
+    def _says(quote: str, wanted: str, title: str = "") -> bool:
+        """Does this line tell anything that the question and the page's title did not? A small model quotes the name of the thing."""
+        said = set(norm(quote).split()) - set(norm(wanted + " " + title).split()) - _SMALL
+        about = set(norm(quote + " " + title).split()) & (set(norm(wanted).split()) - _SMALL)
+        return bool(said) and bool(about) and (not _NUMBER.search(wanted) or any(c.isdigit() for c in quote))
+
+    def _way(self, wanted: str) -> dict | None:
+        """The answer is not here, but one link or button carries the name of what is wanted: the way there."""
+        want = set(norm(wanted).split()) - _SMALL
+        def fits(i):
+            name = set(norm(i["name"]).split()) - _SMALL
+            return len(name & want) if name and len(name & want) >= max(1, len(name) - 1) else 0
+        ways = [i for i in self.view.get("items", []) if i["kind"] == "press" and i["role"] in ("link", "button", "push button", "page tab") and "on" not in i and not i.get("disabled")
+                and not RISKY.search(i["name"]) and ("press", i["role"], i["name"], None) not in self.failed | self.did and fits(i)]
+        best = sorted(ways, key=fits, reverse=True)
+        return best[0] if best and (len(best) == 1 or fits(best[0]) > fits(best[1])) else None
+
     async def _each(self, wanted: str) -> tuple[bool, str]:
         """The same fact of several things: all on this page, or one page behind each link."""
         v = self.view = await self._look()
         links = [i for i in v.get("items", []) if i["role"] == "link" and not RISKY.search(i["name"])][:30]
-        if not links:
-            return await self._all_here(wanted)
+        here = await self._all_here(wanted)         # the page is asked first; what it says is checked, so its word counts for more than a yes or no
+        if here[0] or not links:
+            return here
         a = await self._ask(f"WANTED: {wanted}\nPAGE “{v['title']}”:\n<<<\n" + "\n".join(v["text"]) + "\n>>>\nLINKS:\n" + "\n".join(f"[{i['id']}] {i['name']}" for i in links),
-                            {"type": "object", "properties": {"on_this_page": {"type": "boolean"}, "open": {"type": "array", "maxItems": 8, "items": {"enum": [i["id"] for i in links]}}},
-                             "required": ["on_this_page", "open"], "additionalProperties": False}, 120,
-                            "on_this_page = true when the page itself already says what is WANTED for every item. If not, open = the ids of the links to the items, "
-                            "whose own pages will say it: every item once, no menus, no way back.")
+                            {"type": "object", "properties": {"open": {"type": "array", "maxItems": 8, "items": {"enum": [i["id"] for i in links]}}},
+                             "required": ["open"], "additionalProperties": False}, 120,
+                            "The page does not say what is WANTED, but it has links to the items, and their own pages say it. open = the ids of those links: "
+                            "every item once, no menus, no other places, no way back. An empty list when no link leads to an item.")
         names = [i["name"] for i in links if i["id"] in (a.get("open") or [])]
-        if a.get("on_this_page") or not names:
-            return await self._all_here(wanted)
+        if not names:
+            return here
         got, home = [], v["title"]
         for name in dict.fromkeys(names):
             if activity.stopped(self.jid):
@@ -591,7 +636,10 @@ class Task:
             before = self.view
             if before.get("title") != home:
                 await self.screen.ask("key", name="alt+Left")
-                self.view, _ = await self._settle(before, 6)
+                for _ in range(4):                  # the old page is still there for a moment
+                    self.view, _ = await self._settle(before, 3)
+                    if self.view.get("title") == home:
+                        break
         return bool(got) and not any(x.endswith("not found") for x in got), "; ".join(got)
 
     async def _all_here(self, wanted: str) -> tuple[bool, str]:
@@ -602,7 +650,10 @@ class Task:
         a = await self._ask(f"GOAL: {self.goal}\nWANTED: {wanted}\nPAGE “{v['title']}”:\n<<<\n" + "\n".join(v["text"]) + "\n>>>",
                             {"type": "object", "properties": {"quotes": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 200}}}, "required": ["quotes"],
                              "additionalProperties": False}, 600, READER + " Here quotes = one such line for every item that is wanted, or an empty list when the page does not say it.")
-        got = [q for q in dict.fromkeys(a.get("quotes") or []) if self.read(q)[0]]
+        got, keep = [q for q in dict.fromkeys(a.get("quotes") or []) if self._says(q, wanted, v["title"]) and self.read(q)[0]], len(self.notes)
+        if len(got) < 2:                            # “each” is more than one: one line is not the answer
+            self.notes[keep - len(got):keep] = []
+            got = []
         return bool(got), "; ".join(got)[:300] or "the answer is not on this page yet: press the button or link that leads to it"
 
     async def _work_out(self):
@@ -618,7 +669,9 @@ class Task:
             if not m or m[0].rstrip(",") not in {h.rstrip(",") for h in have}:
                 return                              # a number nobody read: no sum is better than a wrong one
             vals.append((x["name"].strip(), float(m[0].replace(",", ""))))
-        kind, n = a.get("kind"), [v for _, v in vals]
+        n, clear = [v for _, v in vals], [k for k, x in (("lowest", _LOWEST), ("highest", _HIGHEST), ("average", re.compile(r"\b(average|mean)\b", re.I)),
+                                                         ("sum", re.compile(r"\b(total|sum|altogether|add(ed)? up)\b", re.I)), ("difference", re.compile(r"\bdifference\b", re.I))) if x.search(self.goal)]
+        kind = clear[0] if len(clear) == 1 else a.get("kind")       # the user said it: no need to guess
         show = lambda v: f"{v:,.2f}".rstrip("0").rstrip(".").replace(",", "")
         if kind == "count" and vals:
             self.notes.append(f"Worked out: there are {len(vals)}: " + ", ".join(k for k, _ in vals))
@@ -744,7 +797,7 @@ class Task:
                     self.view = await self._look()
             if _MATHS.search(self.goal) and self.notes and re.match(r"(save|write|note|add|put)\b", self.steps[self.at], re.I):
                 await self._work_out()              # what is saved is the result, not only what was read
-            s = self._wanted() or not self.tries and self._plain_step() or await self._ask(self._prompt(), step_schema(self.view, may_skip=not self.tries), 480)
+            s = self._wanted() or self._lead() or not self.tries and self._plain_step() or await self._ask(self._prompt(), step_schema(self.view, may_skip=not self.tries), 480)
             if self.told:                           # said while it was choosing: this step may be the wrong one now
                 continue
             if s.get("action") == "command":        # "mkdir Documents/x": the backend does not run in the home folder
@@ -765,13 +818,14 @@ class Task:
                 self.bad += 1
                 self.tries.append(f"{self.say(s)}: already tried, it does nothing. Choose something else")
             elif s["action"] in ("press", "write_enter") and what in self.did and not _REPEAT.search(self.goal) and not (
-                    _AGAIN.search(self.last) and not RISKY.search(i.get("name", ""))):
+                    not RISKY.search(i.get("name", "")) and self.again < 3 and any(_AGAIN.search(x) for x in [self.steps[self.at], self.last, *self.view.get("text", [])[-40:]])):
                 self.bad += 1                       # an order placed twice is worse than one step too few
                 self.tries.append(f"{self.say(s)}: that was done already. Do THIS STEP")
             elif s["action"] == "press" and not self.nudged and (better := self._closer(i)):
                 self.nudged = True                  # once: a second time it may have its reasons
                 self.tries.append(f"“{i['name']}” does not fit this step. Look at: {better}")
             else:
+                self.again += what in self.did
                 why = self.needs_ok(s)
                 if why:
                     s["_what"], s["_say"] = (i["role"], i["name"]) if i else None, self.say(s)
@@ -786,7 +840,7 @@ class Task:
             if self.bad >= MAX_BAD:                 # this way does not work: think again, with what is known now
                 if self.replans >= MAX_REPLANS:
                     why = self.tries[-1] if self.tries else "I found no way"
-                    yield {"kind": "end", "ok": False, "text": f"I could not {_lower(self.steps[self.at])}: {why.split(': ', 1)[-1]}. " + self.summary()}
+                    yield {"kind": "end", "ok": False, "text": f"I could not {_lower(self.steps[self.at])}: {self._plainly(why.split(': ', 1)[-1])}. " + self.summary()}
                     return
                 self.replans += 1
                 async for ev in self._plan(): yield ev
@@ -844,7 +898,22 @@ class Task:
         if not self.view.get("ok") or not self._reads() or (self.tries and not self.fresh):
             return None
         self.fresh = False
+        self.looked = True
         return {"action": "read", "text": f"{self.steps[self.at]} · {self.n}", "wanted": self.steps[self.at], "step_complete": True}
+
+    def _lead(self) -> dict | None:
+        """Looked, and it was not there: go where the page points by name."""
+        if not self.looked or not self.view.get("ok") or not self._reads() or _EACH.search(self.steps[self.at]):
+            return None
+        self.looked = False
+        if i := self._way(self.steps[self.at]):
+            return {"action": "press", "id": i["id"], "step_complete": False}
+        # “the extension of Asha Rao”, and the page has one search box: ask it for Asha Rao
+        box = [i for i in self.view["items"] if i["kind"] == "write" and not i.get("bar") and not i.get("disabled") and SEARCH.search(i["name"])]
+        about = re.search(r"\b(?:of|for|about)\s+(?:the |an? )?([^,;]{2,60}?)(?: (?:on|in|from) (?:the )?(?:page|site|list|web ?site))?\s*\.?$", self.steps[self.at], re.I)
+        if len(box) == 1 and about and not box[0].get("value", "").strip():
+            return {"action": "write_enter", "id": box[0]["id"], "text": about[1].strip(), "step_complete": False}
+        return None
 
     def _file_step(self, step: str) -> dict | None:
         """Steps about files, said the way the planner is told to say them."""
@@ -893,7 +962,7 @@ class Task:
 
     def _next(self):
         self.at += 1
-        self.fresh = False
+        self.fresh = self.looked = False
         self.bad, self.tries, self.failed, self.nudged = 0, [], set(), False
 
     def _closer(self, i: dict) -> str:
@@ -926,6 +995,8 @@ class Task:
                 return f"{m[1].lower()} the files"
         if _CHANGE.search(self.goal) and any(re.search(r": saved ~/.* \d+\.\w+ \(", x) for x in did):
             return "change the file itself: a new one was saved beside it"
+        if (_LOWEST.search(self.goal) or _HIGHEST.search(self.goal) or _ORDER.search(self.goal) and _EACH.search(self.goal)) and len(self.notes) == 1 and len(self.notes[0].splitlines()) < 3:
+            return "read the same of all the others too, to compare them"
         if _QUESTION.search(self.goal) and not self.notes:
             return "find the answer to the question"
         return ""
@@ -953,6 +1024,8 @@ class Task:
         # the browser opens by itself with the first page
         new = [x for k, x in enumerate(new) if not (len(new) > 1 and _BROWSER_STEP.match(x))]
         new = _read_before_saving(_straight_to_search(new))
+        if not self.steps:
+            new = _with_addresses(new, self.goal)
         # “tell me the total” happens by itself at the end; what it needs has to be read
         told, new = [x for x in new if _TELLS.match(x)], [x for x in new if not _TELLS.match(x)]
         if told and not any(_READS.match(x) for x in new) and not self.notes and (want := re.sub(r"^\w+( (me|the user|you|them))?( (what|which|how much|how many))?\s*(is |are )?", "", told[0], flags=re.I)):
@@ -1002,6 +1075,12 @@ class Task:
             self.failed.add(key)
             self.tries.append(f"{what}: did not work, {happened}")
         return ev
+
+    @staticmethod
+    def _plainly(why: str) -> str:
+        """What was written for the model, in words for the user."""
+        why = re.sub(r"already tried, it does nothing\. Choose something else|that was done already\. Do THIS STEP", "I tried, and nothing happened", why)
+        return re.sub(r": (write in its search box|press the button|copy it exactly).*$|: use (write|choose).*$", "", why, flags=re.S)
 
     def summary(self) -> str:
         did = [x for x in self.log if "did not work" not in x]

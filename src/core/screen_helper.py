@@ -194,6 +194,8 @@ def look(pid=None, title="", app="", words=(), limit=45, room=3000):
         e = {"id": num, "role": role, "name": name, "kind": kind}
         if kind == "write":
             e["value"] = content(x)
+        if page_open and not page:
+            e["bar"] = True                                  # of the browser itself: its tabs, its address box
         if role == "combo box" and kind == "press" and (every := options(x)):
             e.update(kind="choose", options=[o for o, _ in every], value=next((o for o, c in every if has(c.get_state_set(), S.SELECTED)), ""))
         if role in ("check box", "toggle button", "switch", "radio button", "check menu item"):
@@ -293,14 +295,15 @@ def write(num, text, enter=False):
         except GLib.Error:
             pass
         time.sleep(0.15)
-    if clean(text, 60) not in content(x, 400):               # it did not take: type it like a person
+    if content(x, 400) != clean(text, 400):                  # it did not take, or stands beside what was there: type over it like a person
         focus(x)
         if not key("ctrl+a"):
             return {"ok": False, "error": "another window is in front"}
         subprocess.run(["wtype", "--", text], timeout=20)
         time.sleep(0.25)
     got = content(x, 400)
-    ok = clean(text, 60) in got
+    # some boxes add a unit or a dash of their own, but “3” inside “31” is another number
+    ok = got == clean(text, 400) or len(text.strip()) > 3 and clean(text, 60) in got
     if ok and enter:
         focus(x)
         key("Return")
@@ -308,18 +311,29 @@ def write(num, text, enter=False):
 
 
 def choose(num, text):
-    """Pick an entry of a drop-down list, without opening it."""
+    """Pick an entry of a drop-down list with the keyboard, like a person: only then does the page notice."""
     x, role, name, kind = items[num]
-    every = options(x)
-    hit = next((c for o, c in every if o.lower() == text.lower()), None) or next((c for o, c in every if text.lower() in o.lower()), None)
-    if not hit:
-        return {"ok": False, "error": "it offers: " + ", ".join(o for o, _ in every)}
-    act = hit.get_action_iface()
-    if not act or not Atspi.Action.do_action(act, 0):
-        return {"ok": False, "error": "that entry cannot be picked"}
-    time.sleep(0.3)
-    now = next((o for o, c in options(x) if has(c.get_state_set(), S.SELECTED)), "")
-    return {"ok": now.lower() == clean(hit.get_name(), 60).lower(), "value": now, "error": f"it still says {now}"}
+    every = [o for o, _ in options(x)]
+    low = text.strip().lower()
+    want = next((k for k, o in enumerate(every) if o.lower() == low), None)
+    if want is None:
+        want = next((k for k, o in enumerate(every) if low in o.lower()), None)
+    if want is None:
+        return {"ok": False, "error": "it offers: " + ", ".join(every)}
+    chosen = lambda: next((k for k, (_, c) in enumerate(options(x)) if has(c.get_state_set(), S.SELECTED)), 0)
+    focus(x)
+    time.sleep(0.15)
+    for _ in range(3):                                      # entries that can't be picked are stepped over: look again and go on from there
+        at = chosen()
+        if at == want:
+            break
+        for _ in range(abs(want - at)):
+            if not key("Down" if want > at else "Up"):
+                return {"ok": False, "error": "another window is in front"}
+            time.sleep(0.05)
+        time.sleep(0.3)
+    now = every[chosen()]
+    return {"ok": now == every[want], "value": now, "error": f"it still says {now}"}
 
 
 OPS = {"look": look, "press": press, "write": write, "choose": choose,
