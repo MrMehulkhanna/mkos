@@ -34,3 +34,13 @@ def fresh_db():
     if conn is not None:
         conn.close()
     db._local.db = None
+
+
+@pytest.fixture(autouse=True)
+def nothing_opens(monkeypatch):
+    """No test opens a program on the desktop of whoever runs it. One that needs to says what happens instead."""
+    from core.tools import exec as tools
+
+    async def no(argv):
+        raise AssertionError(f"a test tried to open {argv}")
+    monkeypatch.setattr(tools, "_launch", no)
