@@ -1023,6 +1023,7 @@ def test_all_the_pictures_are_not_only_the_jpgs(papers):
     s = t._file_step("Move Downloads/*.jpg to Pictures/Trip")
     assert s["action"] == "move_files" and s["to"] == "Pictures" and [p.name for p in files.match(s["path"])[0]] == ["a.jpg", "b.PNG"]
     assert t._file_step("Move all pictures from Downloads to Pictures") == s
+    assert t.say(s) == "move the pictures from Downloads to Pictures"
     # one that stays behind is noticed
     t.log = ["move Downloads/*.jpg to Pictures: moved a.jpg"]
     (down / "a.jpg").unlink()
@@ -1081,3 +1082,49 @@ def test_what_may_go_into_a_box_is_said_by_the_user():
 def test_walnuts_are_nuts_and_minutes_are_not():
     assert pilot.Task._unmentioned("Check for nuts", "Allergy note: contains walnuts, egg and wheat.") == ""
     assert pilot.Task._unmentioned("Check for nuts", "Bakes for 50 minutes at 180 degrees.") == "nuts"
+
+
+def test_closed_is_an_answer_to_opening_hours():
+    rows = ("Swimming pool", "Day: Saturday · Hours: 08:00 to 18:00", "Day: Sunday · Hours: closed")
+    w = Window(text=rows, title="Swimming pool")
+    t, end = run("is the pool open on Sunday according to this page?", w, reader(w, PLAN("Read the opening hours", "Check if Sunday is in the opening hours"), [("Sunday", "Day: Sunday · Hours: closed")], answer="It is closed on Sunday.",
+                                                                                   parts=[{"part": "Day: Sunday · Hours: closed", "proof": "did not work", "done": False}]))
+    assert end["ok"] and "closed" in end["text"] and not any("did not work" in x for x in t.log)
+
+
+class Letter(Window):
+    """Says “please” when its button is pressed too early."""
+    async def ask(self, op, **kw):
+        out = await super().ask(op, **kw)
+        if op == "press": self.text = [*self.text, "Thank you" if self.items[0]["value"] else "Please write your address"]
+        return out
+
+
+def test_the_box_is_filled_in_before_the_button_is_pressed():
+    w = Letter(("entry", "Your e-mail address", "write"), ("button", "Sign up", "press"), title="Garden letter")
+    t = pilot.Task("sign up for the letter here with mehul@example.com", Script(PLAN("Click the Sign up button", "Enter mehul@example.com in the address field", "Press Sign up"), {}, {"parts": [{"part": "sign up", "proof": "Thank you", "done": True}]}), "m", "", screen=w)
+    ev = asyncio.run(_all(t))
+    assert w.did == [("write", "Your e-mail address", "mehul@example.com")] and ev[-1]["kind"] == "approve"
+
+
+async def _all(t):
+    return [e async for e in t.run()]
+
+
+def test_a_button_that_wanted_something_first_is_not_done():
+    w = Letter(("entry", "Your e-mail address", "write"), ("button", "Join", "press"), title="Garden letter")
+    t = pilot.Task("join the letter here with mehul@example.com", Script({}), "m", "", screen=w)
+    t.steps, t.log = ["Press Join"], []
+    t.view = asyncio.run(t._look())
+    asyncio.run(t._do({"action": "press", "id": 2, "part": True, "step_complete": False}))
+    assert t.unmet and "once more" in t._surely_missing()                                  # never called done like this
+    asyncio.run(t._do({"action": "write", "id": 1, "text": "mehul@example.com", "part": True}))
+    assert ("press", "button", "Join", None) not in t.did                                   # now it may be pressed again
+    asyncio.run(t._do({"action": "press", "id": 2, "part": True, "step_complete": False}))
+    assert not t.unmet and t._surely_missing() == ""
+
+
+@pytest.mark.parametrize("said,wants", [("Please write your address", True), ("Please fill in both places", True), ("Enter an amount first", True), ("This field is required", True), ("Your name can't be empty", True),
+    ("Jammu to Delhi: first train 06:15, second train 09:40", False), ("Thank you, you are on the list", False), ("Please wait", False), ("Please check your inbox", False), ("First prize: a bicycle", False)])
+def test_when_a_page_asks_for_something_first(said, wants):
+    assert bool(pilot._WANTS_FIRST.search(said)) == wants

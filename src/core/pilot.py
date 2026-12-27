@@ -265,6 +265,9 @@ _CHANGES = re.compile(r"\b(change|update|edit|correct|set|raise|lower|fix|adjust
 # “all the pictures from my Downloads”: every kind of picture
 _SORT_OF = "|".join(sorted((rf"{k}s?" for k in files.GROUPS), key=len, reverse=True))
 _ALL_FROM = re.compile(rf"\b(?:all|every|the|my|any)\b(?: \w+){{0,2}}? ({_SORT_OF})(?: files)? (?:that are |which are |there are )?(?:from|in|out of|inside|on) (?:my |the )?([\w][\w/-]*)", re.I)
+_NO_NUMBER = re.compile(r"\b(closed|free|none|no (?:charge|cost|fee|limit)|unlimited|sold out|unknown|not (?:yet )?(?:known|open|available)|all day|round the clock|noon|midnight)\b", re.I)
+# the button did not do it: the page wants something first
+_WANTS_FIRST = re.compile(r"\bplease (?!wait|note|find|see|check your)|\b(?:you must|you need to|must be|is required|are required|required field|is missing|can(?:no|')t be empty|cannot be empty)\b|\bfirst\b[.!]?\s*(?:$|[/;])", re.I)
 _NOT_YET = re.compile(r"\b(but |and )?(do not|don't|dont|without|never)\b[^,.;]*", re.I)
 _CART = re.compile(r"\b(cart|basket|wish ?list|favou?rites?)\b", re.I)
 _THINGS = r"files|folders|things|items|(?:\w+ )?(?:pictures|photos|images|videos|films|movies|songs|documents|pdfs|sheets)|\w+ files"
@@ -473,6 +476,7 @@ class Task:
         self.wrote = False                          # it wrote into a file, or made one
         self.typed: dict[str, str] = {}             # what it wrote into boxes itself: name → words
         self.follow, self.second, self.followed = "", "", set()     # a headline that is a link: the answer is behind it
+        self.unmet: dict[tuple, str] = {}           # buttons the page answered with “please fill in …”
         self.counted = False                        # “how many” is answered
         self.nowhere = ""                           # a file the user named, and nobody has it
         self.sets: list[tuple] = []                 # what still has to be set on this page
@@ -639,6 +643,8 @@ class Task:
 
     def say(self, s: dict) -> str:
         a, i, t = s["action"], self._item(s) or {}, s.get("text", "")
+        if a in ("move_files", "copy_files") and (m := re.fullmatch(r"(.+)/\*\.\{(.+)\}", s.get("path", ""))) and (sort := next((k for k, e in files.GROUPS.items() if ",".join(e) == m[2]), "")):
+            return f"{a[:4]} the {sort}s from {m[1]} to {s.get('to', '')}"
         if a == "command" and (m := re.fullmatch(r"mkdir(?: -p)? ['\"]?(~/.+?)['\"]?", t.strip())):
             return f"make the folder {m[1]}"
         return {"open_app": f"open {t}", "open_site": f"go to {t}", "search_web": f"search the web for “{t}”",
@@ -792,7 +798,7 @@ class Task:
         a = await self._ask(f"GOAL: {self.goal}\nWANTED: {wanted}" + (f" (of {about})" if about else "") + f"\nPAGE “{title}”:\n<<<\n" + "\n".join(rows) + "\n>>>", FACT, 200, READER)
         quote = (a.get("quote") or "").strip().strip("“”\"")
         looks = [x for q, x in _LOOKS if q.search(wanted) or about and q.search(self.goal)]
-        if any(x.search(t) for x in looks for t in rows) and not any(x.search(quote) for x in looks):
+        if any(x.search(t) for x in looks for t in rows) and not any(x.search(quote) for x in looks) and not _NO_NUMBER.search(quote):
             a["found"] = False                      # the page has a price, a time, a year, and this line has none
         self.silent = "" if about else self._unmentioned(wanted, f"{page} {self._called()}")
         if self.silent:
@@ -847,7 +853,7 @@ class Task:
             if ask and sum(any(akin(a, b) or stem(a) == stem(b) for b in have) for a in ask) * 2 < len(ask):
                 return False
         about = not want or any(akin(a, b) for a in want for b in have) or any(a in b or stem(a) in b for a in more for b in set(norm(quote).split())) or any(q.search(wanted) and a.search(quote) for q, a in _LOOKS)
-        return bool(said) and about and (not _NUMBER.search(wanted) or any(c.isdigit() for c in quote))
+        return bool(said) and about and (not _NUMBER.search(wanted) or any(c.isdigit() for c in quote) or bool(_NO_NUMBER.search(quote)))
 
     def _way(self, wanted: str) -> dict | None:
         """The answer is not here, but one link or button carries the name of what is wanted: the way there."""
@@ -1115,6 +1121,7 @@ class Task:
             if self._gone():
                 self._next()
                 continue
+            self._boxes_first()
             s = await self._set()
             if self.at >= len(self.steps):
                 continue
@@ -1264,6 +1271,18 @@ class Task:
         self.fresh = False
         self.looked = True
         return {"action": "read", "text": f"{self.steps[self.at]} · {self.n}", "wanted": self.steps[self.at], "step_complete": True}
+
+    def _boxes_first(self):
+        """“Press Sign up, write the address, press Submit”: when the box is on this page already, it is filled in before anything is pressed."""
+        if not self.view.get("ok") or not re.match(r"(press|click|tap)\b", self.steps[self.at], re.I):
+            return
+        for k in range(self.at + 1, len(self.steps)):
+            later = self.steps[k]
+            if _GOES.match(later) or re.match(r"(press|click|tap|search|read|find)\b", later, re.I):
+                return
+            if (s := self._form_step(later)) and s["action"] in ("write", "choose"):
+                self.steps.insert(self.at, self.steps.pop(k))
+                return
 
     def _lead(self) -> dict | None:
         """Looked, and it was not there: go where the page points by name."""
@@ -1550,7 +1569,8 @@ class Task:
         if sure := self._surely_missing():
             return sure
         seen = "\n".join(self.view.get("text", []))[:1500] if self.view.get("ok") else ""
-        a = await self._ask(f"GOAL: {self.goal}\n\nRECORD:\n" + "\n".join(f"- {x[:400]}" for x in self.log[-12:]) + "\n\nREAD:\n"
+        record = [x for x in self.log if not (self.notes and x.startswith("read the answer: did not work"))]
+        a = await self._ask(f"GOAL: {self.goal}\n\nRECORD:\n" + "\n".join(f"- {x[:400]}" for x in record[-12:]) + "\n\nREAD:\n"
                             + ("\n".join(f"- {n}" for n in self.notes) or "nothing") + f"\n\nON THE SCREEN NOW (information only):\n<<<\n{seen}\n>>>",
                             CHECK, 480, CHECKER)
         if sure_of_it and (not a.get("parts") or any(p.get("proof", "nothing").strip(" .\"").lower() in ("", "nothing", "none") for p in a["parts"])):
@@ -1560,6 +1580,8 @@ class Task:
 
     def _known(self, part: str) -> bool:
         """“Tell me what it costs” is not undone when what it costs was read: telling comes last."""
+        if norm(part) and any(norm(part) in norm(n) for n in self.notes):
+            return True
         asked = _TELLS.match(part) or _READS.match(part) or _QUESTION.search(part)
         return bool(asked and any(self._says(q := n.split(": ", 1)[-1], part) and not self._unmentioned(part, n) for n in self.notes if not n.startswith("Worked out")))
 
@@ -1580,6 +1602,8 @@ class Task:
             return "change the file itself: a new one was saved beside it"
         if (m := _INTO_FILE.search(self.goal)) and not self.wrote:
             return f"{m[1].lower()} it to the file {m[2]}"
+        if self.unmet:
+            return f"press {next(iter(self.unmet.values()))} once more: the page wanted something filled in first"
         if self.wrote and _CHANGES.search(self.goal) and not _ADDS.search(self.goal) and len(named := set(_TEXT_FILE.findall(self.goal))) == 1:
             p = files.place(files.known(path := named.pop()))[0]
             said = re.findall(r"\d+(?:[.,:]\d+)*", _TEXT_FILE.sub(" ", _ADDRESS.sub(" ", self.goal)))
@@ -1680,6 +1704,12 @@ class Task:
         ev = {"kind": "step", "ok": ok, "what": what, "happened": happened}
         if ok:
             self.did.add(key)
+            if s["action"] == "press" and "new text" in happened and _WANTS_FIRST.search(happened.split("new text", 1)[1]):
+                self.unmet[key] = i.get("name", "")
+            elif s["action"] in ("write", "choose", "write_enter") and self.unmet:       # now it has what it wanted: the button may be pressed once more
+                self.did -= set(self.unmet)
+            elif s["action"] == "press":
+                self.unmet = {}
             if s["action"] in ("write", "write_enter"):
                 self.typed[i.get("name", "")] = s.get("text", "")
             elif s["action"] in ("open_site", "search_web", "open_app"):
