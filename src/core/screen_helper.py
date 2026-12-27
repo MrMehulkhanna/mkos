@@ -116,6 +116,20 @@ def flat(x, depth=0):
         return ""
 
 
+def options(x):
+    """The choices of a drop-down list: its own children, or those of the list inside it."""
+    out, todo = [], [x]
+    while todo and len(out) < 40:
+        n = todo.pop(0)
+        for k in range(min(n.get_child_count(), 60)):
+            c = n.get_child_at_index(k)
+            if c and c.get_role_name() in ("menu item", "list item", "option"):
+                out.append((clean(c.get_name(), 60), c))
+            elif c and c.get_role_name() in ("menu", "list", "list box", "window"):
+                todo.append(c)
+    return out
+
+
 def look(pid=None, title="", app="", words=(), limit=45, room=3000):
     items.clear()
     hit = find(pid, title, app)
@@ -180,6 +194,8 @@ def look(pid=None, title="", app="", words=(), limit=45, room=3000):
         e = {"id": num, "role": role, "name": name, "kind": kind}
         if kind == "write":
             e["value"] = content(x)
+        if role == "combo box" and kind == "press" and (every := options(x)):
+            e.update(kind="choose", options=[o for o, _ in every], value=next((o for o, c in every if has(c.get_state_set(), S.SELECTED)), ""))
         if role in ("check box", "toggle button", "switch", "radio button", "check menu item"):
             e["on"] = has(st, S.CHECKED) or has(st, S.PRESSED)
         if has(st, S.FOCUSED):
@@ -291,7 +307,22 @@ def write(num, text, enter=False):
     return {"ok": ok, "value": got[:80]} if ok else {"ok": False, "error": "the text did not arrive", "value": got[:80]}
 
 
-OPS = {"look": look, "press": press, "write": write,
+def choose(num, text):
+    """Pick an entry of a drop-down list, without opening it."""
+    x, role, name, kind = items[num]
+    every = options(x)
+    hit = next((c for o, c in every if o.lower() == text.lower()), None) or next((c for o, c in every if text.lower() in o.lower()), None)
+    if not hit:
+        return {"ok": False, "error": "it offers: " + ", ".join(o for o, _ in every)}
+    act = hit.get_action_iface()
+    if not act or not Atspi.Action.do_action(act, 0):
+        return {"ok": False, "error": "that entry cannot be picked"}
+    time.sleep(0.3)
+    now = next((o for o, c in options(x) if has(c.get_state_set(), S.SELECTED)), "")
+    return {"ok": now.lower() == clean(hit.get_name(), 60).lower(), "value": now, "error": f"it still says {now}"}
+
+
+OPS = {"look": look, "press": press, "write": write, "choose": choose,
        "key": lambda name: {"ok": key(name)},
        "windows": lambda: {"ok": True, "windows": [[a.get_name() or "", a.get_process_id(), clean(w.get_name(), 100)] for a, w in windows()]}}
 

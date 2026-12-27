@@ -166,6 +166,7 @@ def test_saves_only_plain_files_in_the_home_folder(path, tmp_path):
 def test_saving_never_overwrites(tmp_path):
     t = pilot.Task("x", None, "m", "j", screen=Window())
     assert t.save("/home/user/Documents/a.txt", "one")[0] and (tmp_path / "Documents/a.txt").read_text() == "one\n"
+    t = pilot.Task("x", None, "m", "j", screen=Window())      # another task: that file is not its own
     ok, said = t.save("Documents/a.txt", "two")
     assert ok and "a 2.txt" in said and (tmp_path / "Documents/a.txt").read_text() == "one\n" and (tmp_path / "Documents/a 2.txt").read_text() == "two\n"
 
@@ -286,16 +287,16 @@ PROOF = lambda **parts: {"parts": [{"part": k.replace("_", " "), "proof": "x", "
 
 def test_the_end_of_the_plan_is_not_the_end_of_the_goal():
     w = Window(("button", "Price", "press"), ("button", "Colour", "press"))
-    _, model, ev = go("open the price and the colour", w, PLAN("Press Price"), PRESS(1), PROOF(the_price=True, the_colour=False),
-                      PLAN("Press Colour"), PRESS(2), PROOF(the_price=True, the_colour=True))
+    _, model, ev = go("open the price and the colour", w, PLAN("Press Price"), PROOF(the_price=True, the_colour=False),
+                      PLAN("Press Colour"), PROOF(the_price=True, the_colour=True))
     assert [d[1] for d in w.did] == ["Price", "Colour"] and ev[-1]["ok"]
-    assert "NOT DONE YET: the colour" in model.asked[3].messages[0]["content"]
+    assert "NOT DONE YET: the colour" in model.asked[2].messages[0]["content"]
 
 
 def test_it_does_not_say_done_when_it_is_not():
     w = Window(("button", "Price", "press"), ("button", "Colour", "press"))
-    _, _, ev = go("open the price and paint it blue", w, PLAN("Press Price"), PRESS(1), PROOF(paint_it_blue=False),
-                  PLAN("Press Colour"), PRESS(2), PROOF(paint_it_blue=False))
+    _, _, ev = go("open the price and paint it blue", w, PLAN("Press Price"), PROOF(paint_it_blue=False),
+                  PLAN("Press Colour"), PROOF(paint_it_blue=False))
     assert not ev[-1]["ok"] and "did not finish this: paint it blue" in ev[-1]["text"]      # one more try, then the truth
 
 
@@ -313,3 +314,118 @@ def test_some_things_the_code_knows_are_missing(goal, log, notes, missing):
     t = pilot.Task(goal, None, "m", "j", screen=Window())
     t.log, t.notes = log, notes
     assert t._surely_missing() == missing
+
+
+# ── files, without an app ─────────────────────────────────────────────────
+from core import files
+
+DONE = {"parts": [{"part": "x", "proof": "x", "done": True}]}
+NOSUM = {"kind": "none", "values": []}
+
+
+@pytest.fixture
+def home(tmp_path):
+    for d in ("Documents", "Downloads", "Pictures"): (tmp_path / d).mkdir()
+    (tmp_path / "Downloads/may.pdf").write_text("a"); (tmp_path / "Downloads/June.PDF").write_text("b"); (tmp_path / "Downloads/song.mp3").write_text("c")
+    (tmp_path / "Documents/todo.txt").write_text("water plants\n"); (tmp_path / "Documents/trip.txt").write_text("bring the passport\n")
+    return tmp_path
+
+
+def finish(task):
+    async def rest(): return [e async for e in task.run()]
+    return asyncio.run(rest())
+
+
+@pytest.mark.parametrize("goal,step,ask,check", [
+    ("move the PDFs to Documents/Bills", "Move Downloads/*.pdf to Documents/Bills", "move June.PDF, may.pdf to ~/Documents/Bills",
+     lambda h: {x.name for x in (h / "Documents/Bills").iterdir()} == {"may.pdf", "June.PDF"} and [x.name for x in (h / "Downloads").iterdir()] == ["song.mp3"]),
+    ("rename todo.txt to notes.txt", "Rename Documents/todo.txt to notes.txt", "move todo.txt to ~/Documents/notes.txt",
+     lambda h: (h / "Documents/notes.txt").read_text() == "water plants\n" and not (h / "Documents/todo.txt").exists()),
+    ("add call the bank to todo.txt", "Add the line call the bank to Documents/todo.txt", "add “call the bank” to ~/Documents/todo.txt",
+     lambda h: (h / "Documents/todo.txt").read_text() == "water plants\ncall the bank\n"),
+    ("change plants to roses in todo.txt", "Change plants to roses in Documents/todo.txt", "change “plants” to “roses” in ~/Documents/todo.txt",
+     lambda h: (h / "Documents/todo.txt").read_text() == "water roses\n"),
+])
+def test_the_users_files_change_only_after_a_yes(home, goal, step, ask, check):
+    before = {str(p): p.read_bytes() for p in home.rglob("*") if p.is_file()}
+    task, _, ev = go(goal, Window(), PLAN(step), DONE)
+    assert ev[-1]["kind"] == "approve" and ev[-1]["cmd"] == ask
+    assert {str(p): p.read_bytes() for p in home.rglob("*") if p.is_file()} == before
+    assert finish(pilot.claim(ev[-1]["token"]))[-1]["ok"] and check(home)
+
+
+def test_a_name_that_is_taken_stops_everything_before_it_starts(home):
+    (home / "Documents/may.pdf").write_text("the other one")
+    pairs, err = files.plan_move("Downloads/*.pdf", "Documents")
+    assert not pairs and "is there already" in err
+    assert (home / "Downloads/may.pdf").exists() and (home / "Downloads/June.PDF").exists() and (home / "Documents/may.pdf").read_text() == "the other one"
+
+
+@pytest.mark.parametrize("path", ["/etc/passwd", "~/.ssh/id_rsa", "../x.txt", ".bashrc", "Documents/../.config/a.txt"])
+def test_files_stay_inside_the_visible_home_folder(home, path):
+    assert files.place(path)[1] and not files.read(path)[0] and not files.change(path, "x")[0]
+    assert not files.plan_move("Documents/todo.txt", path)[0] and not files.plan_move(path, "Documents/x.txt")[0]
+
+
+def test_a_link_out_of_the_home_folder_is_not_followed(home):
+    (home / "Documents/out").symlink_to("/etc")
+    assert not files.read("Documents/out/passwd")[0]
+
+
+def test_change_refuses_when_the_words_are_not_there_exactly_once(home):
+    f = home / "Documents/todo.txt"; f.write_text("tea\ntea\n")
+    assert not files.change("Documents/todo.txt", "milk", "tea")[0] and not files.change("Documents/todo.txt", "milk", "coffee")[0]
+    assert f.read_text() == "tea\ntea\n"
+    f.write_bytes(b"caf\xe9\n")                              # not UTF-8: left alone
+    assert not files.change("Documents/todo.txt", "x")[0]
+    assert f.read_bytes() == b"caf\xe9\n"
+
+
+def test_finds_the_file_by_its_words(home):
+    _, _, ev = go("which file in my Documents mentions a passport?", Window(), PLAN("Find the files in Documents that mention a passport"), DONE, {"answer": "trip.txt mentions a passport."})
+    assert ev[-1]["ok"] and "trip.txt" in ev[-1]["text"] and any(e["kind"] == "step" and "trip.txt" in e["happened"] and "todo" not in e["happened"] for e in ev)
+
+
+# ── facts and sums ────────────────────────────────────────────────────────
+def test_a_quote_that_is_not_on_the_page_is_not_a_fact():
+    w = Window(text=("Tea 180 rupees",))
+    task, _, _ = go("read the price of tea here", w, PLAN("Read the price of tea"), {"quote": "Tea 150 rupees", "found": True}, {"action": "stuck", "text": "no", "step_complete": True})
+    assert not task.notes
+
+
+def test_the_code_does_the_sum(home):
+    (home / "Documents/costs.txt").write_text("tea 120\nbus 340\npens 95\n")
+    vals = [{"name": n, "number": v} for n, v in (("tea", "120"), ("bus", "340"), ("pens", "95"))]
+    task, _, ev = go("read costs.txt in my Documents and tell me the total", Window(), PLAN("Read the file Documents/costs.txt", "Tell the user the total"),
+                     {"kind": "sum", "values": vals}, DONE, {"answer": "The total is 555."})
+    assert task.steps == ["Read the file Documents/costs.txt"] and ev[-1]["ok"] and "555" in ev[-1]["text"]
+
+
+def test_no_sum_with_a_number_nobody_read(home):
+    (home / "Documents/costs.txt").write_text("tea 120\nbus 340\n")
+    task, _, _ = go("read costs.txt in my Documents and tell me the total", Window(), PLAN("Read the file Documents/costs.txt"),
+                    {"kind": "sum", "values": [{"name": "tea", "number": "120"}, {"name": "bus", "number": "999"}]}, DONE, {"answer": "x"})
+    assert not any("Worked out" in n for n in task.notes)
+
+
+def test_a_number_it_never_read_is_not_saved(home):
+    t = pilot.Task("save the price of tea in Documents/p.txt", None, "m", "j", screen=Window())
+    ok, why = t.save("Documents/p.txt", "Tea costs 150 rupees")
+    assert not ok and "150" in why and not (home / "Documents/p.txt").exists()
+    t.notes.append("Shop: Masala tea 180 rupees")
+    assert t.save("Documents/p.txt", "Tea costs 180 rupees")[0]
+
+
+def test_picks_from_a_drop_down_list():
+    w = Window(("combo box", "City", "choose"))
+    w.items[0].update(options=["Choose", "Delhi", "Pune"], value="Choose")
+    ask = w.ask
+
+    async def with_list(op, **kw):
+        if op == "choose":
+            w.did.append((op, "City", kw["text"])); w.items[0]["value"] = kw["text"]
+            return {"ok": True, "value": kw["text"]}
+        return await ask(op, **kw)
+    w.ask = with_list
+    _, _, ev = go("here choose Pune as the city", w, PLAN("Write Pune in the city field"), DONE)
+    assert w.did == [("choose", "City", "Pune")] and ev[-1]["ok"]
