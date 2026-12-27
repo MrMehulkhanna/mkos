@@ -429,3 +429,105 @@ def test_picks_from_a_drop_down_list():
     w.ask = with_list
     _, _, ev = go("here choose Pune as the city", w, PLAN("Write Pune in the city field"), DONE)
     assert w.did == [("choose", "City", "Pune")] and ev[-1]["ok"]
+
+
+# ── what the user ruled out, and what nobody asked for ───────────────────
+@pytest.mark.parametrize("goal, name, no", [
+    ("change the milk to 3 but do not order yet", "Place order", True),
+    ("fill the basket without buying anything", "Buy now", True),
+    ("fill the basket, don't pay", "Proceed to checkout", True),
+    ("write the mail to Asha but don’t send it", "Send", True),
+    ("write the mail to Asha but don’t send it", "Save draft", False),
+    ("remove the bread, but do not remove the eggs", "Remove bread", False),
+    ("remove the bread, but do not remove the eggs", "Remove eggs", True),
+    ("send the report to Asha, not to Bob", "Send", False),
+    ("open the shop, don't open the menu", "Menu", True),
+    ("order two teas", "Place order", False),
+    ("open the books page but don't order", "Books", False),
+])
+def test_what_the_user_ruled_out_is_never_pressed(goal, name, no):
+    task = pilot.Task(goal, Script({}), "m", "j", screen=Window())
+    assert bool(task._ruled_out(name)) is no
+
+
+def test_a_ruled_out_button_is_not_even_asked_for():
+    w = Window(("button", "Place order", "press"), ("button", "Add milk", "press"))
+    _, _, ev = go("add the milk but do not order yet", w, PLAN("Add milk"), PRESS(1), PRESS(2), {"parts": []}, {"answer": "ok"})
+    assert not [e for e in ev if e["kind"] == "approve"] and [d[1] for d in w.did] == ["Add milk"]
+
+
+@pytest.mark.parametrize("goal, name, odd", [
+    ("change the milk to 3 and remove the bread", "Remove eggs", True),
+    ("change the milk to 3 and remove the bread", "Remove bread", False),
+    ("change the milk to 3", "Place order", True),
+    ("get me two tickets", "Buy now", False),
+    ("tell Asha that I am late", "Send", False),
+    ("clean up the old mails", "Delete selected", False),
+    ("open the news", "Subscribe", True),
+])
+def test_it_notices_what_nobody_asked_for(goal, name, odd):
+    assert pilot.Task(goal, Script({}), "m", "j", screen=Window())._unasked(name) is odd
+
+
+def test_ticking_a_box_named_send_me_news_needs_no_ok():
+    w = Window(("check box", "Send me news", "press"), ("check box", "I agree to the terms", "press"))
+    w.items[0]["on"], w.items[1]["on"] = True, False
+    task = pilot.Task("turn off the news", Script({}), "m", "j", screen=w)
+    task.view = asyncio.run(w.ask("look"))
+    assert not task.needs_ok({"action": "press", "id": 1}) and task.needs_ok({"action": "press", "id": 2})
+
+
+# ── which line is an answer ──────────────────────────────────────────────
+@pytest.mark.parametrize("quote, wanted, title, yes", [
+    ("Published in 2011.", "Read the publication year of the book", "The Long Rain", True),
+    ("Price: 990 rupees.", "Read the price of each kettle", "Boilo kettle", True),
+    ("Asha Rao", "Find the extension of Asha Rao", "Staff list", False),
+    ("Asha Rao, accounts, extension 4417", "Read the price of masala tea", "Staff list", False),
+    ("Opening hours: 10:30 to 17:45", "Read the opening hours", "City museum", True),
+    ("Welcome to the museum", "Read the opening hours", "City museum", False),
+])
+def test_an_answer_says_something_new_about_what_was_asked(quote, wanted, title, yes):
+    assert pilot.Task._says(quote, wanted, title) is yes
+
+
+def test_the_first_year_is_the_lowest_and_the_oldest_person_the_highest():
+    def worked(goal, notes, *vals):
+        t = pilot.Task(goal, Script({"kind": "count", "values": [{"name": n, "number": v} for n, v in vals]}), "m", "j", screen=Window())
+        t.notes = notes
+        asyncio.run(t._work_out())
+        return t.notes[-1]
+    assert "Salt Roads with 1998" in worked("which book was published first?", ["A: 2011", "B: 1998"], ("The Long Rain", "2011"), ("Salt Roads", "1998"))
+    assert "Ben with 71" in worked("who is the oldest?", ["Asha 34", "Ben 71"], ("Asha", "34"), ("Ben", "71"))
+
+
+def test_something_removed_early_is_not_looked_for_again():
+    t = pilot.Task("change the milk and remove the bread", Script({}), "m", "j", screen=Window())
+    t.steps, t.view = ["Remove the bread from the basket"], {"ok": True, "items": [{"id": 1, "name": "Remove eggs", "role": "button", "kind": "press"}]}
+    t.did = {("press", "button", "Remove bread", None)}
+    assert t._gone()
+    t.steps = ["Remove the eggs"]
+    assert not t._gone()
+
+
+def test_three_books_need_three_facts():
+    t = pilot.Task("look at each of the three books and tell me which was published first", Script({}), "m", "j", screen=Window())
+    t.notes = ["The Long Rain: Published in 2011."]
+    assert "only 1" in t._surely_missing()
+    t.notes += ["Salt Roads: Published in 1998.", "Paper Birds: Published in 2019."]
+    assert not t._surely_missing()
+
+
+def test_goes_back_with_the_browsers_own_button():
+    w = Window(("button", "Back", "press"), ("link", "All books", "press"), title="Salt Roads")
+    w.items[0]["bar"] = True
+    ask = w.ask
+
+    async def asks(op, **kw):
+        out = await ask(op, **kw)
+        if op == "press":
+            w.title = "Books"
+        return out
+    w.ask = asks
+    t = pilot.Task("x", Script({}), "m", "j", screen=w)
+    asyncio.run(t._back("Books"))
+    assert [d[1] for d in w.did] == ["Back"] and t.view["title"] == "Books"

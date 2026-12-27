@@ -24,7 +24,7 @@ SETS = {
             "model": ("unsloth/FLUX.2-klein-4B-GGUF", "flux-2-klein-4b-Q4_K_M.gguf", "making/picture/flux-2-klein-4b-Q4_K_M.gguf", 2.6),
             # reads the sentence; also a chat model of its own, so it lives with those
             "text": ("Qwen/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", "qwen3-4b/Qwen3-4B-Q4_K_M.gguf", 2.5),
-            "vae": ("Comfy-Org/flux2-klein-4B", "split_files/vae/flux2-vae.safetensors", "making/picture/flux2-vae.safetensors", 0.34),
+            "vae": ("Comfy-Org/Flux-2-Klein-4B", "split_files/vae/flux2-vae.safetensors", "making/picture/flux2-vae.safetensors", 0.34),
         },
     },
     "make-videos": {

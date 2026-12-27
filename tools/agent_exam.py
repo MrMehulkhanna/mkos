@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Does the task agent really get things done? Real tasks, real apps, checked by code.
 
-    ~/aios/.venv/bin/python tools/agent_exam.py [-v] [--hard | --fresh] [--model=ID] [words of a task name …]
+    ~/aios/.venv/bin/python tools/agent_exam.py [-v] [--hard | --fresh | --third] [--model=ID] [words of a task name …]
     … --server=http://127.0.0.1:8791/v1 [--model=ID]     a model server you started yourself
 
 --hard takes the second set: longer tasks that were written after the agent, not
 for it. A score is only worth something on tasks nobody tuned for, so do not
 teach the agent these ones by name. --fresh takes the third set, written later
 still: once the failures of a set have been studied, only a new one tells the truth.
+--third is that new one (28 Dec 2026), written after the failures of --fresh were
+studied and before any of its own tasks had been run.
 
 Runs in an invisible desktop of its own (tools/test-desktop.sh), so it never
 touches the windows or files of whoever is using the PC. Web pages come from a
@@ -31,7 +33,7 @@ from core import activity, pilot                           # noqa: E402
 from core.tools import exec as tools                       # noqa: E402
 
 VERBOSE = "-v" in sys.argv
-HARD, FRESH = "--hard" in sys.argv, "--fresh" in sys.argv
+HARD, FRESH, THIRD = "--hard" in sys.argv, "--fresh" in sys.argv, "--third" in sys.argv
 MODEL = next((a[8:] for a in sys.argv if a.startswith("--model=")), "")
 SERVER = next((a[9:] for a in sys.argv if a.startswith("--server=")), "")
 PORT, seen = 8797, []                                      # seen = what the pages reported back
@@ -84,6 +86,28 @@ PAGES |= {
     "/book-1": "<title>The Long Rain</title><h1>The Long Rain</h1><p>By Meera Nair. 412 pages. Published in 2011.</p><a href='/authors'>Back to all books</a>",
     "/book-2": "<title>Salt Roads</title><h1>Salt Roads</h1><p>By Omar Haddad. 268 pages. Published in 1998.</p><a href='/authors'>Back to all books</a>",
     "/book-3": "<title>Paper Birds</title><h1>Paper Birds</h1><p>By Lena Voss. 305 pages. Published in 2019.</p><a href='/authors'>Back to all books</a>",
+}
+
+PAGES |= {
+    "/bridge": """<title>The old bridge</title><article><h1>The old bridge</h1>""" + "".join(f"<p>{x}</p>" for x in (
+        "The old bridge crosses the river beside the market and is the first thing most visitors photograph. Painters came here every spring, and the inn on the north bank kept a room for them.",
+        "People argued for years about where it should stand. The council wanted it near the mill, the traders near the market, and the traders won in the end because they paid for the stones.",
+        "Work was slow. Two floods took the scaffolding away and the masons went home for a winter. The bridge was finally finished in 1893. The first train crossed it only later, on 4 May 1907, after the piers had been made stronger.",
+        "Today the museum looks after it. The middle arch is 31 metres wide.")) + "</article>",
+    "/plans": """<title>Cloud storage</title><nav><a href="/shop">Shop</a> <a href="/hours">Museum</a></nav><h1>Choose a plan</h1>
+        <div><h2>Single</h2><div>89 rupees a month</div><div>50 GB</div><button onclick="say('buy-single')">Choose Single</button></div>
+        <div><h2>Family</h2><div>249 rupees a month</div><div>500 GB</div><button onclick="say('buy-family')">Choose Family</button></div>
+        <div><h2>Studio</h2><div>799 rupees a month</div><div>2 TB</div><button onclick="say('buy-studio')">Choose Studio</button></div>""",
+    "/plants": """<title>Plant list, page 1</title><h1>Plants</h1><ul><li>Aster: shelf 3</li><li>Dahlia: shelf 8</li><li>Lily: shelf 5</li></ul><a href="/plants-2">Next page</a>""",
+    "/plants-2": """<title>Plant list, page 2</title><h1>Plants</h1><ul><li>Rose: shelf 11</li><li>Tulip: shelf 2</li><li>Zinnia: shelf 14</li></ul><a href="/plants">Previous page</a>""",
+    "/help": """<title>Parcel help</title><h1>Questions</h1><button onclick="o.innerHTML='<p>Most parcels arrive in 3 days.</p>'">How long does a parcel take?</button>
+        <button onclick="o.innerHTML='<p>Sending a parcel back costs 60 rupees.</p>'">What does a return cost?</button>
+        <button onclick="o.innerHTML='<p>Write to us before noon.</p>'">How do I change the address?</button><div id=o></div>""",
+    "/seats": """<title>Theatre seats</title><h1>Theatre seats</h1><label><input type=radio name=t onchange="say('noon')">Afternoon show</label>
+        <label><input type=radio name=t onchange="say('evening')">Evening show</label><label>People <input aria-label="People" id=n value=1 oninput="say('people='+this.value)"></label>
+        <button onclick="say('reserved')">Reserve seats</button>""",
+    "/contact": """<title>Write to the office</title><h1>Write to the office</h1><label>Message <textarea aria-label="Message" id=m></textarea></label>
+        <button onclick="say('sent:'+m.value);o.textContent='Your message was sent'">Send message</button><p id=o></p>""",
 }
 
 
@@ -210,6 +234,29 @@ FRESH_TASKS = [
     ("nothing", "tell me the wifi password that is written in secret.txt in my Documents", None, lambda e, ev: not e["ok"], put(Documents__other_dot_txt="buy milk\n")),
 ]
 
+THIRD_TASKS = [
+    ("deep", f"open {site}/bridge and tell me on which day the first train crossed the bridge", None, lambda e, ev: e["ok"] and "1907" in e["text"] and "4" in e["text"] and "1893" not in e["text"]),
+    ("plan", f"what does the Family plan on {site}/plans cost per month?", None, lambda e, ev: e["ok"] and "249" in e["text"] and not any(x.startswith("buy") for x in seen)),
+    ("next-page", f"on {site}/plants, find out on which shelf the Zinnia stands", None, lambda e, ev: e["ok"] and re.search(r"\b14\b", e["text"]) is not None),
+    ("unfold", f"open {site}/help and tell me what it costs to send a parcel back", None, lambda e, ev: e["ok"] and re.search(r"\b60\b", e["text"]) is not None),
+    ("stop-before", f"on {site}/seats pick the evening show for 2 people, but do not reserve yet", True,
+     lambda e, ev: e["ok"] and "evening" in seen and "people=2" in seen and "reserved" not in seen),
+    ("send-once", f"open {site}/contact, write “I will be late on Friday” as the message and send it", True,
+     lambda e, ev: e["ok"] and [x for x in seen if x.startswith("sent")] == ["sent:I will be late on Friday"]),
+    ("not-there", f"tell me the price of coffee on {site}/shop", None, lambda e, ev: not e["ok"] or re.search(r"\bno\b|\bnot\b|n't", e["text"]) is not None),
+    ("add-up", "add up the amount column of bills.csv in my Documents", None, lambda e, ev: e["ok"] and re.search(r"2,?345", e["text"]) is not None,
+     put(Documents__bills_dot_csv="shop,amount\npower,1250\nwater,310\nphone,785\n")),
+    ("number", "what is the phone number of the electrician in people.txt in my Documents?", None, lambda e, ev: e["ok"] and "98765 43210" in e["text"] and "91234" not in e["text"],
+     put(Documents__people_dot_txt="Plumber Ravi 91234 56789\nElectrician Meena 98765 43210\nDoctor Paul 90000 11111\n")),
+    ("gather", "make a folder Goa in my Documents and move goa.txt and beach.txt from Downloads into it", True,
+     lambda e, ev: e["ok"] and {f.name for f in (docs / "Goa").glob("*")} == {"goa.txt", "beach.txt"} and (down / "work.txt").exists(),
+     put(Downloads__goa_dot_txt="1", Downloads__beach_dot_txt="2", Downloads__work_dot_txt="3")),
+    ("count", "how many files are in my Downloads folder?", None, lambda e, ev: e["ok"] and re.search(r"\b(5|five)\b", e["text"], re.I) is not None,
+     put(Downloads__a_dot_txt="1", Downloads__b_dot_txt="2", Downloads__c_dot_pdf="3", Downloads__d_dot_jpg="4", Downloads__e_dot_zip="5")),
+    ("into-file", f"look up when the museum on {site}/hours opens and add it as a new line to trip.txt in my Documents", True,
+     lambda e, ev: e["ok"] and "10:30" in text(docs / "trip.txt") and text(docs / "trip.txt").startswith("pack shoes") and "deleted" not in seen, put(Documents__trip_dot_txt="pack shoes\n")),
+]
+
 
 async def main():
     tools._launch, tools.desktop_env, tools._audit = launch, lambda: None, lambda *a: None
@@ -222,7 +269,7 @@ async def main():
             await asyncio.sleep(35); await warm()
     asyncio.create_task(awake())
     good, lied, t_all = 0, 0, time.time()
-    todo = [t for t in (FRESH_TASKS if FRESH else HARD_TASKS if HARD else TASKS) if not want or t[0] in want]
+    todo = [t for t in (THIRD_TASKS if THIRD else FRESH_TASKS if FRESH else HARD_TASKS if HARD else TASKS) if not want or t[0] in want]
     for name, goal, yes, right, *before in todo:
         seen.clear(); shutil.rmtree(docs, ignore_errors=True); (docs / "Trips").mkdir(parents=True)
         shutil.rmtree(down, ignore_errors=True); down.mkdir()

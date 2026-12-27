@@ -27,8 +27,15 @@ S = Atspi.StateType
 PRESS = {"button", "push button", "toggle button", "link", "menu item", "check box", "check menu item", "radio button",
          "radio menu item", "page tab", "combo box", "list item", "push button menu", "switch", "tree item", "icon", "menu", "table cell"}
 WRITE = {"entry", "text", "password text", "spin button", "search box", "terminal"}
-BLOCK = {"heading", "paragraph", "list item", "table cell", "caption", "static", "section", "article", "definition", "block quote",
-         "description value"}
+# of a web page: what is part of a line of text, what is a line by itself, and what is a box around things that belong together
+INLINE = {"link", "static", "label", "mark", "emphasis", "strong", "code", "time", "superscript", "subscript", "suggestion", "insertion", "deletion", "content insertion",
+          "content deletion", "image", "icon", "button", "push button", "toggle button", "check box", "radio button", "switch", "combo box", "entry", "spin button",
+          "search box", "password text", "text", "math", "footnote", "list item marker"}
+TEXTUAL = {"heading", "paragraph", "caption", "static", "block quote", "definition", "description value", "description term"}
+CARD = {"section", "article", "list item", "grouping", "panel", "figure"}
+CELLS = {"table cell", "column header", "row header", "table column header", "table row header"}
+MUTE = {"check box", "radio button", "switch", "check menu item", "combo box", "password text"}      # their label says it, or they are listed with what can be used
+LONG, SHORT = 320, 160                                       # the most of a line, and of a box read as one line
 LOADING = re.compile(r"(Waiting for|Connected to|Connecting to|Transferring data|Looking up|Performing a TLS|Read) ")
 # the browser's own bar, as far as a task needs it: the rest only distracts
 BAR = re.compile(r"^(back|forward)\b", re.I)
@@ -95,25 +102,147 @@ def find(pid=None, title="", app=""):
     return best if score >= wanted else None
 
 
-def flat(x, depth=0):
-    """A block's whole text, with the links and bold words inside it in place."""
-    t = x.get_text_iface()
-    if not t:
-        return x.get_name() or ""
+class Part:
+    """One thing of a web page and all in it, fetched once: every question to the browser costs time."""
+    __slots__ = ("x", "role", "st", "name", "own", "kids")
+
+
+def fetch(x, end, depth=0):
+    end["n"] -= 1
+    if end["n"] < 0 or depth > 80 or time.time() > end["t"]:
+        return None
     try:
-        s = Atspi.Text.get_text(t, 0, min(Atspi.Text.get_character_count(t), 1500))
-        if "\ufffc" not in s or depth > 4:
-            return s
-        out, k, kids = [], 0, x.get_child_count()
-        for part in re.split("(\ufffc)", s):
-            if part == "\ufffc":
-                c = x.get_child_at_index(k) if k < min(kids, 60) else None
-                k += 1
-                part = " " + flat(c, depth + 1) + " " if c else " "
-            out.append(part)
-        return "".join(out)
+        p = Part()
+        p.x, p.role, p.st, p.name = x, x.get_role_name(), x.get_state_set(), clean(x.get_name(), 200)
+        t = x.get_text_iface()
+        p.own = Atspi.Text.get_text(t, 0, min(Atspi.Text.get_character_count(t), 8000)) if t else None
+        kids = [] if p.role == "combo box" else [x.get_child_at_index(k) for k in range(min(x.get_child_count(), 250))]
+        p.kids = [c and fetch(c, end, depth + 1) for c in kids]
+        # where the children stand in the text: some browsers count their plain text as children too
+        if p.own and p.own.count("\ufffc") != len(p.kids):
+            p.kids = [c for c in p.kids if not c or c.role != "static"]
+        return p
     except GLib.Error:
+        return None
+
+
+def walk(p):
+    """The text of a part and the things inside it, in the order they are read."""
+    kids = iter(p.kids)
+    for bit in re.split("(\ufffc)", p.own) if p.own and p.own.strip() else ["\ufffc"] * len(p.kids):
+        yield next(kids, None) if bit == "\ufffc" else bit
+
+
+def flat(p, most=2000):
+    """All the words in a part, in one line."""
+    if p.role in MUTE:
         return ""
+    if not p.kids:
+        return p.own if p.own and p.own.strip("\ufffc \n") else p.name if p.own is None else ""
+    out, size = [], 0
+    for bit in walk(p):
+        if bit is None or size > most:
+            continue
+        bit = bit if isinstance(bit, str) else (" {} " if bit.role in INLINE else " · {} · ").format(flat(bit, most - size))
+        size += len(bit)
+        out.append(bit)
+    return re.sub(r"\s*(·\s*)+", " · ", "".join(out)).strip(" ·")
+
+
+_WORD = re.compile(r"\w")
+_END = re.compile(r"[.!?…][”\")\]]*\s+(?=[A-Z“\"(\[])| · ")
+_ABBR = re.compile(r"(?:\b(?:Dr|Mr|Mrs|Ms|St|Prof|No|Rs|vs|etc|Jr|Sr|approx|e\.g|i\.e)|\b[A-Z])\.\s+$")
+
+
+def pieces(s):
+    """A long text in lines of its own sentences."""
+    out, s = [], clean(s, 8000).strip(" ·")
+    while len(s) > LONG:
+        ends = [m.end() for m in _END.finditer(s[:LONG]) if not _ABBR.search(s[:m.end()])]
+        cut = ends[-1] if ends and ends[-1] > 60 else s.rfind(" ", 60, LONG) + 1 or LONG
+        out.append(s[:cut].strip(" ·"))
+        s = s[cut:].strip(" ·")
+    return [*out, s] if len(s) > 1 else out
+
+
+def say(p, reads, heads=()):
+    """The lines of a page: a table row with the names of its columns, a card with all that belongs to it, a paragraph in sentences."""
+    role = p.role
+    if role in MUTE or role in WRITE and has(p.st, S.EDITABLE):
+        return
+    if role in PRESS and role not in ("list item", "table cell", "tree item"):      # its name is among the things to press
+        if len(t := clean(flat(p), 700)) > 70:
+            reads += pieces(t)
+        return
+    if role == "table":
+        heads = []
+    if role in ("table row", "row"):
+        cells = [c for c in p.kids if c and c.role in CELLS]
+        texts = [clean(flat(c, 300), 200) for c in cells]
+        if len(cells) > 1 and max(map(len, texts)) <= 120:
+            if all("header" in c.role for c in cells) and isinstance(heads, list):
+                heads[:] = texts
+            names = heads if len(heads) == len(texts) and heads != texts else [""] * len(texts)
+            reads.append(" · ".join(f"{h}: {t}" if h and h.lower() != t.lower() else t for h, t in zip(names, texts) if t))
+            return
+    words = _WORD.search(p.own or "")                        # a dot before a line says nothing
+    kids = [c for c in p.kids if c]
+    if role != "document web" and (words or role in TEXTUAL or role in CARD and len(kids) > 1 and speaks(p)):
+        most = LONG if all(c.role in INLINE for c in kids) else SHORT
+        whole = clean(flat(p, most + 100), most + 1).lstrip("•◦▪‣ ")
+        if len(whole) <= most:
+            if len(whole) > 1:
+                reads.append(whole)
+            return
+    line = ""
+    for bit in walk(p):
+        if isinstance(bit, str):
+            line += bit
+        elif bit and bit.role in INLINE and (line.strip() or words or role in TEXTUAL):
+            line += f" {flat(bit)} "
+        elif bit:
+            reads += pieces(line)
+            line = ""
+            say(bit, reads, heads)
+    reads += pieces(line)
+
+
+def speaks(p, depth=0):
+    """Does it say anything besides the names of what can be pressed in it?"""
+    return any(c and c.role not in MUTE | WRITE and (c.role not in PRESS or c.role in ("list item", "table cell")) and
+               (bool(_WORD.search(c.own or "")) or depth < 6 and speaks(c, depth + 1)) for c in p.kids)
+
+
+def verbs(x):
+    act = x.get_action_iface()
+    return [(Atspi.Action.get_action_name(act, k) or "").lower() for k in range(Atspi.Action.get_n_actions(act))] if act else []
+
+
+def usable(p, found):
+    """What can be pressed or written in. Lines and cells only if the page made them do something."""
+    role, name = p.role, clean(p.name, 70)
+    if role in WRITE and has(p.st, S.EDITABLE) or role == "password text":
+        found.append((p.x, role, name or clean(p.x.get_description(), 50) or "text box", "secret" if role == "password text" else "write", True, p.st))
+        return
+    if role in PRESS and role not in ("list item", "table cell", "icon", "tree item", "menu"):
+        if name := name or role == "link" and clean(flat(p), 70):
+            found.append((p.x, role, name, "press", True, p.st))
+            if role in ("link", "combo box"):
+                return
+    elif role in ("section", "list item", "table cell", "tree item", "icon", "menu", "image", "static", "paragraph", "heading", "label") and set(verbs(p.x)) & set(VERBS):
+        inner = []
+        for c in p.kids:
+            if c:
+                usable(c, inner)
+        name = name or clean(flat(p, 200), 121)
+        # a box that reacts to a click, but holds buttons of its own or half the page, is no button
+        if not inner and 0 < len(name) <= 120:
+            found.append((p.x, role, name[:70], "press", True, p.st))
+        found += inner
+        return
+    for c in p.kids:
+        if c:
+            usable(c, found)
 
 
 def options(x):
@@ -139,35 +268,29 @@ def look(pid=None, title="", app="", words=(), limit=45, room=3000):
     target["pid"] = a.get_process_id()
     t0, n, found, reads = time.time(), 0, [], []
     page_open = busy = False
-    stack = [(w, False, False)]                              # node, inside a web page, its text was read with a parent's
+    stack = [w]
     while stack and n < 6000 and time.time() - t0 < 4:       # depth first: the order it reads in
-        x, page, told = stack.pop()
+        x = stack.pop()
         n += 1
         try:
             role, st = x.get_role_name(), x.get_state_set()
             shown = has(st, S.SHOWING)
             if role == "document web":
-                if not shown:                                # a tab in the background
-                    continue
-                page = page_open = True
-                busy = busy or has(st, S.BUSY)
-            if x is not w and not has(st, S.VISIBLE) and not page:
+                if shown and (page := fetch(x, end := {"n": 6000, "t": t0 + 4})):       # not a tab in the background
+                    page_open, busy = True, busy or has(st, S.BUSY)
+                    n += 6000 - end["n"]
+                    say(page, reads)
+                    usable(page, found)
+                continue
+            if x is not w and not has(st, S.VISIBLE):
                 continue
             name = clean(x.get_name(), 70)
             write = role in WRITE and has(st, S.EDITABLE) or role == "password text"
-            # a page can be used below the fold too: pressing does not need scrolling there
-            if (shown or page) and write:
-                found.append((x, role, name or clean(x.get_description(), 50) or "text box", "secret" if role == "password text" else "write", page, st))
-            elif (shown or page) and role in PRESS and (name or role == "link" and content(x)):
-                found.append((x, role, name or content(x, 70), "press", page, st))
-            if page and role in BLOCK and not told and not write:
-                own = x.get_text_iface()
-                own = clean(Atspi.Text.get_text(own, 0, 200), 200) if own else ""
-                line = clean(flat(x), 320) if own or role not in ("section", "list item", "table cell") else ""
-                if len(line) > 1:
-                    reads.append(line)
-                    told = True
-            elif not page and shown and role in READ:
+            if shown and write:
+                found.append((x, role, name or clean(x.get_description(), 50) or "text box", "secret" if role == "password text" else "write", False, st))
+            elif shown and role in PRESS and (name or role == "link" and content(x)):
+                found.append((x, role, name or content(x, 70), "press", False, st))
+            if shown and role in READ:
                 line = name or content(x, 140)
                 if line and LOADING.match(line):
                     busy = True
@@ -175,7 +298,7 @@ def look(pid=None, title="", app="", words=(), limit=45, room=3000):
                     reads.append(line)
             kids = x.get_child_count()
             if kids and not (role == "link" and name):
-                stack += reversed([(c, page, told) for c in (x.get_child_at_index(k) for k in range(min(kids, 250))) if c])
+                stack += reversed([c for c in (x.get_child_at_index(k) for k in range(min(kids, 250))) if c])
         except GLib.Error:
             continue
     words = [q.lower() for q in words if len(q) > 2]
@@ -268,8 +391,7 @@ def address(x, role):
 
 def press(num):
     x, role, name, kind = items[num]
-    act = x.get_action_iface()
-    names = [(Atspi.Action.get_action_name(act, k) or "").lower() for k in range(Atspi.Action.get_n_actions(act))] if act else []
+    act, names = x.get_action_iface(), verbs(x)
     # a file or list row is opened with Enter: its own action only selects it
     if role in ("list item", "table cell", "icon", "tree item") and not set(names) & {"press", "click", "jump", "activate", "open"}:
         focus(x)
@@ -286,24 +408,35 @@ def write(num, text, enter=False):
     x, role, name, kind = items[num]
     if kind == "secret" or x.get_role_name() == "password text":
         return {"ok": False, "error": "password field"}
+    want = clean(text, 400)
+    # some boxes add a unit or a dash of their own, but “3” inside “31” is another number
+    fits = lambda got: got == want or len(want) > 3 and want[:60] in got
+
+    def arrived(wait):
+        end = time.time() + wait
+        while not fits(content(x, 400)) and time.time() < end:
+            time.sleep(0.05)
+        return fits(content(x, 400))
     focus(x)
     time.sleep(0.1)
-    e = x.get_editable_text_iface()
+    e, t = x.get_editable_text_iface(), x.get_text_iface()
     if e:
         try:
+            if t and (n := Atspi.Text.get_character_count(t)):   # some put the new text beside the old one
+                Atspi.EditableText.delete_text(e, 0, n)
             Atspi.EditableText.set_text_contents(e, text)
         except GLib.Error:
             pass
-        time.sleep(0.15)
-    if content(x, 400) != clean(text, 400):                  # it did not take, or stands beside what was there: type over it like a person
+    if not (e and arrived(0.4)):                             # it did not take: type over it like a person
         focus(x)
+        time.sleep(0.1)
         if not key("ctrl+a"):
             return {"ok": False, "error": "another window is in front"}
+        time.sleep(0.1)
         subprocess.run(["wtype", "--", text], timeout=20)
-        time.sleep(0.25)
+        arrived(1.5)
     got = content(x, 400)
-    # some boxes add a unit or a dash of their own, but “3” inside “31” is another number
-    ok = got == clean(text, 400) or len(text.strip()) > 3 and clean(text, 60) in got
+    ok = fits(got)
     if ok and enter:
         focus(x)
         key("Return")

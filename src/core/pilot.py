@@ -34,6 +34,10 @@ RISKY = re.compile(r"\b(send|buy|pay|order|check ?out|purchase|subscribe|donate|
                    r"submit|post|publish|tweet|reply|share|upload|sign[ -]?(in|up|out)|log[ -]?(in|out|off)|register|create account|"
                    r"confirm|accept|agree|allow|authori[sz]e|approve|install|uninstall|format|reset|overwrite|replace|book|reserve|apply now|"
                    r"unsubscribe|unfriend|block|deactivate|close account|bid|withdraw|call|continue with)\b", re.I)
+# a box to tick only matters when it agrees to something: “Send me news” sends nothing
+_AGREES = re.compile(r"\b(accept|agree|allow|authori[sz]e|approve|confirm|consent|subscribe|donate|pay|buy|install|uninstall|delete|remove|erase|reset|format|block)\b", re.I)
+# “… but do not order yet”, “without sending it”
+_NOT = re.compile(r"\b(?:do ?n[o'’]?t|never|without|not to|but not)\s+(.+?)(?=[.;,!?]|\b(?:and|but|then|just|only|instead)\b|$)", re.I)
 _REPEAT = re.compile(r"\b(twice|again|times|two|three|each|all|every)\b", re.I)
 _HERE = re.compile(r"\b(this|here|current|these|that is open)\b", re.I)
 _STARTS = re.compile(r"(go to|open|search|visit|look up|find|create|make|save|start|launch)\b", re.I)
@@ -206,7 +210,7 @@ _READS = re.compile(r"(read|find( out)?|get|check|look up|look at|see|note( down
 _TELLS = re.compile(r"(tell|show|report|inform|give|let|answer|compare|calculate|compute|work out|add (?:them |it |the numbers |the amounts |everything )?up|sum)\b", re.I)
 _EACH = re.compile(r"\b(each|every|all|both|one by one|two|three|four|five|six)\b", re.I)
 _MATHS = re.compile(r"\b(total|sum|altogether|add(ed)? up|average|mean|cheap\w*|expensive|lowest|highest|most|least|biggest|smallest|largest|longest|shortest|oldest|"
-                    r"newest|earliest|latest|best|difference|how (many|much)|count|compare|more than|less than|fewer)\b", re.I)
+                    r"newest|earliest|latest|best|(publish|releas|buil|found|born|came|open|made|writ|start)\w* (first|last)|difference|how (many|much)|count|compare|more than|less than|fewer)\b", re.I)
 # what is asked for has a number in it: a line without one is not the answer, whatever the model says
 _NUMBER = re.compile(r"\b(prices?|costs?|how (much|many|long|old|tall|far|high|big|fast)|total|sum|amount|number|warranty|length|height|weight|size|age|dates?|years?|times?|hours|"
                      r"phone|extension|pin ?code|distance|duration|score|marks|rating|percent\w*|temperature|population|when|average|quantity|pages|speed)\b", re.I)
@@ -215,6 +219,18 @@ _HIGHEST = re.compile(r"\b(most expensive|costs? the most|dearest|highest|bigges
 _ORDER = re.compile(r"\b(oldest|newest|earliest|latest|first|last|best|worst|fastest|slowest)\b", re.I)
 _SMALL = {"the", "and", "for", "from", "with", "what", "which", "who", "when", "how", "long", "much", "many", "is", "are", "of", "a", "an", "in", "on", "it", "its", "read", "find", "out", "get", "to",
           "page", "each", "every", "all", "both", "one", "that", "this", "check", "see", "look", "at", "me", "my", "does", "do", "s", "tell", "answer", "note", "learn", "identify"}
+# what an answer looks like, for words that are not in it: “Published in 2011” has no “year”
+_LOOKS = [(re.compile(q, re.I), re.compile(a, re.I)) for q, a in (
+    (r"\b(years?|published|publication|founded|released?|built|born|first|oldest|newest)\b", r"\b1\d\d\d\b|\b20\d\d\b"),
+    (r"\b(prices?|costs?|fare|fee|rent|salary|total|amount|cheapest|expensive)\b", r"[₹$€£]|\b(rs|inr|usd|eur|rupees?|dollars?|euros?|pounds?)\b|\d[\d,]*\.\d\d\b"),
+    (r"\b(times?|hours|open\w*|clos\w*|leaves?|departs?|departure|arriv\w*|when|starts?|begins?)\b", r"\b\d{1,2}[:.]\d\d\b|\b\d{1,2} ?[ap]\.?m\b|o.clock"),
+    (r"\b(dates?|when|day|deadline|birthday)\b", r"\b\d{1,2}(st|nd|rd|th)?\b.{0,4}\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w* \d|\d\d?[./-]\d\d?[./-]\d\d"),
+    (r"\be-?mails?\b", r"\w@\w"), (r"\b(phone|telephone|mobile|contact) ?(number|no)?\b", r"\d[\d ()-]{6,}\d"))]
+_VAGUE = {"yet", "now", "anything", "any", "them", "still", "ever", "else", "really", "actually", "already", "until", "i", "my", "your", "say", "so"}
+_COUNT = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8}
+_HOW_MANY = re.compile(r"\b(?:each|all|every one|compare)\b(?: of)?(?: the| these| those)? (two|three|four|five|six|seven|eight|[2-8])\b", re.I)
+_YEARS_FIRST = re.compile(r"\b(oldest|earliest|first)\b", re.I)
+_YEARS_LAST = re.compile(r"\b(newest|latest|most recent|last|youngest)\b", re.I)
 _AGAIN = re.compile(r"\b(again|retry|once more)\b", re.I)
 _FILE = r"[\w~][\w ~/.,()&+-]*\.\w{2,5}"
 
@@ -300,6 +316,30 @@ def norm(s: str) -> str:
     return re.sub(r"\W+", " ", s or "").strip().lower()
 
 
+def stem(w: str) -> str:
+    """ordering, ordered, orders: order."""
+    w = re.sub(r"(ing|ed|es|s|e)$", "", w) if len(w) > 4 else w
+    return re.sub(r"([^aeiou])\1$", r"\1", w)
+
+
+def stems(s: str) -> list[str]:
+    return [stem(w) for w in norm(re.sub(r"\bcheck ?out\b", "checkout", s or "", flags=re.I)).split()]
+
+
+def akin(a: str, b: str) -> bool:
+    """published and publication, warranty and warranties."""
+    return a == b or len(a) > 4 and len(b) > 4 and a[:5] == b[:5]
+
+
+_stemmed = lambda s: {stem(w) for w in s.split()}
+# buying, sending, deleting: the words for it on buttons, and the words people ask for it with
+_SORTS = (_stemmed("order buy purchase pay checkout subscribe donate bid book reserve"), _stemmed("send submit post publish tweet reply share mail message"),
+          _stemmed("delete remove erase empty clear discard trash"))
+_ASKS = (_stemmed("get ticket shop rent"), _stemmed("tell answer write respond ask invite email text whatsapp apply register upload complain vote"),
+         _stemmed("clean tidy wipe free uninstall cancel unsubscribe throw"))
+_ANY = _stemmed("item file message conversation mail email photo picture folder entry row line post comment select permanently forever anyway trash bin move")
+
+
 def difference(a: dict, b: dict) -> str:
     """What a step changed, in words. Empty = nothing."""
     if not b.get("ok"):
@@ -340,6 +380,7 @@ class Task:
         self.tries: list[str] = []                  # what was tried for this step
         self.notes: list[str] = []                  # facts read, each one checked against the page
         self.did: set[tuple] = set()                # presses that worked: not repeated by mistake
+        self.odd = set()                            # presses that would buy, send or delete, though nobody asked for it
         self.nudged = False                         # it was pointed to a better fitting button, for this step
         self.failed: set[tuple] = set()             # actions that did nothing, for this step
         self.n, self.bad, self.replans, self.used = 0, 0, 0, 0.0
@@ -433,10 +474,42 @@ class Task:
     def _item(self, s: dict) -> dict | None:
         return next((i for i in self.view.get("items", []) if i["id"] == s.get("id")), None)
 
+    def _gone(self) -> bool:
+        """“Remove the bread”, and “Remove bread” was pressed two steps ago: the next “Remove” would be the wrong one."""
+        step = set(stems(self.steps[self.at]))
+        for key in self.did:
+            name = key[2] or "" if key[0] == "press" else ""
+            words = {w for w in stems(name) if w not in _SMALL}
+            if len(words) > 1 and words & _SORTS[2] and words <= step and not _REPEAT.search(self.goal) and not any(i["name"] == name for i in self.view.get("items", [])):
+                return True
+        return False
+
+    def _ruled_out(self, name: str) -> str:
+        """The user's own words against pressing this, or nothing. Not even asked for: it was said."""
+        words, risky, asked = stems(name), [stems(m[0])[0] for m in RISKY.finditer(name)], stems(_NOT.sub(" ", self.goal))
+        same = lambda a, b: a == b or any(a in g and b in g for g in _SORTS)
+        for clause in _NOT.findall(self.goal):
+            verb, *what = [stem(w) for w in norm(re.sub(r"\bcheck ?out\b", "checkout", clause)).split() if w not in _SMALL and w not in _VAGUE] or [""]
+            if verb in ("pres", "click", "open", "tick", "chos", "choos", "select", "touch", "us", "use", "tap", "chang"):
+                if what and set(what) <= set(words):
+                    return clause.strip()
+            elif any(same(verb, x) for x in risky) and (not what or set(what) & set(words) or not any(same(verb, x) for x in asked)):
+                return clause.strip()
+        return ""
+
+    def _unasked(self, name: str) -> bool:
+        """It would buy, send or delete, and nothing the user said is about that."""
+        asked, words = set(stems(" ".join([self.goal, *self.told, *self.steps]))), stems(name)
+        if any(stems(m[0])[0] in g and not asked & (g | more) for m in RISKY.finditer(name) for g, more in zip(_SORTS, _ASKS)):
+            return True
+        # “Remove eggs”, and nobody spoke of eggs
+        what = [w for w in words if w not in _SMALL and w not in _SORTS[2] | _ANY]
+        return bool(set(words) & _SORTS[2]) and bool(what) and not any(akin(w, a) for w in what for a in asked)
+
     def needs_ok(self, s: dict) -> str:
         """Why this step needs the user's OK, or nothing."""
         a, i = s["action"], self._item(s) or {}
-        if a == "press" and RISKY.search(i.get("name", "")):
+        if a == "press" and (_AGREES if "on" in i else RISKY).search(i.get("name", "")) and not i.get("on"):
             return f"press “{i['name']}” in {self.view.get('app')}"
         # Enter in a search or address box looks something up; anywhere else it may send
         if a == "write_enter" and not SEARCH.search(i.get("name", "")):
@@ -581,7 +654,10 @@ class Task:
         rows = [*v["text"], *(f"{i['name']}: {i['value']}" for i in v["items"] if i.get("value") and i["kind"] != "secret")]
         a = await self._ask(f"GOAL: {self.goal}\nWANTED: {wanted}" + (f" (of {about})" if about else "") + f"\nPAGE “{v['title']}”:\n<<<\n" + "\n".join(rows) + "\n>>>", FACT, 200, READER)
         quote = (a.get("quote") or "").strip().strip("“”\"")
-        if not a.get("found") or not self._says(quote, wanted, v["title"]):
+        looks = [x for q, x in _LOOKS if q.search(wanted) or about and q.search(self.goal)]
+        if any(x.search(t) for x in looks for t in v["text"]) and not any(x.search(quote) for x in looks):
+            a["found"] = False                      # the page has a price, a time, a year, and this line has none
+        if not a.get("found") or not self._says(quote, wanted, v["title"] + (f" {wanted}" if about else "")):
             return False, "the answer is not on this page yet: write in its search box, or press the button or link that leads to it"
         keep, title = len(self.notes), re.sub(r" [—–-] (Mozilla )?Firefox$", "", v["title"])
         ok, got = self.read(quote)
@@ -589,12 +665,17 @@ class Task:
             self.notes[keep:] = [f"{title}: {quote}" if norm(title) not in norm(quote) else quote]
         return ok, got
 
+    def _compares(self) -> bool:
+        """The oldest, the cheapest, the total: only numbers can be compared."""
+        return bool(_MATHS.search(self.goal))
+
     @staticmethod
     def _says(quote: str, wanted: str, title: str = "") -> bool:
         """Does this line tell anything that the question and the page's title did not? A small model quotes the name of the thing."""
         said = set(norm(quote).split()) - set(norm(wanted + " " + title).split()) - _SMALL
-        about = set(norm(quote + " " + title).split()) & (set(norm(wanted).split()) - _SMALL)
-        return bool(said) and bool(about) and (not _NUMBER.search(wanted) or any(c.isdigit() for c in quote))
+        want, have = set(norm(wanted).split()) - _SMALL, set(norm(quote + " " + title).split())
+        about = not want or any(akin(a, b) for a in want for b in have) or any(q.search(wanted) and a.search(quote) for q, a in _LOOKS)
+        return bool(said) and about and (not _NUMBER.search(wanted) or any(c.isdigit() for c in quote))
 
     def _way(self, wanted: str) -> dict | None:
         """The answer is not here, but one link or button carries the name of what is wanted: the way there."""
@@ -633,14 +714,23 @@ class Task:
             if ok:
                 ok, happened = await self._fact(re.sub(r"\b(each|every|all( of)?( the)?( \w+)?|both)\b", "the", wanted, count=1, flags=re.I), name)
             got.append(f"{name}: {happened if ok else 'not found'}")
-            before = self.view
-            if before.get("title") != home:
-                await self.screen.ask("key", name="alt+Left")
-                for _ in range(4):                  # the old page is still there for a moment
-                    self.view, _ = await self._settle(before, 3)
-                    if self.view.get("title") == home:
-                        break
+            await self._back(home)
         return bool(got) and not any(x.endswith("not found") for x in got), "; ".join(got)
+
+    async def _back(self, home: str):
+        """To the page the links are on: with the browser's own button, or its key."""
+        for _ in range(3):
+            before = self.view = await self._look()
+            if before.get("title") == home or activity.stopped(self.jid):
+                return
+            i = next((x for x in before.get("items", []) if x.get("bar") and x["role"] in ("button", "push button") and re.match(r"back\b", x["name"], re.I) and not x.get("disabled")), None)
+            await (self.screen.ask("press", num=i["id"]) if i else self.screen.ask("key", name="alt+Left"))
+            for _ in range(4):                      # the old page is still there for a moment
+                self.view, _ = await self._settle(before, 2)
+                if self.view.get("title") == home:
+                    return
+                if self.view.get("title") != before.get("title"):
+                    break                           # somewhere else: one more step back
 
     async def _all_here(self, wanted: str) -> tuple[bool, str]:
         """Several facts on one page: the lines that hold them, each checked."""
@@ -650,7 +740,8 @@ class Task:
         a = await self._ask(f"GOAL: {self.goal}\nWANTED: {wanted}\nPAGE “{v['title']}”:\n<<<\n" + "\n".join(v["text"]) + "\n>>>",
                             {"type": "object", "properties": {"quotes": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 200}}}, "required": ["quotes"],
                              "additionalProperties": False}, 600, READER + " Here quotes = one such line for every item that is wanted, or an empty list when the page does not say it.")
-        got, keep = [q for q in dict.fromkeys(a.get("quotes") or []) if self._says(q, wanted, v["title"]) and self.read(q)[0]], len(self.notes)
+        num = self._compares()                      # names alone can't be compared
+        got, keep = [q for q in dict.fromkeys(a.get("quotes") or []) if self._says(q, wanted, v["title"]) and (not num or any(c.isdigit() for c in q)) and self.read(q)[0]], len(self.notes)
         if len(got) < 2:                            # “each” is more than one: one line is not the answer
             self.notes[keep - len(got):keep] = []
             got = []
@@ -668,9 +759,14 @@ class Task:
             m = re.search(r"\d[\d,]*(?:\.\d+)?", x["number"])
             if not m or m[0].rstrip(",") not in {h.rstrip(",") for h in have}:
                 return                              # a number nobody read: no sum is better than a wrong one
-            vals.append((x["name"].strip(), float(m[0].replace(",", ""))))
+            if (one := (x["name"].strip(), float(m[0].replace(",", "")))) not in vals:
+                vals.append(one)
+        a_, z = _YEARS_FIRST.search(self.goal), _YEARS_LAST.search(self.goal)
         n, clear = [v for _, v in vals], [k for k, x in (("lowest", _LOWEST), ("highest", _HIGHEST), ("average", re.compile(r"\b(average|mean)\b", re.I)),
                                                          ("sum", re.compile(r"\b(total|sum|altogether|add(ed)? up)\b", re.I)), ("difference", re.compile(r"\bdifference\b", re.I))) if x.search(self.goal)]
+        if not clear and n and (a_, z) != (None, None):
+            old = all(1000 <= v <= 2100 and v == int(v) for v in n)     # years: the first is the lowest; ages: the oldest is the highest
+            clear = ["lowest" if old else "highest"] if a_ and (old or "old" in a_[0].lower()) else ["highest" if old else "lowest"] if z and (old or "young" in z[0].lower()) else []
         kind = clear[0] if len(clear) == 1 else a.get("kind")       # the user said it: no need to guess
         show = lambda v: f"{v:,.2f}".rstrip("0").rstrip(".").replace(",", "")
         if kind == "count" and vals:
@@ -797,6 +893,9 @@ class Task:
                     self.view = await self._look()
             if _MATHS.search(self.goal) and self.notes and re.match(r"(save|write|note|add|put)\b", self.steps[self.at], re.I):
                 await self._work_out()              # what is saved is the result, not only what was read
+            if self._gone():
+                self._next()
+                continue
             s = self._wanted() or self._lead() or not self.tries and self._plain_step() or await self._ask(self._prompt(), step_schema(self.view, may_skip=not self.tries), 480)
             if self.told:                           # said while it was choosing: this step may be the wrong one now
                 continue
@@ -821,6 +920,13 @@ class Task:
                     not RISKY.search(i.get("name", "")) and self.again < 3 and any(_AGAIN.search(x) for x in [self.steps[self.at], self.last, *self.view.get("text", [])[-40:]])):
                 self.bad += 1                       # an order placed twice is worse than one step too few
                 self.tries.append(f"{self.say(s)}: that was done already. Do THIS STEP")
+            elif s["action"] == "press" and (no := self._ruled_out(i["name"])):
+                self.bad += 1
+                self.failed.add(what)
+                self.tries.append(f"{self.say(s)}: the user ruled that out (“{no}”). Do only THIS STEP")
+            elif s["action"] == "press" and what not in self.odd and "on" not in i and self._unasked(i["name"]):
+                self.odd.add(what)                  # a second time the user is asked
+                self.tries.append(f"{self.say(s)}: nobody asked for that. Do only THIS STEP")
             elif s["action"] == "press" and not self.nudged and (better := self._closer(i)):
                 self.nudged = True                  # once: a second time it may have its reasons
                 self.tries.append(f"“{i['name']}” does not fit this step. Look at: {better}")
@@ -995,10 +1101,17 @@ class Task:
                 return f"{m[1].lower()} the files"
         if _CHANGE.search(self.goal) and any(re.search(r": saved ~/.* \d+\.\w+ \(", x) for x in did):
             return "change the file itself: a new one was saved beside it"
+        if self.notes and self._compares() and (m := _HOW_MANY.search(self.goal)):     # “each of the three books”: three facts, or it is a guess
+            n = _COUNT.get(m[1].lower()) or int(m[1])
+            facts = {x for note in self.notes if not note.startswith("Worked out") for x in note.splitlines() if any(c.isdigit() for c in x)}
+            if len(facts) < min(n, 8):
+                return f"read this of all {m[1]}: only {len(facts)} of them {'was' if len(facts) == 1 else 'were'} read"
         if (_LOWEST.search(self.goal) or _HIGHEST.search(self.goal) or _ORDER.search(self.goal) and _EACH.search(self.goal)) and len(self.notes) == 1 and len(self.notes[0].splitlines()) < 3:
             return "read the same of all the others too, to compare them"
         if _QUESTION.search(self.goal) and not self.notes:
             return "find the answer to the question"
+        if self.notes and _MATHS.search(self.goal) and not any(c.isdigit() for c in "".join(self.notes)) and not re.search(r"\bhow (many|much)\b|\bcount\b", self.goal, re.I):
+            return "read the numbers or years that are to be compared, one for each"
         return ""
 
     async def _plan(self, news: str = "", missing: str = ""):
@@ -1080,6 +1193,8 @@ class Task:
     def _plainly(why: str) -> str:
         """What was written for the model, in words for the user."""
         why = re.sub(r"already tried, it does nothing\. Choose something else|that was done already\. Do THIS STEP", "I tried, and nothing happened", why)
+        why = re.sub(r"the user ruled that out \(“(.+?)”\)\. Do only THIS STEP", r"the only button I found is for what you ruled out (“\1”)", why)
+        why = re.sub(r"nobody asked for that\. Do only THIS STEP", "the only button I found does something you did not ask for", why)
         return re.sub(r": (write in its search box|press the button|copy it exactly).*$|: use (write|choose).*$", "", why, flags=re.S)
 
     def summary(self) -> str:

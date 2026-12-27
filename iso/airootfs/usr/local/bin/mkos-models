@@ -684,7 +684,7 @@ def cmd_installed() -> None:
 def expected_sha(repo: str, file: str) -> str:
     """The checksum Hugging Face lists for a file, or "" when it can't be had."""
     try:
-        r = subprocess.run(["curl", "-sI", "-m", "15", f"https://huggingface.co/{repo}/resolve/main/{file}"], capture_output=True, text=True, timeout=20)
+        r = subprocess.run(["curl", "-sIL", "-m", "15", f"https://huggingface.co/{repo}/resolve/main/{file}"], capture_output=True, text=True, timeout=20)
         m = re.search(r'(?im)^x-linked-etag:\s*"?([0-9a-f]{64})"?\s*$', r.stdout or "")
         return m[1] if m else ""
     except (OSError, subprocess.SubprocessError):
