@@ -529,6 +529,7 @@ def test_goes_back_with_the_browsers_own_button():
         return out
     w.ask = asks
     t = pilot.Task("x", Script({}), "m", "j", screen=w)
+    t.pid = 1                                               # the browser it opened itself
     asyncio.run(t._back("Books"))
     assert [d[1] for d in w.did] == ["Back"] and t.view["title"] == "Books"
 
@@ -713,3 +714,99 @@ def test_a_guessed_file_name_is_looked_for_by_its_words(papers):
     assert t._file_step("Read the file Documents/passport.txt") == {"action": "find_files", "path": "Documents", "text": "passport"}
     t.goal = "read passport.txt in my Documents"
     assert t._file_step("Read the file Documents/passport.txt") is None         # the user named it: it isn't there, and that is said
+
+
+# ── the fourth set of exam tasks showed these ───────────────────────────────
+def test_a_page_that_happens_to_be_open_is_not_touched(papers):
+    (papers / "Downloads/report.pdf").write_text("pages")
+    page = lambda: Window(("switch", "Public profile", "press"), ("button", "Save", "press"), title="Account settings")
+    for goal, mine in (("copy report.pdf from Downloads into my Documents", False), ("what is the capital of Peru?", False), ("find out on city.org/museum when it opens", False),
+                       ("make my profile public", True), ("press Save", True), ("what does this page say?", True)):
+        w = page(); t = pilot.Task(goal, Script({}), "m", "", screen=w)
+        v = asyncio.run(t._look())
+        assert bool(v["items"]) == mine, goal
+        assert v["text"] == ["Hello"]                                               # it may be read, that harms nobody
+    # and the file is copied without asking the model, whatever is in front
+    w = page()
+    _, model, ev = go("copy report.pdf from Downloads into my Documents and name the copy march.pdf", w, PLAN("Copy report.pdf to march.pdf in Documents"), {"parts": [{"part": "copy", "proof": "copied", "done": True}]})
+    assert ev[-1]["ok"] and (papers / "Documents/march.pdf").read_text() == "pages" and not w.did and len(model.asked) == 2
+
+
+def test_the_window_that_was_meant_stays_the_one():
+    w = Window(("link", "Book one", "press"), title="Books")
+    t = pilot.Task("compare the books", Script({}), "m", "", screen=w)
+    assert asyncio.run(t._look())["items"]
+    w.items = [{"id": 1, "role": "button", "name": "Reviews", "kind": "press"}]
+    assert asyncio.run(t._look())["items"]                                          # its next page, with other words
+
+
+def test_a_change_that_changes_nothing_is_no_change(papers):
+    (papers / "Documents/shopping.txt").write_text("bread\nmilk\nrice\n")
+    from core import files
+    assert files.change("Documents/shopping.txt", "milk", "milk")[0] is False and files.change("Documents/shopping.txt", "  ")[0] is False
+    t = pilot.Task("in shopping.txt in my Documents, change milk to oat milk", Script({}), "m", "")
+    t.steps, t.at = ["Read the file Documents/shopping.txt", "Change milk to oat milk"], 1
+    assert t._file_step(t.steps[1]) == {"action": "change_file", "path": "Documents/shopping.txt", "text": "oat milk", "old": "milk"}
+
+
+def test_the_boxes_of_a_page_get_the_words_of_the_goal():
+    class Trains(Window):
+        async def ask(self, op, **kw):
+            out = await super().ask(op, **kw)
+            if op == "press" and self.items[0]["value"] and self.items[1]["value"]:
+                self.text.append("First train 06:15")
+            return out
+    w = Trains(("entry", "From", "write"), ("entry", "To", "write"), ("button", "Show trains", "press"), text=("Trains",), title="Trains")
+
+    class Reader(Script):
+        async def run(self, req):
+            self.asked.append(req); q = str(req)
+            if "You plan tasks" in q: yield json.dumps(PLAN("Read when the first train leaves"))
+            elif "EMPTY BOXES" in q: yield json.dumps({"1": "Pune", "2": "Goa"})
+            elif "LINKS AND BUTTONS" in q: yield json.dumps({"open": 3})
+            elif "You read a page" in q: yield json.dumps({"quote": "First train 06:15", "found": True} if "First train 06:15" in w.text else {"quote": "Trains", "found": False})
+            elif "RECORD:" in q: yield json.dumps({"parts": [{"part": "when", "proof": "First train 06:15", "done": True}]})
+            else: yield json.dumps({"answer": "It leaves at 06:15."})
+    t = pilot.Task("look here for trains from Pune to Goa and tell me when the first one leaves", Reader(), "m", backend.activity.new_job("t", "x"), screen=w)
+
+    async def all_():
+        return [e async for e in t.run()]
+    end = asyncio.run(all_())[-1]
+    assert w.did[:3] == [("write", "From", "Pune"), ("write", "To", "Goa"), ("press", "Show trains", None)] and end["ok"] and "06:15" in end["text"]
+
+
+def test_nothing_the_user_did_not_say_goes_into_a_box():
+    w = Window(("entry", "Name", "write"), ("entry", "City", "write"))
+    t = pilot.Task("tell me here which trains go to Goa", Script({"1": "John Smith", "2": "Goa"}), "m", "", screen=w)
+    t.steps, t.looked = ["Read the trains"], True
+    t.view = asyncio.run(t._look())
+    s = asyncio.run(t._fill())
+    assert (s["id"], s["text"]) == (2, "Goa") and not t.fills
+
+
+def test_walnuts_answer_the_question_about_nuts():
+    goal = "is the banana cake on http://x.test/cake safe for someone who can't eat nuts?"
+    says = lambda q: pilot.Task._says(q, "Read the ingredients", "Banana cake", goal)
+    assert says("Allergy note: contains walnuts, egg and wheat.") and not says("Banana cake") and not says("Bakes for 50 minutes at 180 degrees.")
+
+
+def test_a_page_named_like_a_file_is_opened_and_asked_the_question():
+    goal = "what does monsoon mean according to the dictionary on http://127.0.0.1:8797/dictionary?"
+    steps = pilot._open_first(pilot._with_addresses(["Read the file http://127.0.0.1:8797/dictionary"], goal), goal)
+    assert steps == ["Go to http://127.0.0.1:8797/dictionary", "Read what does monsoon mean"]
+
+
+def test_a_try_that_failed_was_not_asked_for():
+    t = pilot.Task("copy a.pdf here", Script({"parts": [{"part": "copy a.pdf", "proof": "copied", "done": True}, {"part": "save ~/Documents/march.pdf", "proof": "did not work", "done": False}]}), "m", "")
+    t.log = ["save ~/Documents/march.pdf: did not work, only .txt, .md or .csv files", "copy Downloads/a.pdf to Documents/march.pdf: copied a.pdf"]
+    assert asyncio.run(t._missing()) == ""
+
+
+def test_adding_up_adds_nothing_to_the_file(papers):
+    t = pilot.Task("add up the amount column of bills.csv in my Documents", Script({}), "m", "")
+    t.log, t.notes = ["read Documents/bills.csv: ~/Documents/bills.csv says: power,1250"], ["power,1250"]
+    assert t._surely_missing() == "" and not pilot._FILE_WORK.match("Add up the amounts in bills.csv")
+    t.goal = "look up when the museum on x.org opens and add it as a new line to trip.txt in my Documents"
+    t.adapter = Script(PLAN("Read the opening hours", "Add the line “opens at 10:30”"))
+    asyncio.run(anext(t._plan()))
+    assert t.steps[-1] == "Add the line “opens at 10:30” to trip.txt"

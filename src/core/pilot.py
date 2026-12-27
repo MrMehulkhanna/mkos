@@ -45,7 +45,7 @@ _PLAIN = {"the", "and", "click", "press", "open", "button", "page", "link", "tab
 _BROWSER_STEP = re.compile(r"(open|start|launch) (the |a |your )?(firefox|web browser|browser)( browser)?\.?$", re.I)
 _FIRST_VIDEO = re.compile(r"(press|play|open|click)( on)? the first (video|result|song)\b", re.I)
 _FILES = re.compile(r"\b(move|rename|copy)\b.{0,60}(\bfiles?\b|\bfolders?\b|\bPDFs?\b|\bphotos\b|\bpictures\b|\w\.\w{2,4}\b)", re.I)
-_CHANGE = re.compile(r"\b(add|append|change|update|edit|correct|remove)\b.+\w\.(txt|md|csv)\b", re.I)
+_CHANGE = re.compile(r"\b(add(?! (?:them |it |all |everything )?up\b)|append|change|update|edit|correct|remove)\b.+\w\.(txt|md|csv)\b", re.I)
 _QUESTION = re.compile(r"^\s*(which|what|who|when|where|how|is|are|does|do)\b|\b(tell me|find out)\b", re.I)
 _PASSWORD = re.compile(r"\b(password|passcode|passphrase)\b", re.I)
 SITES = {"youtube": "https://www.youtube.com/results?search_query=", "wikipedia": "https://en.wikipedia.org/w/index.php?search=",
@@ -99,7 +99,7 @@ def step_schema(view: dict, may_skip: bool = True, of_files: bool = False) -> di
     if may_skip and not of_files:
         kinds.append(({"const": "skip"}, {}))
     path = {"type": "string", "minLength": 1, "maxLength": 200}
-    kinds.append(({"enum": ["open_path", "read_file"]}, {"path": path}))
+    kinds.append(({"enum": ["read_file"] if of_files else ["open_path", "read_file"]}, {"path": path}))
     kinds.append(({"const": "find_files"}, {"text": {**text, "maxLength": 80}, "path": path}))
     kinds.append(({"enum": ["move_files", "copy_files"]}, {"path": path, "to": path}))
     kinds.append(({"const": "change_file"}, {"path": path, "text": text, "old": {"type": "string", "maxLength": 300}}))
@@ -235,12 +235,12 @@ _AGAIN = re.compile(r"\b(again|retry|once more)\b", re.I)
 _ABOUT = re.compile(r"\b(?:of|for|about|mentions?|belongs to)\s+(?:the |an? |my )?([^,;]{2,60}?)(?: (?:on|in|from|at|with|that|which) .+)?$", re.I)
 # While something is only looked up, a link may be followed. A button may be pressed when it opens a part of the page
 # or says that it shows something; never one that does something, however small ("Add to cart" is no way to a price).
-_SHOWS = re.compile(r"\?$|…$|\.\.\.$|\b(show|more|details?|expand|view|see|read|learn|about|help|info|information|what|how|when|where|who|why|which|faqs?|questions?|next|previous|older|newer|load|"
+_SHOWS = re.compile(r"\?$|…$|\.\.\.$|\b(show|more|details?|expand|view|see|read|learn|about|help|info|information|what|how|when|where|who|why|which|look|search|find|check|calculate|convert|translate|compare|results?|faqs?|questions?|next|previous|older|newer|load|"
                     r"refresh|again|retry|list|all|prices?|hours|times|contact)\b", re.I)
 _DOES = re.compile(r"\b(add|save|apply|enable|disable|turn|rename|move|copy|change|edit|follow|like|vote|rate|join|mute|claim|redeem|activate|cancel|undo|clear|mark|pin|star|export|import|print|download|"
                    r"connect|pair|cart|basket|wish ?list|favou?rites?)\b", re.I)
-_INTO_FILE = re.compile(r"\b(add|append|save|write|put|note|store)\b.*?\b(?:to|in|into|as|of)\b.*?([\w.-]*\w\.(?:txt|md|csv))\b", re.I)
-_FILE_WORK = re.compile(r"(add|append|insert|write|put|save|change|replace)\b.*\w\.(txt|md|csv)\b", re.I)
+_INTO_FILE = re.compile(r"\b(add(?! (?:them |it |all |everything )?up\b)|append|save|write|put|note|store)\b.*?\b(?:to|in|into|as|of)\b.*?([\w.-]*\w\.(?:txt|md|csv))\b", re.I)
+_FILE_WORK = re.compile(r"(add(?! up\b)|append|insert|write|put|save|change|replace)\b.*\w\.(txt|md|csv)\b|(copy|move|rename|duplicate|back ?up)\b.*\w\.\w{2,5}\b", re.I)
 _NOT_YET = re.compile(r"\b(but |and )?(do not|don't|dont|without|never)\b[^,.;]*", re.I)
 _CART = re.compile(r"\b(cart|basket|wish ?list|favou?rites?)\b", re.I)
 _THINGS = r"files|folders|things|items|(?:\w+ )?(?:pictures|photos|images|videos|films|movies|songs|documents|pdfs|sheets)|\w+ files"
@@ -263,12 +263,13 @@ def _straight_to_search(steps: list[str]) -> list[str]:
     return out
 
 
+_TELL_ME = re.compile(r"^\s*(?:please )?(?:tell me|find out|look up|read|open \S+ and tell me)\s+", re.I)
 _ADDRESS = re.compile(r"https?://[^\s,;]+|\b(?:[\w-]+\.)+(?:com|org|net|in|io|edu|gov|co|dev|app)(?:/[^\s,;]*)?\b", re.I)
 
 
 def _with_addresses(steps: list[str], goal: str) -> list[str]:
     """The user named a page and the plan forgot to open it: put that in, before the step that reads it."""
-    left = [u for u in dict.fromkeys(x.rstrip(".") for x in _ADDRESS.findall(goal)) if not any(u in s for s in steps)]
+    left = [u for u in dict.fromkeys(x.rstrip(".?!") for x in _ADDRESS.findall(goal)) if not any(u in s for s in steps)]
     reads = [k for k, s in enumerate(steps) if _READS.match(s)]
     if not left or len(left) != len(reads) and len(left) > 1:
         return steps
@@ -276,20 +277,22 @@ def _with_addresses(steps: list[str], goal: str) -> list[str]:
     return [x for k, s in enumerate(steps) for x in ([f"Go to {at[k]}", s] if k in at else [s])]
 
 
-def _open_first(steps: list[str]) -> list[str]:
+def _open_first(steps: list[str], goal: str = "") -> list[str]:
     """“Read the hours on city.org/museum” reads whatever is in front: the page named in a step is opened before it is read."""
     out, there = [], ""
-    for s in steps:
+    for steps_at, s in enumerate(steps):
         u = _ADDRESS.search(s)
         if u and _READS.match(s):
-            url = u[0].rstrip(".")
+            url = u[0].rstrip(".?!")
             if url != there:
                 out.append(f"Go to {url}")
             there, s = url, re.sub(r"\s+", " ", re.sub(r"(?:\b(?:on|at|from|of|in) )?(?:the )?(?:(?:web ?site|site|page) )?(?:at )?" + re.escape(url), "", s)).strip(" .")
-            if not set(norm(s).split()) - _SMALL - {"text", "texts", "content", "contents", "words", "website", "site"} and len(steps) > 1:
-                continue                            # nothing is left to look for: the next step says what
+            if not set(norm(s).split()) - _SMALL - {"text", "texts", "content", "contents", "words", "website", "site", "file", "page"}:
+                if any(_READS.match(x) for x in steps[steps_at + 1:]) or not goal:
+                    continue                        # nothing is left to look for: the next step says what
+                s = "Read " + _lower(re.sub(r"\s*\b(?:according to|on|at|from|in)\b[^,;]*" + re.escape(url) + r"\S*", "", _TELL_ME.sub("", goal)).strip(" ,.?")) if url in goal else s
         elif u:
-            there = u[0].rstrip(".")
+            there = u[0].rstrip(".?!")
         out.append(s)
     return out
 
@@ -430,7 +433,10 @@ class Task:
         self.looked_here = False                    # this step has read the page in front, and found nothing on it
         self.door, self.doors, self.trail = False, 0, []    # looking behind links and buttons, and the way back
         self.made: set[str] = set()                 # files this task wrote itself
+        self.meant: int | None = None               # the window in front that the user's words are about
         self.wrote = False                          # it wrote into a file, or made one
+        self.fills: list[tuple[str, str]] = []      # what still has to go into the boxes of this page
+        self.asked_of: set[tuple] = set()           # pages whose empty boxes were looked at
         self.worked = False                         # the numbers were worked out
         self.told: list[str] = []                   # what the user said since, while it worked
 
@@ -472,12 +478,31 @@ class Task:
         return (f"GOAL: {self.goal}\nPLAN:\n{plan}{notes}\n\n{self._window()}\n{tried}\nTHIS STEP: {self.steps[i]}\nThe action:")
 
     # ── looking ───────────────────────────────────────────────────────────
+    def _mine(self, v: dict) -> bool:
+        """May it press and write in this window? In one it opened itself, or one the user means: “this page”, “press Play”,
+        or a word that is on one of its buttons. A file is copied without touching whatever page happens to be in front."""
+        said = " ".join([self.goal, *self.told])
+        if self.pid or _HERE.search(said) or self.meant and v.get("pid") == self.meant:
+            return True
+        if any(q.search(self.goal) for q in (_FILES, _CHANGE, _INTO_FILE, _ADDRESS)):
+            return False
+        words = {w for w in stems(said) if len(w) > 3 and w not in _SMALL and w not in _PLAIN}
+        if _HANDS.search(self.goal) or any(words & set(stems(i["name"])) for i in v.get("items", []) if not i.get("bar")):
+            self.meant = v.get("pid")                       # and it stays the one, whatever its next page says
+            return True
+        return False
+
+    def _hands_off(self, v: dict) -> dict:
+        if v.get("ok") and not self._mine(v):
+            v["items"] = []
+        return v
+
     async def _look(self) -> dict:
         words = [w for w in re.findall(r"\w+", (self.goal + " " + self.focus).lower()) if len(w) > 3]
         v = await self.screen.ask("look", pid=self.pid, app="" if self.pid else self.app, words=words)
         if not re.search(r"\btabs?\b", self.goal + " ".join(self.steps), re.I):       # other open pages have nothing to do with this
             v["items"] = [i for i in v.get("items", []) if not (i.get("bar") and i["role"] == "page tab")]
-        return v
+        return self._hands_off(v)
 
     async def _settle(self, before: dict, limit: float = 3.0) -> tuple[dict, str]:
         """Look until the window stops changing: pages load in pieces."""
@@ -704,7 +729,7 @@ class Task:
         v = await self.screen.ask("look", pid=self.pid, app="" if self.pid else self.app, room=7000, words=[w for w in re.findall(r"\w+", f"{wanted} {about}".lower()) if len(w) > 2])
         if not v.get("ok"):
             return False, "there is no page to read. Open one first"
-        self.view = v
+        self.view = self._hands_off(v)
         return await self._line(wanted, about, v["title"], [*v["text"], *(f"{i['name']}: {i['value']}" for i in v["items"] if i.get("value") and i["kind"] != "secret")], self._page())
 
     async def _line(self, wanted: str, about: str, title: str, rows: list[str], page: str) -> tuple[bool, str]:
@@ -716,7 +741,7 @@ class Task:
         self.silent = "" if about else self._unmentioned(wanted, page)
         if self.silent:
             return False, f"it says nothing about “{self.silent}”"
-        if not a.get("found") or not self._says(quote, wanted, title + (f" {wanted}" if about else "")):
+        if not a.get("found") or not self._says(quote, wanted, title + (f" {wanted}" if about else ""), "" if about else self.goal):
             return False, "the answer is not on this page yet: write in its search box, or press the button or link that leads to it"
         keep, title = len(self.notes), re.sub(r" [—–-] (Mozilla )?Firefox$", "", title)
         ok, got = self.read(quote, page)
@@ -737,11 +762,12 @@ class Task:
         return bool(_MATHS.search(self.goal))
 
     @staticmethod
-    def _says(quote: str, wanted: str, title: str = "") -> bool:
+    def _says(quote: str, wanted: str, title: str = "", goal: str = "") -> bool:
         """Does this line tell anything that the question and the page's title did not? A small model quotes the name of the thing."""
         said = set(norm(quote).split()) - set(norm(wanted + " " + title).split()) - _SMALL
         want, have = set(norm(wanted).split()) - _SMALL, set(norm(quote + " " + title).split())
-        about = not want or any(akin(a, b) for a in want for b in have) or any(q.search(wanted) and a.search(quote) for q, a in _LOOKS)
+        more = {w for w in norm(_ADDRESS.sub(" ", goal)).split() if len(w) > 3} - _SMALL        # “… who can't eat nuts?”, and it says walnuts
+        about = not want or any(akin(a, b) for a in want for b in have) or any(a in b or stem(a) in b for a in more for b in set(norm(quote).split())) or any(q.search(wanted) and a.search(quote) for q, a in _LOOKS)
         return bool(said) and about and (not _NUMBER.search(wanted) or any(c.isdigit() for c in quote))
 
     def _way(self, wanted: str) -> dict | None:
@@ -800,7 +826,7 @@ class Task:
 
     async def _all_here(self, wanted: str) -> tuple[bool, str]:
         """Several facts on one page: the lines that hold them, each checked."""
-        v = self.view = await self.screen.ask("look", pid=self.pid, app="" if self.pid else self.app, room=7000, words=[w for w in re.findall(r"\w+", wanted.lower()) if len(w) > 2])
+        v = self.view = self._hands_off(await self.screen.ask("look", pid=self.pid, app="" if self.pid else self.app, room=7000, words=[w for w in re.findall(r"\w+", wanted.lower()) if len(w) > 2]))
         if not v.get("ok"):
             return False, "there is no page to read. Open one first"
         a = await self._ask(f"GOAL: {self.goal}\nWANTED: {wanted}\nPAGE “{v['title']}”:\n<<<\n" + "\n".join(v["text"]) + "\n>>>",
@@ -972,7 +998,7 @@ class Task:
             if self._gone():
                 self._next()
                 continue
-            s = self._wanted() or self._lead() or await self._behind() or not self.tries and self._plain_step() or self._amount()
+            s = self._wanted() or await self._fill() or self._lead() or await self._behind() or not self.tries and self._plain_step() or self._amount()
             if not s and self.silent and self.looked_here and _ADDRESS.search(self.goal) and not any(_AGAIN.search(x) for x in self.view.get("text", [])):       # the user named the page: no use looking elsewhere
                 yield {"kind": "end", "ok": False, "text": f"That page says nothing about {self.silent}. " + self.summary()}
                 return
@@ -1109,6 +1135,29 @@ class Task:
         self.door = True
         return None
 
+    async def _fill(self) -> dict | None:
+        """The page asks before it answers: where from, where to, which word. The model matches the empty boxes with the
+        words of the goal; the code checks that the user really said them, writes them in, and lets the button be pressed."""
+        if self.fills:
+            name, text = self.fills.pop(0)
+            i = next((x for x in self.view.get("items", []) if x["kind"] == "write" and x["name"] == name), None)
+            if i:
+                self.did = {k for k in self.did if k[0] != "press" or RISKY.search(k[2] or "")}      # with the boxes filled the same button does more
+                return {"action": "write", "id": i["id"], "text": text, "part": True}
+        if not self.looked or not self.view.get("ok") or not self._reads():
+            return None
+        boxes = [i for i in self.view["items"] if i["kind"] == "write" and not i.get("bar") and not i.get("disabled") and not i.get("value", "").strip()]
+        if not boxes or len(boxes) > 8 or (page := (self.view["title"], *(i["name"] for i in boxes))) in self.asked_of:
+            return None
+        self.asked_of.add(page)
+        a = await self._ask(f"GOAL: {self.goal}\nPAGE “{self.view['title']}”:\n<<<\n" + "\n".join(self.view["text"])[:800] + "\n>>>\nEMPTY BOXES:\n" + "\n".join(f"[{i['id']}] {i['name']}" for i in boxes),
+                            {"type": "object", "properties": {str(i["id"]): {"type": "string", "maxLength": 60} for i in boxes}, "required": [str(i["id"]) for i in boxes], "additionalProperties": False},
+                            200, "The page has boxes that must be filled in before it tells anything. For every box: the one name, word or number of the GOAL that belongs in it, copied "
+                                 "exactly, or an empty string when the goal says nothing for it. Never a question, a whole sentence or an address.")
+        said = f" {norm(_ADDRESS.sub(' ', self.goal))} "
+        self.fills = [(i["name"], t) for i in boxes if (t := str(a.get(str(i["id"]), "")).strip()) and norm(t) and len(norm(t).split()) < 7 and f" {norm(t)} " in said]
+        return await self._fill() if self.fills else None
+
     async def _behind(self) -> dict | None:
         """Not here, and nothing carries its name. “What does a return cost?” leads to what it costs to send something
         back, but only a reader sees that: ask which link or button it is behind. A dead end: back, and the next one."""
@@ -1159,8 +1208,12 @@ class Task:
         if m := re.fullmatch(rf"(?:read|count|find|get|check|see|list|look at|look up|tell)(?: out)? (?:how many |the (?:number|count|amount) of |all |the )*(?:{_THINGS})(?: there)?(?: are)?(?: there)? (?:in|inside|of) (?:my |the )?(?:folder )?([\w~][\w /.-]*?)(?: folder)?", step, re.I):
             return {"action": "read_file", "path": clean(m[1])} if there(m[1]) and files.place(m[1])[0].is_dir() else None
         if m := re.fullmatch(r"(move|copy|rename) (?:all |the |all the )?(?:files? )?['\"]?([\w~*][^'\"]*?)['\"]? (?:in)?to (?:the |my )?(?:folder |file )?['\"]?([\w~][^'\"]*?)['\"]?(?: folder)?", step, re.I):
-            if "/" in m[2] and not files.match(m[2])[1]:
-                return {"action": "copy_files" if m[1].lower() == "copy" else "move_files", "path": m[2], "to": m[3]}
+            a = re.sub(r"^([^/]+?\.\w{2,5}) (?:from|in|inside) (?:my |the )?([\w][\w/ .-]*?)(?: folder)?$", r"\2/\1", m[2])
+            b = re.sub(r"^([^/]+?\.\w{2,5}) (?:in|into|inside) (?:my |the )?([\w][\w/ .-]*?)(?: folder)?$", r"\2/\1", m[3])
+            b = re.sub(r"^([\w][\w/ .-]*?)(?: folder)?,? (?:and |then )*(?:name|call|rename)(?: it| the copy| the file)?(?: to| as)? ['\"“]?([^/'\"”]+\.\w{2,5})['\"”]?$", r"\1/\2", b)
+            a = a if "/" in a else files.known(a)
+            if "/" in a and not files.match(a)[1]:
+                return {"action": "copy_files" if m[1].lower() == "copy" else "move_files", "path": a, "to": b}
         if m := re.fullmatch(rf"(?:add|append|write|put) (?:the |a )?(?:new )?(?:line|words?|text|item)?:? ?['\"“]?(.+?)['\"”]? (?:to|at|in) (?!(?:to|at|in) )(?:the (?:end|bottom) of )?(?:the )?(?:file )?({_FILE})", step, re.I):
             facts = set(norm(" ".join(self.notes)).split()) - set(norm(self.goal).split()) - _SMALL
             plain = not self.notes or norm(m[1]) in norm(self.goal) or bool(set(norm(m[1]).split()) & facts)     # or it was planned before the fact was known
@@ -1171,6 +1224,10 @@ class Task:
                 return {"action": "change_file", "path": m[2], "text": m[1], "old": ""}
         if m := re.fullmatch(rf"(?:change|replace) ['\"“]?(.+?)['\"”]? (?:to|with|by) ['\"“]?(.+?)['\"”]? in (?:the )?(?:file )?({_FILE})", step, re.I):
             return {"action": "change_file", "path": m[3], "text": m[2], "old": m[1]} if there(m[3]) else None
+        if m := re.fullmatch(r"(?:change|replace) ['\"“]?(.+?)['\"”]? (?:to|with|by) ['\"“]?(.+?)['\"”]?", step, re.I):
+            named = {files.known(x) for x in re.findall(r"[\w~][\w~/.-]*\.(?:txt|md|csv)\b", " ".join(self.steps[:self.at + 1])) or re.findall(r"[\w~][\w~/.-]*\.(?:txt|md|csv)\b", self.goal)}
+            if len(named) == 1 and there(path := named.pop()):
+                return {"action": "change_file", "path": path, "text": m[2], "old": m[1]}
         return None
 
     def _named(self, words: str, *kinds) -> dict | None:
@@ -1240,7 +1297,8 @@ class Task:
                             CHECK, 480, CHECKER)
         if sure_of_it and (not a.get("parts") or any(p.get("proof", "nothing").strip(" .\"").lower() in ("", "nothing", "none") for p in a["parts"])):
             return "something without proof"
-        return "; ".join(p["part"].strip().rstrip(".") for p in a.get("parts", []) if not p.get("done") and not self._known(p["part"]))[:240]
+        tries = {norm(x.split(": did not work")[0]) for x in self.log if ": did not work" in x}      # what failed on the way was not asked for
+        return "; ".join(p["part"].strip().rstrip(".") for p in a.get("parts", []) if not p.get("done") and not self._known(p["part"]) and norm(p["part"]) not in tries)[:240]
 
     def _known(self, part: str) -> bool:
         """“Tell me what it costs” is not undone when what it costs was read: telling comes last."""
@@ -1302,7 +1360,9 @@ class Task:
         new = _read_before_saving(_straight_to_search(new))
         if not self.steps:
             new = _with_addresses(new, self.goal)
-        new = _open_first(new)
+        new = _open_first(new, self.goal)
+        if m := _INTO_FILE.search(self.goal):
+            new = [f"{x.rstrip('.')} to {m[2]}" if re.match(r"(add|append|write) (the |a |an |this )?(new )?(line|text|words?|entry)\b", x, re.I) and not re.search(r"\.(txt|md|csv)\b", x, re.I) else x for x in new]
         # “tell me the total” happens by itself at the end; what it needs has to be read
         told, new = [x for x in new if _TELLS.match(x)], [x for x in new if not _TELLS.match(x)]
         if told and not any(_READS.match(x) for x in new) and not self.notes and (want := re.sub(r"^\w+( (me|the user|you|them))?( (what|which|how much|how many))?\s*(is |are )?", "", told[0], flags=re.I)):

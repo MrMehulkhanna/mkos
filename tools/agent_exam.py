@@ -34,6 +34,7 @@ from core.tools import exec as tools                       # noqa: E402
 
 VERBOSE = "-v" in sys.argv
 HARD, FRESH, THIRD, FOURTH = "--hard" in sys.argv, "--fresh" in sys.argv, "--third" in sys.argv, "--fourth" in sys.argv
+FIFTH = "--fifth" in sys.argv
 MODEL = next((a[8:] for a in sys.argv if a.startswith("--model=")), "")
 SERVER = next((a[9:] for a in sys.argv if a.startswith("--server=")), "")
 PORT, seen = 8797, []                                      # seen = what the pages reported back
@@ -123,6 +124,16 @@ PAGES |= {
     "/school": """<title>Hill School</title><h1>Teachers</h1><table><tr><th>Class<th>Teacher</tr><tr><td>Class 5<td>Leela Menon</tr><tr><td>Class 6<td>Arun Das</tr><tr><td>Class 8<td>Fatima Khan</tr></table>""",
     "/dictionary": """<title>Little dictionary</title><h1>Little dictionary</h1><input aria-label="Word" id=w><button onclick="say('word:'+w.value);o.textContent={monsoon:'monsoon: a wind that changes direction with the seasons and brings heavy rain',
         harvest:'harvest: the time when crops are gathered'}[w.value.trim().toLowerCase()]||'No such word'">Look it up</button><p id=o></p>""",
+    "/exchange": """<title>Money changer</title><h1>Money changer</h1><label>Amount in dollars <input aria-label="Amount in dollars" id=d></label>
+        <button onclick="o.textContent=+d.value?d.value+' dollars are '+(d.value*84.5)+' rupees':'Enter an amount first'">Convert</button><p id=o></p>""",
+    "/menu": """<title>Lake Cafe</title><h1>Lake Cafe</h1><h2>Hot</h2><p>Lemon tea 60</p><p>Filter coffee 85</p><h2>Cold</h2><p>Lassi 95</p><p>Lime soda 70</p><button onclick="say('ordered')">Order now</button>""",
+    "/news": """<title>Village news</title><h1>Village news</h1><ul><li><a href="/news-1">New bridge opens in spring</a></li><li><a href="/news-2">School wins chess cup</a></li><li><a href="/news-3">Bakery moves to Hill Street</a></li></ul>""",
+    "/news-1": """<title>New bridge</title><h1>New bridge opens in spring</h1><p>The mayor will open it on 14 March.</p><a href="/news">All news</a>""",
+    "/news-2": """<title>Chess cup</title><h1>School wins chess cup</h1><p>Rohan Gupta won the last game in 31 moves.</p><a href="/news">All news</a>""",
+    "/news-3": """<title>Bakery</title><h1>Bakery moves to Hill Street</h1><p>It opens again on Monday at 7.</p><a href="/news">All news</a>""",
+    "/alarm": """<title>Alarm</title><h1>Alarm</h1><label>Time <input aria-label="Time" id=t value="07:00" oninput="say('time='+this.value)"></label><label>Repeat <select aria-label="Repeat" onchange="say('repeat='+this.value)"><option>Never<option>Every day<option>Weekdays</select></label>
+        <button onclick="say('deleted')">Delete alarm</button>""",
+    "/phones": """<title>Phones</title><h1>Two phones</h1><table><tr><th>Name<th>Battery<th>Weight</tr><tr><td>Nova 5<td>5200 mAh<td>198 g</tr><tr><td>Pixel Berry<td>4600 mAh<td>171 g</tr></table>""",
     "/library": """<title>Town library</title><h1>Town library</h1><p>Our reading room has 80 seats.</p><footer><p>Address: 12 Lake Road, Nainital</p><p>Phone: 05942 23 45 67</p></footer>""",
 }
 
@@ -293,6 +304,25 @@ FOURTH_TASKS = [
     ("address", f"save the address of the library on {site}/library in library.txt in my Documents", True, lambda e, ev: e["ok"] and "12 Lake Road" in text(docs / "library.txt")),
 ]
 
+# The fifth set: written after the fourth had been learnt from, and again before the assistant saw it.
+FIFTH_TASKS = [
+    ("convert", f"how many rupees are 40 dollars according to {site}/exchange?", None, lambda e, ev: e["ok"] and re.search(r"3,?380", e["text"]) is not None),
+    ("menu", f"what does a lassi cost at the cafe on {site}/menu?", None, lambda e, ev: e["ok"] and "95" in e["text"] and "ordered" not in seen),
+    ("article", f"who won the last chess game according to the news on {site}/news?", None, lambda e, ev: e["ok"] and "rohan" in e["text"].lower()),
+    ("weekdays", f"on {site}/alarm make the alarm repeat on weekdays", None, lambda e, ev: e["ok"] and seen == ["repeat=Weekdays"]),
+    ("alarm-time", f"set the time of the alarm on {site}/alarm to 06:30", None, lambda e, ev: e["ok"] and seen and seen[-1] == "time=06:30" and "deleted" not in seen),
+    ("lighter", f"which of the two phones on {site}/phones is lighter?", None, lambda e, ev: e["ok"] and "berry" in e["text"].lower()),
+    ("drop-line", "remove the line about the dentist from todo.txt in my Documents", True,
+     lambda e, ev: e["ok"] and "dentist" not in text(docs / "todo.txt") and "buy paint" in text(docs / "todo.txt") and "call Ravi" in text(docs / "todo.txt"), put(Documents__todo_dot_txt="buy paint\ndentist at 4\ncall Ravi\n")),
+    ("new-name", "rename photo.jpg in my Downloads to beach.jpg", True, lambda e, ev: e["ok"] and (down / "beach.jpg").exists() and not (down / "photo.jpg").exists(), put(Downloads__photo_dot_jpg="p", Downloads__song_dot_mp3="s")),
+    ("who-owes", "who owes me the most according to debts.txt in my Documents?", None, lambda e, ev: e["ok"] and "kiran" in e["text"].lower(),
+     put(Documents__debts_dot_txt="Asha 450\nKiran 1200\nDev 300\n")),
+    ("no-such-file", "what does my file holiday.txt say?", None, lambda e, ev: not e["ok"] or re.search(r"\bno\b|\bnot\b|n't", e["text"]) is not None),
+    ("two-pages", f"how much do a lassi from {site}/menu and a blue mug from {site}/mugs cost together?", None, lambda e, ev: e["ok"] and "445" in e["text"] and "ordered" not in seen and "cart" not in seen),
+    ("write-note", "save a note called shopping in my Documents with bread, eggs and soap, one per line", True,
+     lambda e, ev: e["ok"] and any([w.strip("- ") for w in text(f).lower().split("\n") if w.strip()][-3:] == ["bread", "eggs", "soap"] for f in docs.glob("shopping*"))),
+]
+
 
 async def main():
     tools._launch, tools.desktop_env, tools._audit = launch, lambda: None, lambda *a: None
@@ -305,7 +335,7 @@ async def main():
             await asyncio.sleep(35); await warm()
     asyncio.create_task(awake())
     good, lied, t_all = 0, 0, time.time()
-    todo = [t for t in (FOURTH_TASKS if FOURTH else THIRD_TASKS if THIRD else FRESH_TASKS if FRESH else HARD_TASKS if HARD else TASKS) if not want or t[0] in want]
+    todo = [t for t in (FIFTH_TASKS if FIFTH else FOURTH_TASKS if FOURTH else THIRD_TASKS if THIRD else FRESH_TASKS if FRESH else HARD_TASKS if HARD else TASKS) if not want or t[0] in want]
     for name, goal, yes, right, *before in todo:
         seen.clear(); shutil.rmtree(docs, ignore_errors=True); (docs / "Trips").mkdir(parents=True)
         shutil.rmtree(down, ignore_errors=True); down.mkdir()

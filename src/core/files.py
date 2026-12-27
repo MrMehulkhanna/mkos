@@ -183,6 +183,8 @@ def change(path: str, new: str, old: str = "") -> tuple[bool, str]:
         now = was.replace(old, new)
     else:
         now = was + ("" if not was or was.endswith("\n") else "\n") + new.strip("\n") + "\n"
+    if now == was or not old and not new.strip():
+        return False, f"that would change nothing in {short(p)}: give the old words and the new ones"
     fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=f".{p.name}.")
     try:
         with os.fdopen(fd, "wb") as f:
