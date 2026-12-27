@@ -127,6 +127,11 @@ Singleton {
     readonly property string haveModels: models.filter(m => m.provider === "local" && m.available).map(m => m.id).join(" ")
     onHaveModelsChanged: if (recommended) loadRecommended()      // a download finished
     function loadRecommended() { if (!recommendProc.running) recommendProc.running = true }
+    // mkos-models calls this when something has arrived or was removed
+    IpcHandler {
+        target: "ai"
+        function refresh(): void { root.refresh(); if (root.recommended) root.loadRecommended() }
+    }
     Process {
         id: recommendProc
         command: ["mkos-models", "recommend", "--json"]
@@ -146,7 +151,8 @@ Singleton {
 
     function downloadModel(id) {
         const cleanId = id.trim().replace(/^local-/, "")
-        Quickshell.execDetached(["kitty", "--class", "mkos-model-dl", "--title", "Download a model", "-e", "bash", "-c", `mkos-models download "${cleanId}"; echo; read -p "Press Enter to finish..."`])
+        // what was pasted goes along as an argument, never as part of the command line
+        Quickshell.execDetached(["kitty", "--class", "mkos-model-dl", "--title", "Download a model", "-e", "bash", "-c", 'mkos-models download -- "$1"; echo; read -p "Press Enter to finish..."', "mkos", cleanId])
     }
 
     Process {

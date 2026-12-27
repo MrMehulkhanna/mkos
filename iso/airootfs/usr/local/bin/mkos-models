@@ -21,7 +21,7 @@
 #    mkos-models installed              show what's already downloaded
 #    mkos-models space                  show disk / VRAM budget
 # ============================================================================
-import argparse, hashlib, json, os, pathlib, re, shutil, subprocess, sys, textwrap, urllib.request, zipfile
+import argparse, hashlib, json, os, pathlib, re, shutil, subprocess, sys, textwrap, urllib.error, urllib.parse, urllib.request, zipfile
 
 HOME = pathlib.Path.home()
 for _lib in (pathlib.Path(__file__).resolve().parents[1] / "lib/mkos", pathlib.Path("/usr/local/lib/mkos")):
@@ -516,15 +516,20 @@ def recommendation(hw: dict) -> dict:
 
 def makers(hw: dict) -> list:
     """Making pictures and videos: what it needs and how it will run here."""
-    out = []
+    out, vram = [], hw["vram_gb"]
+
+    def one(which: str, of: str) -> dict:
+        lack, free = making.missing(which, of), of == "uncensored"
+        size = making.size_gb(which, lack or None)
+        return {"id": which + "-abliterated" * free, "label": making.SETS[which]["label"] + " Uncensored" * free, "size_gb": size, "installed": not lack,
+                "room": not lack or not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= size + SPARE_DISK_GB}
     for which, s in (making.SETS.items() if making else ()):
-        lack, vram = making.missing(which), hw["vram_gb"]
-        size = making.size_gb(which, lack) if lack else making.size_gb(which)
-        need = 5.5 if which == "make-videos" else 3.5        # GB on the card; below that it takes far too long
+        # GB on the card, below that it takes far too long. Measured: 3.4 GB for a picture, 5.3 for five seconds of video
+        need = 5.5 if which == "make-videos" else 3.5
         runs_ = ("Runs on your graphics card. The chat model steps aside while it works." if vram >= need
                  else f"Needs a graphics card with {need + .5:.0f} GB or more to be any fun; without one it takes very long.")
-        out.append({"id": which, "title": s["title"], "label": s["label"], "what": s["what"], "size_gb": size, "installed": not lack,
-                    "room": not lack or not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= size + SPARE_DISK_GB, "runs": runs_, "good": vram >= need})
+        std, alt = one(which, "standard"), one(which, "uncensored") if which in making.UNCENSORED else None
+        out.append({**std, "title": s["title"], "what": s["what"], "runs": runs_, "good": vram >= need, "covered": std["installed"] or bool(alt and alt["installed"]), "alt": alt})
     return out
 
 # ---------------------------------------------------------------------------
@@ -657,7 +662,8 @@ def cmd_recommend(hw: dict, as_json: bool = False) -> None:
         print()
     for p in rec["makers"]:
         print(f"  {G + '✓' if p['good'] else Y + '–'}{X} {B}{p['title']:<15}{X} {p['label']}  {D}{p['size_gb']:.1f} GB{X}\n      {D}{p['what']}. {p['runs']}{X}\n      "
-              + (f"{G}installed{X}: mkos-make {'video' if 'video' in p['id'] else 'picture'} \"a red fox in the snow\"" if p["installed"] else f"mkos-models download {p['id']}") + "\n")
+              + (f"{G}installed{X}: mkos-make {'video' if 'video' in p['id'] else 'picture'} \"a red fox in the snow\"" if p["covered"] else f"mkos-models download {p['id']}") + "\n"
+              + (f"      {D}or with the reader that never refuses, {p['alt']['size_gb']:.1f} GB:{X} mkos-models download {p['id']} --uncensored\n" if p["alt"] and not p["alt"]["installed"] else ""))
     print(f"{B}More of the best open models{X}\n")
     for m in rec["more"]:
         print(f"  {G+'✓' if m['installed'] else D+'·'}{X} {m['label']:<22}{m['size_gb']:>5.1f} GB  {D}{m['runs']}{X} {Y}{m['note']}{X}\n      mkos-models download {m['id']}")
@@ -696,9 +702,9 @@ def fetch(url: str, part: pathlib.Path) -> bool:
     return subprocess.run(["curl", "-fL", "--retry", "5", "--retry-delay", "3", "-C", "-", "--progress-bar", "-o", str(part), url]).returncode == 0
 
 
-def download_maker(which: str, hw: dict) -> None:
+def download_maker(which: str, hw: dict, of: str = "standard") -> None:
     """What mkos-make needs: the program (one for every graphics card) and its models."""
-    lack, s = making.missing(which), making.SETS[which]
+    lack, s, files = making.missing(which, of), making.SETS[which], making.files(which, of)
     if not lack:
         print(f"{G}✓{X} {s['title']}: {s['label']} is already installed.")
         return
@@ -726,7 +732,7 @@ def download_maker(which: str, hw: dict) -> None:
         shutil.rmtree(making.engine().parent, ignore_errors=True)
         new.rename(making.engine().parent)
         z.unlink()
-    for repo, file, to, _ in (s["files"][k] for k in lack if k != "engine"):
+    for repo, file, to, _ in (files[k] for k in lack if k != "engine"):
         here = making.MODELS / to
         here.parent.mkdir(parents=True, exist_ok=True)
         part = here.with_name(here.name + ".part")
@@ -738,6 +744,7 @@ def download_maker(which: str, hw: dict) -> None:
             part.unlink()
             die("The file was damaged on the way, so it was removed. Please download it again.")
         part.rename(here)
+    tell_shell()
     say = "video" if "video" in which else "picture"
     print(f"\n{G}✓ Ready.{X} Ask the assistant to make a {say}, or run:  mkos-make {say} \"a red fox in the snow\"")
 
@@ -753,26 +760,171 @@ def arrived_whole(path: pathlib.Path, sha: str) -> bool:
 
 
 def parse_hf_target(target: str) -> tuple[dict | None, str | None, str | None]:
-    clean = target.strip()
+    """A name from our list, or what a pasted address leads to: (entry of the list, repository, file)."""
+    clean = target.strip().strip("<>\"'")
     cat = next((x for x in CATALOG if x["id"] == clean), None)
     if cat:
         return cat, cat.get("repo"), cat.get("file")
-    if clean.startswith("http://") or clean.startswith("https://"):
-        if not re.match(r"^https?://(www\.)?huggingface\.co/", clean):
-            return None, None, None
-    u = re.sub(r'^https?://(www\.)?huggingface\.co/', '', clean)
-    u = re.sub(r'^(www\.)?huggingface\.co/', '', u)
-    u = u.split('?')[0].split('#')[0].strip('/')
-    parts = [p for p in u.split('/') if p]
-    if len(parts) >= 2 and not parts[0].startswith('http'):
-        repo = f"{parts[0]}/{parts[1]}"
-        specific_file = None
-        if len(parts) >= 5 and parts[2] in ('blob', 'resolve'):
-            specific_file = '/'.join(parts[4:])
-        elif parts[-1].endswith('.gguf'):
-            specific_file = parts[-1]
-        return None, repo, specific_file
-    return None, None, None
+    u = re.sub(r"^(https?://)?(www\.)?(huggingface\.co|hf\.co)/", "", re.sub(r"^ollama (run|pull) ", "", clean))
+    if re.match(r"https?://", u):
+        die("That address is not on huggingface.co. Most open models are there too: look for it by name and paste that link.")
+    parts = [p for p in u.split("?")[0].split("#")[0].split("/") if p]
+    if parts and (other := {"datasets": "a data set", "spaces": "a demo", "collections": "a list", "papers": "a paper", "docs": "a manual", "blog": "an article", "models": "a list"}.get(parts[0])):
+        die(f"That link leads to {other}, not to a model. Open the model's own page and paste its address.")
+    if len(parts) < 2:
+        return None, None, None
+    name, _, pack = parts[1].partition(":")                 # name:Q4_K_M, as other programs write it
+    file = "/".join(parts[4:]) if len(parts) >= 5 and parts[2] in ("blob", "resolve") else parts[-1] if parts[-1].endswith(".gguf") and len(parts) > 2 else None
+    return None, f"{parts[0]}/{name}", file or (f":{pack}" if pack and pack != "latest" else None)
+
+
+# What Hugging Face calls a model, and the kind named inside its file → what it is for
+JOBS = {
+    "picture": ({"text-to-image", "image-to-image", "image-text-to-image", "unconditional-image-generation"},
+                {"flux", "flux2", "sd1", "sd2", "sd3", "sdxl", "lumina2", "z_image", "qwen_image", "chroma", "hidream", "auraflow", "pixart", "omnigen2", "kandinsky5"}),
+    "video": ({"text-to-video", "image-to-video", "image-text-to-video", "video-to-video"}, {"wan", "ltxv", "hyvid", "hunyuan-video", "cosmos", "mochi"}),
+    "chat": ({"text-generation", "text2text-generation", "image-text-to-text", "audio-text-to-text", "video-text-to-text", "any-to-any", "visual-question-answering",
+              "question-answering", "document-question-answering", "translation", "summarization"}, set()),
+}
+PACKED = ["Q4_K_M", "Q4_K_S", "IQ4_XS", "IQ4_NL", "Q4_0", "Q3_K_M", "IQ3_M", "IQ3_XS", "Q3_K_S", "IQ3_XXS", "Q2_K", "IQ2_M", "IQ2_S", "IQ2_XXS", "Q5_K_M", "Q5_K_S", "Q5_0", "Q6_K", "Q8_0"]
+
+
+def hub(path: str) -> dict | list:
+    """Asks Hugging Face. {} when it can't be reached; stops when there is no such model."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"https://huggingface.co/api/models{path}", headers={"User-Agent": "MKOS-Linux"}), timeout=15) as r:
+            return json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 404):
+            die("There is no open model at that link. Check the address; some models also ask you to sign in first.")
+        return {}
+    except (OSError, ValueError):
+        return {}
+
+
+def task_of(info: dict) -> str:
+    """"chat", "picture", "video", another job in plain words, or "" when its page doesn't tell."""
+    task, inside = info.get("pipeline_tag") or "", info.get("gguf") or {}
+    for job, (tasks, archs) in JOBS.items():
+        if task in tasks or inside.get("architecture") in archs:
+            return job
+    return task.replace("-", " ") if task else "finding texts" if inside.get("pooling_type") and inside.get("causal") is False else "chat" if inside.get("context_length") else ""
+
+
+def task_behind(info: dict, repo: str, file: str) -> str:
+    """The same, asked of the page first, then of the models it was made from, then of the file itself."""
+    if job := task_of(info):
+        return job
+    base = (info.get("cardData") or {}).get("base_model") or []
+    for b in ([base] if isinstance(base, str) else base)[:2]:
+        if job := task_of(hub(f"/{b}") or {}):
+            return job
+    if (info.get("library_name") or "") in ("diffusers", "diffusion-single-file"):
+        return "picture"
+    return task_inside(first_bytes(repo, file)) if file else ""
+
+
+def first_bytes(repo: str, file: str) -> bytes:
+    try:
+        return subprocess.run(["curl", "-sfL", "-m", "20", "-r", "0-8191", f"https://huggingface.co/{repo}/resolve/main/{file}"], capture_output=True, timeout=25).stdout or b""
+    except (OSError, subprocess.SubprocessError):
+        return b""
+
+
+def task_inside(head: bytes) -> str:
+    """What the start of a GGUF file says. Chat models name their kind there; those that make pictures and videos often name nothing."""
+    if head[:4] != b"GGUF" or len(head) < 64:
+        return ""
+    if m := re.search(rb"general\.architecture\x08\0\0\0(.)\0{7}([\w.-]+)", head, re.S):
+        arch = m[2][:m[1][0]].decode()
+        return next((job for job, (_, archs) in JOBS.items() if arch in archs), "chat")
+    return "video" if b"cross_attn.norm_k" in head else "picture" if int.from_bytes(head[16:24], "little") == 0 else ""
+
+
+def packed_edition(repo: str) -> str:
+    """Makers put up the original; somebody packs it for PCs. The most used packed edition, "" when there is none."""
+    found = hub("?" + urllib.parse.urlencode({"filter": f"gguf,base_model:quantized:{repo}", "sort": "downloads", "direction": -1, "limit": 20})) or []
+    known = (repo.split("/")[0].lower(), "unsloth", "bartowski", "ggml-org", "lmstudio-community", "mradermacher")
+    ids = [m["id"] for m in found if "id" in m]
+    return next((i for i in ids if i.split("/")[0].lower() in known), ids[0] if ids else "")
+
+
+def choose_file(sizes: dict[str, int], hw: dict, moe: bool) -> tuple[str, list[str], float]:
+    """The best packing that this PC can still run: (file, its further parts, GB). 4 bits when they fit, fewer for a big model."""
+    sets: dict[str, list[str]] = {}
+    for f in sorted(sizes):
+        sets.setdefault(re.sub(r"-\d{5}(-of-\d{5}\.gguf)$", r"-00001\1", f), []).append(f)
+    gb = {f: round(sum(sizes[x] for x in parts) / 1e9, 1) for f, parts in sets.items()}
+    ranked = [f for q in PACKED for f in sets if re.search(rf"(?<![A-Za-z0-9]){q}(?![A-Za-z0-9_])", f, re.I)]
+    rest = [f for f in sorted(sets, key=gb.get) if f not in ranked]
+    ranked += [f for f in rest if not re.search(r"I?Q1_|TQ1", f, re.I)] or ([] if ranked else rest)     # one bit is too few to be right often
+    best = next((f for f in ranked if runs({"size_gb": gb[f], "moe": moe}, hw)[0] != "heavy"), ranked[0])
+    return best, [p for p in sets[best] if p != best], gb[best]
+
+
+def engine_knows(arch: str) -> bool:
+    """Is this kind of model known to the AI engine here? True as well when that can't be told."""
+    try:
+        exe = pathlib.Path(shutil.which("llama-server") or "") if not (MODELS.parent / "llama-server").exists() else MODELS.parent / "llama-server"
+        exe = exe.resolve()
+        libs = {f.resolve() for f in (*exe.parent.glob("libllama.so*"), *exe.parent.parent.glob("lib/libllama.so*"))} or {exe}
+        text = b"".join(f.read_bytes() for f in libs if f.is_file())
+    except OSError:
+        return True
+    return b"\0qwen3\0" not in text or b"\0" + arch.encode() + b"\0" in text
+
+
+def makes_things(kind: str, repo: str, hw: dict) -> None:
+    """The link leads to a model that makes pictures or videos: that is not a chat model, and MKOS has one for it."""
+    which, name = making.KIND[kind], repo.split("/")[-1]
+    s, lack = making.SETS[which], making.missing(which)
+    print(f"{B}{name}{X} makes {kind}s, it can't chat. It would need its own reader and settings, so MKOS comes with a set that is ready to use:\n")
+    print(f"  {G}✓{X} {B}{s['title']}{X}  {s['label']}  {D}{s['what']}.{X}")
+    if not lack:
+        print(f"    {G}It is here already.{X} Ask the assistant to make a {kind}, or run:  mkos-make {kind} \"a red fox in the snow\"")
+    elif sys.stdin.isatty() and input(f"\nDownload it now, {making.size_gb(which, lack):.1f} GB? [Y/n] ").strip().lower() in ("", "y", "yes"):
+        download_maker(which, hw, making.edition(which))
+    else:
+        print(f"    mkos-models download {which}   ({making.size_gb(which, lack):.1f} GB)")
+
+
+def from_link(repo: str, file: str | None, hw: dict, force: bool) -> dict | None:
+    """Everything that is needed to download what a link leads to. None: it was something else, and that has been said."""
+    info = hub(f"/{repo}?blobs=true") or {}
+    repo = info.get("id") or repo                           # a renamed one answers to its old address too
+    sizes = {x["rfilename"]: x.get("size") or 0 for x in info.get("siblings", []) if x.get("rfilename", "").endswith(".gguf")}
+    models = {f: n for f, n in sizes.items() if not re.search(r"mmproj|imatrix|(^|[-_/])mtp[-_.]", f, re.I)}
+    moe = bool(re.search(r"\d+b[-_]a\d+b|\d+x\d+b|\bmoe\b", repo, re.I))
+    if file and file[0] == ":":
+        file = next((f for f in sorted(models) if re.search(rf"(?<![A-Za-z0-9]){re.escape(file[1:])}(?![A-Za-z0-9_])", f, re.I)), None)
+    if file:
+        parts = [f for f in models if f != file and re.sub(r"-\d{5}-of-", "", f) == re.sub(r"-\d{5}-of-", "", file)]
+        size = round(sum(models.get(f, 0) for f in (file, *parts)) / 1e9, 1)
+    elif models:
+        file, parts, size = choose_file(models, hw, moe)
+    job = "chat" if force else task_behind(info, repo, file or "")
+    if job in ("picture", "video") and making:
+        return makes_things(job, repo, hw)
+    if job not in ("chat", ""):
+        die(f"{repo.split('/')[-1]} is a model for {job}, not for chatting. MKOS has nothing that could run it.")
+    if not info and not file:
+        die("Hugging Face can't be reached. Please check your internet connection.")
+    if not file:
+        if other := packed_edition(repo):
+            print(f"{D}{repo} is the original. Its packed edition for PCs: {other}{X}\n")
+            return next((m for m in CATALOG if m["repo"] == other), None) or from_link(other, None, hw, force)
+        die(f"{repo.split('/')[-1]} has no packed edition (GGUF) yet, so it can't run on a PC like this one.")
+    arch = (info.get("gguf") or {}).get("architecture") or ""
+    if arch and not engine_knows(arch):
+        print(f"{Y}Note{X}: the AI engine here does not know this kind of model ({arch}) yet. It opens only after the engine is updated.")
+    readers = sorted((f for f in sizes if "mmproj" in f.lower()), key=lambda f: next((i for i, q in enumerate(("Q8_0", "F16")) if re.search(rf"(?<![A-Za-z]){q}", f, re.I)), 9))
+    size = round(size + (sizes[readers[0]] / 1e9 if readers else 0), 1)
+    short = re.sub(r"[-_.]gguf$", "", repo.split("/")[-1].lower())
+    free = bool(re.search(r"abliterat|uncensor|heretic|unfiltered|dolphin", repo, re.I))
+    return {"id": short, "label": short.replace("-", " ").title(), "repo": repo, "file": file, "parts": parts, "extra": readers[:1], "moe": moe,
+            "size_gb": size or 4.5, "vram_gb": max(3, int((size or 4.5) * 1.2)), "censored": not free,
+            "tags": ["custom", "huggingface", "chat"] + ["vision"] * bool(readers) + ["coding"] * ("coder" in short) + ["uncensored"] * free,
+            "desc": f"Added from huggingface.co/{repo}"}
 
 
 def suits(m: dict) -> str:
@@ -797,8 +949,8 @@ def role_of(m: dict) -> tuple[str, int]:
 
 
 def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> None:
-    if making and model_id in making.SETS:
-        return download_maker(model_id, hw)
+    if making and (which := model_id.removesuffix("-abliterated")) in making.SETS:
+        return download_maker(which, hw, "uncensored" if which in making.UNCENSORED and (free or which != model_id) else "standard")
     if model_id in KINDS:
         m = pick(model_id, hw)
         if not m:
@@ -812,59 +964,20 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
     cat, repo, specific_file = parse_hf_target(model_id)
     m = cat
     if not m and repo:
-        short_id = repo.split("/")[-1].lower().replace("-gguf", "").replace(".gguf", "")
-        chosen = specific_file
-        extra_files = []
-        try:
-            req = urllib.request.Request(f"https://huggingface.co/api/models/{repo}", headers={"User-Agent": "MKOS-Linux"})
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                info = json.loads(resp.read().decode())
-                siblings = [s.get("rfilename", "") for s in info.get("siblings", [])]
-                gguf_files = [s for s in siblings if s.endswith(".gguf") and "mmproj" not in s.lower()]
-                mmproj_files = [s for s in siblings if s.endswith(".gguf") and "mmproj" in s.lower()]
-                if not chosen:
-                    for pref in ["Q4_K_M", "q4_k_m", "Q5_K_M", "q5_k_m", "Q4_0", "Q4_K_S", "Q5_0", "Q8_0"]:
-                        chosen = next((f for f in gguf_files if pref in f), None)
-                        if chosen:
-                            break
-                    if not chosen and gguf_files:
-                        chosen = gguf_files[0]
-                if not chosen:
-                    die(f"No .gguf files found in Hugging Face repository {repo}")
-                if mmproj_files:
-                    extra_files.append(mmproj_files[0])
-        except Exception as e:
-            if not chosen:
-                die(f"Failed to resolve Hugging Face repo {repo}: {e}")
-
-        # Check content-length for estimated size
-        size_gb = 4.5
-        try:
-            head_req = urllib.request.Request(f"https://huggingface.co/{repo}/resolve/main/{chosen}", headers={"User-Agent": "MKOS-Linux"}, method="HEAD")
-            with urllib.request.urlopen(head_req, timeout=10) as head_resp:
-                cl = head_resp.headers.get("content-length")
-                if cl:
-                    size_gb = round(int(cl) / (1024**3), 1)
-        except Exception:
-            pass
-
-        m = {
-            "id": short_id,
-            "label": short_id.replace("-", " ").title(),
-            "repo": repo,
-            "file": chosen,
-            "extra": extra_files,
-            "size_gb": size_gb,
-            "vram_gb": max(3, int(size_gb * 1.2)),
-            "tags": ["custom", "huggingface"] + (["vision"] if extra_files else []),
-            "censored": True,
-            "desc": f"Custom model from Hugging Face ({repo})"
-        }
+        m = next((x for x in CATALOG if x["repo"].lower() == repo.lower() and specific_file in (None, x["file"])), None) or from_link(repo, specific_file, hw, force)
+        if not m:
+            return
 
     if not m:
-        die(f"Unknown model or invalid Hugging Face link: {model_id}. Provide a repo name (e.g. Qwen/Qwen2.5-Coder-7B-Instruct-GGUF) or a direct Hugging Face URL.")
-    if not fits(m, hw):
-        print(f"{Y}Note{X}: {m['id']} targets ~{m['vram_gb']} GB VRAM; you have {hw['vram_gb']} GB. Will use CPU/RAM offload.")
+        die(f"There is no model called “{model_id}”. Paste the address of its page on huggingface.co, or see: mkos-models list")
+    if is_installed(m) and (MODELS / m["id"] / pathlib.PurePath(m["file"]).name).exists() and (MODELS / m["id"] / "mkos-model.json").exists():
+        print(f"{G}✓{X} {m.get('label', m['id'])} is already installed.")
+        return
+    level, how = runs(m, hw)
+    if level != "fast":
+        print(f"{Y}Note{X}: {how}")
+        if level == "heavy" and not force and sys.stdin.isatty() and input(f"Download {m['size_gb']:.0f} GB anyway? [y/N] ").strip().lower() not in ("y", "yes"):
+            return
     if hw["disk_free_gb"] and hw["disk_free_gb"] < m["size_gb"] + 1:
         die(f"Only {hw['disk_free_gb']} GB free; {m['id']} needs {m['size_gb']:.1f} GB + margin.")
 
@@ -909,6 +1022,7 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
             urllib.request.urlopen(req, timeout=2)
         except Exception:
             pass
+        tell_shell()
 
         print(f"\n{G}✓ Download complete: {dest}{X}")
         print(f"The model is now ready and selectable in the AI panel!")
@@ -918,17 +1032,27 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
         die("Download failed. Please check your internet connection or URL.")
 
 
+def tell_shell() -> None:
+    """Settings and the AI panel show what is here now, without waiting to be opened again."""
+    try:
+        subprocess.run(["quickshell", "ipc", "call", "ai", "refresh"], capture_output=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def cmd_remove(model_id: str) -> None:
-    if making and model_id in making.SETS:                  # the reader of the sentence stays when it is a chat model too
-        gone = [making.MODELS / to for _, _, to, _ in making.SETS[model_id]["files"].values() if to.startswith("making/")]
-        for f in gone:
-            f.unlink(missing_ok=True)
-        print(f"{G}✓ removed {making.SETS[model_id]['label']}{X}")
+    if making and (which := model_id.removesuffix("-abliterated")) in making.SETS:
+        for _, _, to, _ in making.SETS[which]["files"].values():
+            if to.startswith("making/"):                    # what reads the sentence stays: it is a chat model too
+                (making.MODELS / to).unlink(missing_ok=True)
+        tell_shell()
+        print(f"{G}✓ removed {making.SETS[which]['label']}{X}")
         return
     dest = MODELS / model_id
     if not dest.exists():
         die(f"not installed: {model_id}")
     shutil.rmtree(dest)
+    tell_shell()
     print(f"{G}✓ removed {dest}{X}")
 
 

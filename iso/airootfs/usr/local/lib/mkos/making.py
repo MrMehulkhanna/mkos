@@ -4,11 +4,12 @@ The work is done by stable-diffusion.cpp (MIT, github.com/leejet/stable-diffusio
 one ready-made program that runs on NVIDIA, AMD and Intel graphics through
 Vulkan. Models and program are downloaded only when somebody wants them.
 """
-import os, pathlib, re, subprocess
+import json, os, pathlib, re, subprocess
 
 HOME = pathlib.Path(os.environ.get("AIOS_HOME", pathlib.Path.home() / "aios"))
 MODELS = HOME / "models"
 DIR = MODELS / "making"
+SETTINGS = pathlib.Path.home() / ".config/quickshell/settings.json"
 ENGINE = {
     "name": "stable-diffusion.cpp", "size_gb": 0.04,
     "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1352-400a530/"
@@ -37,6 +38,12 @@ SETS = {
         },
     },
 }
+# The same with another reader for your sentence, one whose refusals were removed; also a chat model,
+# so it is shared with that. Models that make videos come in one edition only: they have none to remove.
+UNCENSORED = {
+    "make-pictures": {"text": ("bartowski/mlabonne_Qwen3-4B-abliterated-GGUF", "mlabonne_Qwen3-4B-abliterated-Q4_K_M.gguf",
+                               "qwen3-4b-abliterated/mlabonne_Qwen3-4B-abliterated-Q4_K_M.gguf", 2.5)},
+}
 KIND = {"picture": "make-pictures", "video": "make-videos"}
 SHAPES = {"picture": {"wide": (1280, 720), "tall": (720, 1280), "square": (1024, 1024)},
           "video": {"wide": (832, 480), "tall": (480, 832), "square": (608, 608)}}
@@ -47,17 +54,33 @@ def engine() -> pathlib.Path:
     return DIR / "engine/sd/sd-cli"
 
 
-def missing(which: str) -> list[str]:
+def files(which: str, edition: str) -> dict:
+    return {**SETS[which]["files"], **(UNCENSORED.get(which, {}) if edition == "uncensored" else {})}
+
+
+def edition(which: str) -> str:
+    """The edition to use: the one chosen in Settings > AI, or the other when only that one is here."""
+    if which not in UNCENSORED:
+        return "standard"
+    try:
+        chosen = json.loads(SETTINGS.read_text()).get("modelEdition")
+    except (OSError, ValueError, AttributeError):
+        chosen = ""
+    first, other = ("uncensored", "standard") if chosen == "uncensored" else ("standard", "uncensored")
+    return other if missing(which, first) and not missing(which, other) else first
+
+
+def missing(which: str, of: str = "") -> list[str]:
     """The files of a set that are not here yet, by name; "engine" for the program."""
-    lack = [k for k, (_, _, to, gb) in SETS[which]["files"].items()
+    lack = [k for k, (_, _, to, gb) in files(which, of or edition(which)).items()
             if not (MODELS / to).is_file() or (MODELS / to).stat().st_size < gb * 0.9e9]
     return lack + ([] if engine().is_file() else ["engine"])
 
 
 def size_gb(which: str, only: list[str] | None = None) -> float:
-    """What a download would bring, in GB: everything, or only the parts named."""
-    files = SETS[which]["files"]
-    return round(sum(files[k][3] for k in (files if only is None else only) if k in files), 1)
+    """What a download would bring, in GB: everything, or only the parts named. Both editions weigh the same."""
+    parts = SETS[which]["files"]
+    return round(sum(parts[k][3] for k in (parts if only is None else only) if k in parts), 1)
 
 
 def pick_device(listing: str) -> str:
@@ -82,9 +105,9 @@ def env() -> dict:
     return {**os.environ, "LD_LIBRARY_PATH": str(engine().parent), "GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM": "1"}
 
 
-def command(kind: str, prompt: str, out: str, shape: str = "wide", photo: str = "", seconds: float = 3, seed: int = -1, on: str = "cpu") -> list[str]:
+def command(kind: str, prompt: str, out: str, shape: str = "wide", photo: str = "", seconds: float = 3, seed: int = -1, on: str = "cpu", of: str = "") -> list[str]:
     """The program and everything it is told, for one picture or clip."""
-    f = {k: str(MODELS / to) for k, (_, _, to, _) in SETS[KIND[kind]]["files"].items()}
+    f = {k: str(MODELS / to) for k, (_, _, to, _) in files(KIND[kind], of or edition(KIND[kind])).items()}
     w, h = SHAPES[kind][shape]
     cmd = [str(engine()), "--diffusion-model", f["model"], "--vae", f["vae"], "-p", prompt, "-W", str(w), "-H", str(h), "-s", str(seed), "-o", out,
            "--backend", on, "--cfg-scale", "1", "--attn-type", "flash", "--vae-tiling", "--mmap"]

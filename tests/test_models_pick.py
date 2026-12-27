@@ -15,6 +15,8 @@ def mm(tmp_path, monkeypatch):
     loader = importlib.machinery.SourceFileLoader("mkos_models", str(TOOL))
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("mkos_models", loader))
     loader.exec_module(mod)
+    monkeypatch.setattr(mod.making, "MODELS", tmp_path / "models"); monkeypatch.setattr(mod.making, "DIR", tmp_path / "models/making")
+    monkeypatch.setattr(mod.making, "SETTINGS", tmp_path / "settings.json")
     return mod
 
 
@@ -88,13 +90,113 @@ def test_making_is_offered_with_its_whole_size_and_says_when_it_is_there(mm):
 
 
 def test_making_counts_a_reader_that_is_there_already(mm, tmp_path, monkeypatch):
-    monkeypatch.setattr(mm.making, "MODELS", tmp_path / "models"); monkeypatch.setattr(mm.making, "DIR", tmp_path / "models/making")
     whole = mm.recommendation(pc(5.7))["makers"][0]["size_gb"]
     f = tmp_path / "models/qwen3-4b/Qwen3-4B-Q4_K_M.gguf"; f.parent.mkdir(parents=True)
     with open(f, "wb") as x: x.truncate(2_500_000_000)
     assert mm.making.missing("make-pictures") == ["model", "vae", "engine"]
     assert mm.recommendation(pc(5.7))["makers"][0]["size_gb"] == round(whole - 2.5, 1)
     assert mm.is_installed(mm.by_id("qwen3-4b"))           # and it is the chat model of that name
+
+
+def test_making_pictures_comes_in_both_editions_and_uses_the_one_that_is_here(mm, tmp_path):
+    mk, settings = mm.making, tmp_path / "settings.json"
+    text = lambda of: mk.files("make-pictures", of)["text"]
+    a, b = mm.recommendation(pc(5.7))["makers"]
+    assert a["alt"]["id"] == "make-pictures-abliterated" and a["alt"]["label"].endswith("Uncensored") and b["alt"] is None
+    assert text("uncensored")[:2] == tuple(mm.by_id("qwen3-4b-abliterated")[k] for k in ("repo", "file")) and text("standard")[:2] == tuple(mm.by_id("qwen3-4b")[k] for k in ("repo", "file"))
+    for of in ("standard", "uncensored"):
+        for _, _, to, gb in mk.files("make-pictures", of).values():
+            f = mk.MODELS / to; f.parent.mkdir(parents=True, exist_ok=True)
+            with open(f, "wb") as x: x.truncate(int(gb * 1e9))
+        mk.engine().parent.mkdir(parents=True, exist_ok=True); mk.engine().touch()
+        settings.write_text('{"modelEdition": "uncensored"}')
+        assert mk.edition("make-pictures") == of and not mk.missing("make-pictures")        # only the standard one is here: that one works
+    settings.write_text('{"modelEdition": "standard"}')
+    assert mk.edition("make-pictures") == "standard" and "abliterated" not in " ".join(mk.command("picture", "x", "/o.png"))
+    settings.write_text("not json")
+    assert mk.edition("make-pictures") == "standard" and mk.edition("make-videos") == "standard"
+    assert "abliterated" in " ".join(mk.command("picture", "x", "/o.png", of="uncensored"))
+
+
+@pytest.mark.parametrize("mid,free,of", [("make-pictures", False, "standard"), ("make-pictures", True, "uncensored"), ("make-pictures-abliterated", False, "uncensored"), ("make-videos", True, "standard")])
+def test_the_edition_asked_for_is_the_one_that_is_fetched(mm, monkeypatch, mid, free, of):
+    got = []
+    monkeypatch.setattr(mm, "download_maker", lambda which, hw, of: got.append((which, of)))
+    mm.cmd_download(mid, pc(6), False, free)
+    assert got == [(mid.removesuffix("-abliterated"), of)]
+
+
+# ── a pasted link ─────────────────────────────────────────────────────────
+GB = 10**9
+PAGES = {
+    "/me/Tiny-Video-GGUF": {"pipeline_tag": "text-to-video", "siblings": [("a-Q4_K_M.gguf", 3)]},
+    "/me/Unlabelled-GGUF": {"siblings": [("x-Q4.gguf", 4)]},                                   # its page says nothing: the file is asked
+    "/me/Repacked": {"library_name": "diffusion-single-file", "cardData": {"base_model": ["maker/Clip"]}, "siblings": []},
+    "/maker/Clip": {"pipeline_tag": "image-to-video"},
+    "/me/Painter-GGUF": {"gguf": {"architecture": "lumina2"}, "siblings": [("p-Q4_K_M.gguf", 3)]},
+    "/me/Ears": {"pipeline_tag": "automatic-speech-recognition", "siblings": []},
+    "/maker/Talker-8B": {"pipeline_tag": "text-generation", "siblings": []},
+    "?packed": [{"id": "stranger/Talker-8B-GGUF"}, {"id": "bartowski/Talker-8B-GGUF"}],
+    "/bartowski/Talker-8B-GGUF": {"pipeline_tag": "text-generation", "gguf": {"architecture": "llama", "context_length": 8192},
+                                  "siblings": [("T-Q2_K.gguf", 3), ("T-Q4_K_M.gguf", 5), ("T-Q8_0.gguf", 9), ("T.imatrix.gguf", .1)]},
+    "/me/Seer-Uncensored-GGUF": {"pipeline_tag": "image-text-to-text", "siblings": [("S-Q4_K_M.gguf", 3), ("mmproj-BF16.gguf", .9), ("mmproj-F16.gguf", .8)]},
+    "/me/Huge-120B-A9B-GGUF": {"pipeline_tag": "text-generation", "siblings": [(f"Q4_K_M/H-Q4_K_M-0000{i}-of-00002.gguf", 35) for i in (1, 2)] + [("H-UD-IQ2_XXS.gguf", 14), ("H-IQ1_S.gguf", 9)]},
+}
+
+
+@pytest.fixture
+def web(mm, monkeypatch):
+    def hub(path):
+        page = PAGES["?packed"] if path.startswith("?") else PAGES.get(path.split("?")[0], {})
+        return page if isinstance(page, list) else {**page, "id": path.split("?")[0][1:], "siblings": [{"rfilename": f, "size": int(n * GB)} for f, n in page.get("siblings", [])]}
+    monkeypatch.setattr(mm, "hub", hub); monkeypatch.setattr(mm, "engine_version", lambda: ()); monkeypatch.setattr(mm, "engine_knows", lambda arch: True)
+    monkeypatch.setattr(mm, "first_bytes", lambda repo, file: b"GGUF\x03\0\0\0" + (99).to_bytes(8, "little") + bytes(8) + b"blocks.0.cross_attn.norm_k.weight" + bytes(40))
+    monkeypatch.setattr(mm, "fetch", lambda url, part: False)
+    return mm
+
+
+@pytest.mark.parametrize("link,makes", [("me/Tiny-Video-GGUF", "video"), ("https://huggingface.co/me/Unlabelled-GGUF", "video"), ("https://huggingface.co/me/Repacked/tree/main", "video"),
+                                        ("https://huggingface.co/me/Painter-GGUF/blob/main/p-Q4_K_M.gguf", "picture")])
+def test_a_link_to_a_model_that_makes_things_is_not_filed_as_a_chat_model(web, capsys, link, makes):
+    web.cmd_download(link, pc(5.7, 15), False)
+    said = capsys.readouterr().out
+    assert f"makes {makes}s, it can't chat" in said and f"mkos-models download make-{makes}s" in said and not list(web.MODELS.glob("*"))
+
+
+@pytest.mark.parametrize("link,why", [("me/Ears", "automatic speech recognition"), ("https://huggingface.co/datasets/a/b", "a data set"), ("https://civitai.com/models/1", "not on huggingface.co"), ("fox", "no model called")])
+def test_a_link_that_leads_nowhere_says_why(web, capsys, link, why):
+    with pytest.raises(SystemExit):
+        web.cmd_download(link, pc(5.7, 15), False)
+    assert why in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("link,vram,file,extra", [
+    ("https://huggingface.co/maker/Talker-8B", 5.7, "T-Q4_K_M.gguf", []),                       # the original: its packed edition is found
+    ("hf.co/bartowski/Talker-8B-GGUF:Q8_0", 5.7, "T-Q8_0.gguf", []),
+    ("me/Seer-Uncensored-GGUF", 5.7, "S-Q4_K_M.gguf", ["mmproj-F16.gguf"]),
+    ("me/Huge-120B-A9B-GGUF", 5.7, "H-UD-IQ2_XXS.gguf", []),                                    # packed smaller for a small PC, but never to one bit
+    ("me/Huge-120B-A9B-GGUF", 80, "Q4_K_M/H-Q4_K_M-00001-of-00002.gguf", []),
+])
+def test_a_link_brings_the_packing_this_pc_can_run(web, link, vram, file, extra):
+    _, repo, name = web.parse_hf_target(link)
+    m = web.from_link(repo, name, pc(vram, 15), False)
+    assert (m["file"], m["extra"]) == (file, extra) and m["censored"] == ("Uncensored" not in link)
+    assert ("vision" in m["tags"]) == bool(extra) and len(m["parts"]) == ("00001" in file)
+    assert web.role_of(m)[0] and web.runs(m, pc(vram, 15))[0] != "heavy"
+
+
+def test_a_link_to_a_model_from_our_list_is_that_model(web, monkeypatch):
+    got = []
+    monkeypatch.setattr(web, "fetch", lambda url, part: got.append(url) or False)
+    with pytest.raises(SystemExit):
+        web.cmd_download("https://huggingface.co/unsloth/Qwen3.5-9B-GGUF", pc(5.7, 15), False)
+    assert (web.MODELS / "qwen3.5-9b").is_dir() and got[0].endswith(web.by_id("qwen3.5-9b")["file"])
+
+
+@pytest.mark.parametrize("arch,job", [("wan", "video"), ("flux", "picture"), ("qwen3", "chat")])
+def test_the_start_of_a_file_tells_what_it_is(mm, arch, job):
+    head = b"GGUF\x03\0\0\0" + bytes(8) + (20).to_bytes(8, "little") + (20).to_bytes(8, "little") + b"general.architecture" + (8).to_bytes(4, "little") + len(arch).to_bytes(8, "little") + arch.encode() + b"\x0f\0\0\0more"
+    assert mm.task_inside(head) == job and mm.task_inside(b"<html>") == "" and mm.task_inside(b"") == ""
 
 
 def test_a_safetensors_file_counts_as_whole_and_an_error_page_does_not(mm, tmp_path):
@@ -228,7 +330,9 @@ def test_a_download_is_checked_but_never_run(mm, monkeypatch):
 
     def run(cmd, **kw):
         ran.append(cmd[0])
-        if "-sI" in cmd:
+        if cmd[0] == "quickshell":                                       # tells Settings what is here now
+            return mm.subprocess.CompletedProcess(cmd, 0)
+        if "-sIL" in cmd:
             return mm.subprocess.CompletedProcess(cmd, 0, stdout=f'HTTP/2 302\r\nx-linked-etag: "{sha}"\r\n')
         with open(cmd[cmd.index("-o") + 1], "wb") as f:
             f.write(body)
@@ -242,7 +346,7 @@ def test_a_download_is_checked_but_never_run(mm, monkeypatch):
     assert not list((mm.MODELS / "qwen4-35b-a3b").iterdir())            # a damaged file doesn't stay
     body = good
     mm.cmd_download("qwen4-35b-a3b", pc(5.7, 15), False)
-    assert len(list((mm.MODELS / "qwen4-35b-a3b").glob("*-of-00002.gguf"))) == 2 and set(ran) == {"curl"}
+    assert len(list((mm.MODELS / "qwen4-35b-a3b").glob("*-of-00002.gguf"))) == 2 and set(ran) == {"curl", "quickshell"}
     assert json.loads((mm.MODELS / "qwen4-35b-a3b/mkos-model.json").read_text())["by_hand"]
 
 

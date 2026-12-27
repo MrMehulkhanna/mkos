@@ -68,19 +68,22 @@ def main():
     a.add_argument("--seconds", type=float, default=3)
     a.add_argument("--seed", type=int, default=-1)
     a.add_argument("--out", default="")
+    a.add_argument("--edition", choices=["standard", "uncensored"], default="", help="instead of the one chosen in Settings > AI")
     a.add_argument("--no-open", action="store_true")
     a.add_argument("--verbose", action="store_true")
     o = a.parse_args()
     if o.kind == "status":
         for which, s in making.SETS.items():
             lack = making.missing(which)
-            print(f"{s['title']:<15} {s['label']:<18} " + ("ready" if not lack else f"not here: mkos-models download {which}  ({making.size_gb(which, lack)} GB)"))
+            print(f"{s['title']:<15} {s['label']:<18} {making.edition(which):<11}" + ("ready" if not lack else f"not here: mkos-models download {which}  ({making.size_gb(which, lack)} GB)"))
         return
     if not o.prompt.strip():
         die(f'Say what to make: mkos-make {o.kind} "a red fox in the snow"')
     which = making.KIND[o.kind]
-    if lack := making.missing(which):
-        die(f"The model for this is not here yet ({making.size_gb(which, lack)} GB). Get it in Settings > AI, or with: mkos-models download {which}")
+    of = o.edition if which in making.UNCENSORED and o.edition else making.edition(which)
+    if lack := making.missing(which, of):
+        which += "-abliterated" if of == "uncensored" else ""
+        die(f"The model for this is not here yet ({making.size_gb(making.KIND[o.kind], lack)} GB). Get it in Settings > AI, or with: mkos-models download {which}")
     photo = ""
     if o.photo:
         photo = str(pathlib.Path(o.photo).expanduser().resolve())
@@ -106,7 +109,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mkos-make-", dir=out.parent) as tmp:
         raw = pathlib.Path(tmp) / ("out.png" if o.kind == "picture" else "out.avi")
         on = making.device()
-        cmd = making.command(o.kind, o.prompt.strip(), str(raw), o.shape, photo, o.seconds, seed, on)
+        cmd = making.command(o.kind, o.prompt.strip(), str(raw), o.shape, photo, o.seconds, seed, on, of)
         if o.verbose:
             print(" ".join(cmd), file=sys.stderr)
         rc, tail = run(cmd, 4 if o.kind == "picture" else 3, on)

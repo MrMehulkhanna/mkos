@@ -1647,14 +1647,17 @@ OverlayWindow {
                 SettingRow {
                     id: makeRow
                     required property var modelData
-                    readonly property bool offer: !modelData.installed && modelData.room
-                    label: modelData.title + "  ·  " + modelData.label
-                    description: modelData.what + ". " + modelData.runs + (modelData.installed ? " Say “make a " + (modelData.id === "make-videos" ? "video" : "picture") + " of …” to the assistant." : "")
+                    readonly property var m: Aios.edition(modelData)
+                    readonly property bool offer: !m.installed && m.room
+                    label: modelData.title + "  ·  " + m.label
+                    description: modelData.what + ". " + modelData.runs
+                        + (m.installed || modelData.covered ? " Say “make a " + (modelData.id === "make-videos" ? "video" : "picture") + " of …” to the assistant." : "")
+                        + (Settings.modelEdition !== "uncensored" ? "" : modelData.alt ? " The part that reads your sentence comes without refusals." : " It has no refusals to remove, so both editions are the same.")
                     Btn {
-                        icon: makeRow.offer ? "download" : makeRow.modelData.installed ? "check" : "x"
-                        label: makeRow.modelData.installed ? "Installed" : !makeRow.modelData.room ? "Needs " + Math.ceil(makeRow.modelData.size_gb + 2) + " GB free" : "Download  " + makeRow.modelData.size_gb.toFixed(1) + " GB"
+                        icon: makeRow.offer ? "download" : makeRow.m.installed ? "check" : "x"
+                        label: makeRow.m.installed ? "Installed" : !makeRow.m.room ? "Needs " + Math.ceil(makeRow.m.size_gb + 2) + " GB free" : "Download  " + makeRow.m.size_gb.toFixed(1) + " GB"
                         opacity: makeRow.offer ? 1 : 0.6
-                        onClicked: if (makeRow.offer) Aios.downloadModel(makeRow.modelData.id)
+                        onClicked: if (makeRow.offer) Aios.downloadModel(makeRow.m.id)
                     }
                 }
             }
@@ -1732,7 +1735,7 @@ OverlayWindow {
             H { text: "ANOTHER MODEL" }
             SettingRow {
                 label: "Download by link"
-                description: "Paste the Hugging Face link of a GGUF model. It is ready to use as soon as it has arrived."
+                description: "Paste the address of a model's page on huggingface.co. MKOS finds the packed edition that runs on this PC, and tells you when it is a model for something else."
                 Row {
                     spacing: 6
                     Rectangle {
