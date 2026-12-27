@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mkos-brightness — nudge screen brightness with a floating notification.
+# mkos-brightness — nudge screen brightness; the desktop shows the new level.
 # Never goes fully dark: 10 % on an OLED panel (0 % turns it black, like a dead
 # screen — detected from the panel's EDID, as the shell does), 1 % otherwise.
 # Uses brightnessctl (fast, keeps state).  Steps in 5% by default.
@@ -158,7 +158,13 @@ case "${1:-up}" in
 esac
 
 pct=$(bc1 -m | awk -F, '{print $4}' | tr -d '%')
-if [ -z "${MKOS_QUIET:-}" ] && command -v notify-send >/dev/null; then   # quiet: the shell's own slider
+[ -n "${MKOS_QUIET:-}" ] && exit 0                     # the desktop's own slider: it shows the level itself
+# The desktop watches this file and shows the level on the screen (it makes the
+# file when it starts). Without the desktop a notification has to do.
+level=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mkos/brightness
+if [ -e "$level" ]; then
+    echo "$pct" > "$level"
+elif command -v notify-send >/dev/null; then
     notify-send -a "MKOS" -t 900 -h "int:value:$pct" -h "string:x-canonical-private-synchronous:brightness" \
         "󰃞 Brightness" "${pct}%"
 fi

@@ -21,7 +21,7 @@ Singleton {
         { id: "Dock", icon: "dock", words: "apps bar" },
         { id: "Display", icon: "monitor", words: "screen monitor resolution refresh scale brightness hdmi" },
         { id: "Screen share", icon: "monitor", words: "second laptop extend cable" },
-        { id: "Touchpad & Mouse", icon: "touchpad", words: "pointer scroll gesture tap" },
+        { id: "Touchpad & Mouse", icon: "touchpad", words: "pointer scroll gesture tap volume brightness music control pad edges slide" },
         { id: "Windows", icon: "layers", words: "tiling layout gaps border snap" },
         { id: "Shortcuts", icon: "keyboard", words: "keyboard keys bindings" },
         { id: "Network", icon: "wifi", words: "wifi wi-fi internet hotspot vpn" },

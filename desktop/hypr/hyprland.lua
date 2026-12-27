@@ -452,6 +452,7 @@ hl.bind("SUPER + SUPER_L", hl.dsp.exec_cmd("quickshell ipc call shell toggle lau
 hl.bind("SUPER + SUPER_R", hl.dsp.exec_cmd("quickshell ipc call shell toggle launcher"), { release = true, description = "MKOS: Search and launch (tap Super)" })
 -- Super+P  → Display / Projection settings
 hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("quickshell ipc call shell settings Display"), { description = "MKOS: Display settings" })
+hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("quickshell ipc call pad toggle"), { description = "MKOS: Control pad (volume, brightness, music)" })
 -- Super+Space → App Search & Omnibox
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("quickshell ipc call shell toggle launcher"), { description = "MKOS: Search and launch" })
 -- Super+B → widget board (StandBy-style tiles: clock, calendar, battery, sys, media, weather)

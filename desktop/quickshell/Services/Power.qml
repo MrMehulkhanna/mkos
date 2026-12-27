@@ -61,6 +61,26 @@ Singleton {
         command: ["bash", "-c", "mkos-brightness get | tr -d %"]
         stdout: StdioCollector { onStreamFinished: { const v = parseInt(this.text.trim()); if (!isNaN(v)) root.brightness = v / 100 } }
     }
+    // the brightness keys go through mkos-brightness, which leaves the new level
+    // here for the display on the screen (windows/LevelOsd.qml)
+    signal brightnessKey()
+    property bool _keyed: false                 // the file changed; the first look at it is no key
+    Process {
+        running: true
+        command: ["bash", "-c", 'mkdir -p "$1" && { [ -e "$1/brightness" ] || : > "$1/brightness"; }', "level", Quickshell.env("XDG_RUNTIME_DIR") + "/mkos"]
+        onExited: levelFile.reload()
+    }
+    FileView {
+        id: levelFile
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/mkos/brightness"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: { root._keyed = true; reload() }
+        onLoaded: {
+            const v = parseInt(text())
+            if (root._keyed && v > 0) { root.brightness = v / 100; root._keyed = false; root.brightnessKey() }
+        }
+    }
     Component.onDestruction: {}
     Timer { interval: 15000; running: true; repeat: true; triggeredOnStart: true; onTriggered: root.refreshBrightness() }
 

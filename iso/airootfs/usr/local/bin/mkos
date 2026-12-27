@@ -30,14 +30,15 @@ declare -A DESC=(
     [palette]="Rofi omnibox — apps, files, AI (?), calc (=), shell (>)"
     [wallpaper]="Still or LIVE (mp4) wallpapers via hyprpaper / mpvpaper"
     [models]="Hardware-aware LLM catalog + downloader (uncensored too)"
-    [genie]="Voice conversation loop — mic → whisper → AIOS → piper"
-    [ai-shell]="Persistent AI REPL over AIOS with readline history"
+    [genie]="Voice conversation loop — mic → whisper → the assistant → piper"
+    [ai-shell]="Talk to the assistant in the terminal, with history"
     [power]="Rofi power menu — lock, suspend, logout, reboot, off"
     [quicknote]="Fast note into ~/aios/notes/ — search, edit, ingest to RAG"
+    [pad]="Volume, brightness and music on the edges of the touchpad (the desktop runs it)"
     [brightness]="Adjust screen brightness with a floating indicator"
     [mic]="Toggle / mute / unmute the microphone with a notification"
     [ocr]="OCR a screen region (or file) → text on the clipboard"
-    [ai-setup]="Set up the AIOS backend (venv, model, service)"
+    [ai-setup]="Set up the assistant (packages, model, service)"
 )
 
 # ── colours ────────────────────────────────────────────────────────────────

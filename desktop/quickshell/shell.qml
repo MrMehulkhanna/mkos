@@ -27,6 +27,8 @@ ShellRoot {
     SnapPreview {}
     ArrangeMenu {}
     DictationOsd {}
+    LevelOsd {}
+    ControlPad {}
 
     // This is the MKOS desktop: never show the toolkit's own "configuration
     // reloaded" pop-up in the corner when the shell starts or restarts.
@@ -37,5 +39,5 @@ ShellRoot {
     }
 
     // singletons that must be alive from the start
-    Component.onCompleted: { Shell.overlay; Aios.online; Notifs.count; Net.icon; Audio.icon; Power.profile; Wallpaper.files; HyprOpts.blur; Modes.ai }
+    Component.onCompleted: { Shell.overlay; Aios.online; Notifs.count; Net.icon; Audio.icon; Power.profile; Wallpaper.files; HyprOpts.blur; Modes.ai; Pad.here }
 }

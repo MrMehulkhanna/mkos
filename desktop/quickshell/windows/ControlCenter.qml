@@ -137,6 +137,7 @@ OverlayWindow {
                 Pill { icon: "sparkle"; label: Modes.aiOn ? "AI on" : "AI off"; on: Modes.aiOn; onClicked: Modes.toggleAi() }
                 Pill { icon: "gamepad"; label: "Game mode"; on: Modes.game; onColor: Theme.purple; onClicked: Modes.toggleGame() }
                 Pill { icon: "leaf"; label: "Battery saver"; on: Modes.saver; onColor: Theme.green; onClicked: Modes.toggleSaver() }
+                Pill { visible: Pad.here; icon: "touchpad"; label: "Control pad"; on: Pad.on; onClicked: { Shell.closeAll(); Pad.toggle() } }
                 Pill { icon: "lock"; label: "Lock"; onClicked: { Power.lock(); Shell.closeAll() } }
             }
 
@@ -250,7 +251,7 @@ OverlayWindow {
                         Icon { name: "sparkle"; size: 20; color: Aios.online ? Theme.accent : Theme.muted; anchors.verticalCenter: parent.verticalCenter }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            Text { text: Aios.selectedInfo ? Aios.selectedInfo.label : "AIOS"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
+                            Text { text: Aios.selectedInfo ? Aios.selectedInfo.label : "Assistant"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
                             Text { text: !Aios.online ? "offline" : Aios.loadedModel ? "loaded · " + Aios.budgetMode : "idle · " + Aios.budgetMode; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs }
                         }
                     }

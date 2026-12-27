@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import "root:/Config"
 
 // Frosted glass surface: layered shadow, translucent body, hairline border
@@ -24,24 +25,25 @@ Item {
     readonly property int   _blur: elevation <= 1 ? Theme.elev1Blur : elevation === 2 ? Theme.elev2Blur : Theme.elev3Blur
     readonly property int   _dy:   elevation <= 1 ? Theme.elev1Y : elevation === 2 ? Theme.elev2Y : Theme.elev3Y
 
-    // Two stacked rectangles stand in for a blur: a wide faint one for the
-    // ambient falloff, a tight darker one for contact. Cheap, no shader.
-    Rectangle {
+    // Soft for real: a wide faint one for the ambient falloff, a tight darker
+    // one for contact. Each is a single rectangle whose edge fades in the
+    // graphics chip; nothing is blurred and nothing is redrawn while it rests.
+    RectangularShadow {
         visible: root.shadow
         anchors.fill: parent
-        anchors.margins: -Math.round(root._blur * 0.5)
-        anchors.topMargin: -Math.round(root._blur * 0.5) + root._dy
-        radius: root.radius + Math.round(root._blur * 0.5)
-        color: Theme.alpha(root._tint, 0.30 * root.shadowStrength)
+        offset.y: root._dy
+        radius: root.radius
+        blur: root._blur
+        color: Theme.alpha(root._tint, 0.62 * root.shadowStrength)
         z: -2
     }
-    Rectangle {
+    RectangularShadow {
         visible: root.shadow
         anchors.fill: parent
-        anchors.margins: -Math.round(root._blur * 0.18)
-        anchors.topMargin: -Math.round(root._blur * 0.18) + Math.round(root._dy * 0.5)
-        radius: root.radius + Math.round(root._blur * 0.18)
-        color: Theme.alpha(root._tint, 0.55 * root.shadowStrength)
+        offset.y: Math.round(root._dy * 0.35)
+        radius: root.radius
+        blur: Math.round(root._blur * 0.35)
+        color: Theme.alpha(root._tint, 0.50 * root.shadowStrength)
         z: -1
     }
 

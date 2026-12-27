@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""mkos-pad: slides along the edges of the touchpad, and the touchpad as a control pad.
+
+The desktop starts it and does what it is told here, one line each:
+
+  pad 125 72              a touchpad is there; its size in millimetres
+  none | denied           there is none, or it may not be read
+  slide left begin        a finger slides along the left, right or top edge …
+  slide left 0.0123       … that far; up and to the right count up, 1 is a whole edge
+  slide left end
+  hold 0.4                a finger rests in the top right corner; at 1 the control pad opens or closes
+  on | off                from now on the fingers belong to the control pad, or to the pointer again
+  down 3 0.51 0.22        a finger on the control pad: number, place from the left and from the top
+  move 3 0.52 0.22
+  up 3
+
+It listens too: on, off, edges 0|1, corner 0|1, light 0.55 (the screen, straight to the panel).
+While the pad is on nothing else hears it. If this program or the desktop ends, the pointer is back at once.
+"""
+import array, fcntl, os, pathlib, select, struct, sys, time
+
+EVENT = struct.Struct("qqHHi")
+SLOT, X, Y, TOOL, ID = 0x2F, 0x35, 0x36, 0x37, 0x39         # what a touchpad says about a finger
+EDGE, TOP = 7.0, 4.0        # mm: a slide starts this close to the side. The pointer ignores fingers that start there
+START = 4.5                 # mm along the edge before it counts, so that a resting hand does nothing
+SOON = 0.9                  # … and within this many seconds: a slide is meant, a resting thumb creeps
+CORNER = (15.0, 13.0)       # mm: the corner that is held
+HOLD = 0.65                 # seconds
+STILL = 2.5                 # mm a finger may tremble while it holds
+LENGTH = 55.0               # mm of slide for the whole way from nothing to full
+IDLE = 12.0                 # seconds without a finger, then the pointer is back
+
+
+class Finger:
+    def __init__(self, t):
+        self.t, self.x, self.y, self.x0, self.y0, self.palm = t, None, None, None, None, False
+
+
+class Pad:
+    """The fingers on one touchpad. take() gets what happened, in millimetres, and returns what to say."""
+
+    def __init__(self, w: float, h: float):
+        self.w, self.h = w, h
+        self.fingers: dict[int, Finger] = {}
+        self.edges = self.corner = True
+        self.on = False                                     # the control pad is open
+        self.ours = False                                   # … and its fingers are ours (from the first moment without any)
+        self.edge = ""                                      # the edge a finger slides along
+        self.maybe = ""                                     # the edge it started at
+        self.holding = False
+        self.last = 0.0                                     # where the slide was, mm
+        self.when = 0.0
+        self.told: dict[int, tuple] = {}                    # fingers the control pad knows
+        self.touched = 0.0
+
+    def zone(self, f: Finger) -> str:
+        if f.y0 <= CORNER[1] and f.x0 >= self.w - CORNER[0]:
+            return "corner"
+        return "left" if f.x0 <= EDGE else "right" if f.x0 >= self.w - EDGE else "top" if f.y0 <= TOP else ""
+
+    def take(self, now: float, changes: dict[int, dict | None]) -> list[str]:
+        """changes: finger → what is new about it, None when it was lifted."""
+        say = []
+        for n, c in changes.items():
+            if c is None:
+                if self.fingers.pop(n, None) and n in self.told:
+                    del self.told[n]
+                    say.append(f"up {n}")
+                continue
+            f = self.fingers.setdefault(n, Finger(now))
+            f.x, f.y, f.palm = c.get("x", f.x), c.get("y", f.y), c.get("palm", f.palm)
+            if f.x0 is None and f.x is not None and f.y is not None:
+                f.x0, f.y0 = f.x, f.y
+        self.touched = now
+        if self.on:
+            self.maybe = self.maybe if self.fingers else ""
+            return say + self.control(changes)
+        return say + self.slide(now)
+
+    # ── the control pad ───────────────────────────────────────────────────
+    def control(self, changes) -> list[str]:
+        say = []
+        for n in changes:
+            f = self.fingers.get(n)
+            if not self.ours or not f or f.x0 is None or f.palm:
+                continue
+            at = (round(min(1, max(0, f.x / self.w)), 4), round(min(1, max(0, f.y / self.h)), 4))
+            if n not in self.told:
+                say.append(f"down {n} {at[0]} {at[1]}")
+            elif at != self.told[n]:
+                say.append(f"move {n} {at[0]} {at[1]}")
+            self.told[n] = at
+        return say
+
+    # ── the edges ─────────────────────────────────────────────────────────
+    def slide(self, now) -> list[str]:
+        say = []
+        f = next(iter(self.fingers.values()), None)
+        if len(self.fingers) != 1 or f.x0 is None or f.palm:
+            if self.edge:
+                say.append(f"slide {self.edge} end")
+            if self.holding:
+                say.append("hold 0")
+            self.edge, self.holding = "", False
+            self.maybe = "no" if self.fingers else ""       # a second finger came: not until all are up again
+            return say
+        if not self.maybe:
+            self.maybe = self.zone(f) or "no"
+        side = "right" if self.maybe == "corner" else self.maybe
+        if side == "no":
+            return say
+        along, across = (f.x - f.x0, f.y - f.y0) if side == "top" else (f.y0 - f.y, f.x - f.x0)
+        if self.edge:
+            place = f.x if side == "top" else -f.y
+            step = place - self.last
+            if abs(step) >= 0.12:
+                speed = abs(step) / max(0.004, now - self.when)      # slowly is finer, quickly goes further
+                gain = min(1.7, 0.65 + speed / 160)
+                say.append(f"slide {side} {step * gain / (self.w if side == 'top' else LENGTH):.4f}")
+                self.last, self.when = place, now
+        elif abs(along) >= START and abs(across) <= abs(along) * 0.6:
+            if self.holding:
+                say.append("hold 0")
+                self.holding = False
+            if self.edges and now - f.t <= SOON:
+                self.edge, self.last, self.when = side, f.x if side == "top" else -f.y, now
+                say.append(f"slide {side} begin")
+            else:
+                self.maybe = "no"
+        elif abs(across) > START:                           # it left the edge: that is the pointer's
+            self.maybe = "no"
+            if self.holding:
+                say.append("hold 0")
+                self.holding = False
+        return say
+
+    # ── the corner ────────────────────────────────────────────────────────
+    def tick(self, now: float) -> list[str]:
+        """Called every few hundredths of a second while a finger rests in the corner or the pad is on."""
+        f = next(iter(self.fingers.values()), None)
+        if self.on and not self.fingers and now - self.touched > IDLE:
+            return self.turn(False, now)
+        if not self.corner or len(self.fingers) != 1 or f.x0 is None or f.palm or self.edge or self.zone(f) != "corner" or self.maybe == "no":
+            return []
+        if abs(f.x - f.x0) > STILL or abs(f.y - f.y0) > STILL:
+            return self.no_hold()
+        held = (now - f.t - 0.15) / HOLD                    # a tap is over by then
+        if held <= 0:
+            return []
+        self.holding = True
+        if held < 1:
+            return [f"hold {held:.2f}"]
+        self.holding, self.maybe = False, "no"
+        return ["hold 1", *self.turn(not self.on, now)]
+
+    def no_hold(self) -> list[str]:
+        was, self.holding, self.maybe = self.holding, False, "no"
+        return ["hold 0"] if was else []
+
+    def turn(self, on: bool, now: float) -> list[str]:
+        if on == self.on:
+            self.touched = now                              # the mouse is at work on it: that counts as well
+            return []
+        self.on, self.touched = on, now
+        say = [f"slide {self.edge} end"] if self.edge else []
+        self.edge, self.told = "", {}
+        return say + ["on" if on else "off"]
+
+    def waits(self, now: float) -> bool:
+        """Does time matter now?"""
+        return self.on or (self.corner and len(self.fingers) == 1 and self.maybe in ("", "corner"))
+
+
+# ── the machine ───────────────────────────────────────────────────────────
+class Device:
+    def __init__(self, path: str, size: tuple[float, float] | None = None):
+        self.fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        self.real = size is None
+        self.slot, self.new, self.grabbed = 0, {}, False
+        self.known: dict[int, dict] = {}                    # a new finger is only told what differs from the last one in its place
+        if self.real:
+            (x, w), (y, h) = self.axis(X, 100), self.axis(Y, 60)
+            self.x, self.y, (self.w, self.h) = x, y, (w, h)
+            self.look()
+        else:
+            self.x, self.y, (self.w, self.h) = (0, 32), (0, 32), size
+        self.pad = Pad(self.w, self.h)
+
+    def axis(self, code: int, usual: float):
+        a = array.array("i", [0] * 6)
+        fcntl.ioctl(self.fd, 0x80184540 + code, a)          # EVIOCGABS: value, min, max, fuzz, flat, per millimetre
+        span = max(1, a[2] - a[1])
+        per = a[5] if a[5] > 0 else span / usual
+        return (a[1], per), span / per
+
+    def look(self) -> None:
+        """What the pad knew before we came."""
+        for code in (X, Y, TOOL):
+            a = array.array("i", [code] + [0] * 16)
+            try:
+                fcntl.ioctl(self.fd, 0x8000450A | len(a) * 4 << 16, a)      # EVIOCGMTSLOTS
+            except OSError:
+                return
+            for n, value in enumerate(a[1:]):
+                self.known.setdefault(n, {}).update(self.told(code, value))
+
+    def told(self, code: int, value: int) -> dict:
+        if code == TOOL:
+            return {"palm": value == 2}
+        first, per = self.x if code == X else self.y
+        return {"x" if code == X else "y": (value - first) / per}
+
+    def grab(self, on: bool) -> None:
+        if self.real and on != self.grabbed:
+            fcntl.ioctl(self.fd, 0x40044590, int(on))       # EVIOCGRAB
+        self.grabbed = on
+
+    def read(self) -> list[str]:
+        say = []
+        data = os.read(self.fd, EVENT.size * 64)
+        if not data:
+            raise OSError("gone")
+        for sec, usec, kind, code, value in EVENT.iter_unpack(data[:len(data) // EVENT.size * EVENT.size]):
+            if kind == 3:
+                if code == SLOT:
+                    self.slot = value
+                elif code == ID:
+                    if value < 0:
+                        self.new[self.slot] = None
+                    else:
+                        if self.slot in self.pad.fingers:            # another finger took the place of the last one
+                            say += self.pad.take(sec + usec / 1e6, {self.slot: None})
+                        self.new[self.slot] = dict(self.known.get(self.slot, {}))
+                elif code in (X, Y, TOOL):
+                    what = self.told(code, value)
+                    self.known.setdefault(self.slot, {}).update(what)
+                    if self.new.get(self.slot) is not None:
+                        self.new[self.slot].update(what)
+                    elif self.slot in self.pad.fingers and self.slot not in self.new:
+                        self.new[self.slot] = what
+            elif kind == 0 and code == 3:                   # events were lost: start again with empty hands
+                self.new = {n: None for n in self.pad.fingers}
+            elif kind == 0 and code == 0:
+                if self.new:
+                    say += self.pad.take(sec + usec / 1e6, self.new)
+                    self.new = {}
+                self.settle()
+        return say
+
+    def settle(self) -> None:
+        """The pad changes hands only while no finger is on it: the pointer would wait for one that never lifts."""
+        if not self.pad.fingers:
+            self.grab(self.pad.on)
+            self.pad.ours = self.pad.on
+
+
+def touchpads() -> list[str]:
+    found = []
+    for e in sorted(pathlib.Path("/sys/class/input").glob("event*"), key=lambda p: int(p.name[5:])):
+        try:
+            props = int((e / "device/properties").read_text(), 16)
+            axes = int((e / "device/capabilities/abs").read_text().replace(" ", ""), 16)
+        except (OSError, ValueError):
+            continue
+        if props & 1 and not props & 2 and axes >> X & 1:   # moves a pointer, isn't a touchscreen, knows single fingers
+            found.append(f"/dev/input/{e.name}")
+    return found
+
+
+def light(share: float) -> None:
+    """The screen's brightness, on every controller it has. mkos-brightness has the last word when the slide ends."""
+    for d in pathlib.Path("/sys/class/backlight").glob("*"):
+        try:
+            top = int((d / "max_brightness").read_text())
+            (d / "brightness").write_text(str(max(1, round(top * min(1, max(0.01, share))))))
+        except (OSError, ValueError):
+            pass
+
+
+def main() -> None:
+    opts = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
+    if {"-h", "--help"} & set(sys.argv):
+        print(__doc__)
+        return
+    say = lambda lines: [print(x, flush=True) for x in lines]
+    os.set_blocking(0, False)
+    typed, devices = b"", []
+    while True:
+        denied = False
+        for path in [opts["from"]] if "from" in opts else touchpads():
+            try:
+                devices.append(Device(path, tuple(float(n) for n in opts.get("size", "125x72").split("x")) if "from" in opts else None))
+            except PermissionError:
+                denied = True
+            except OSError:
+                pass
+        say([f"pad {devices[0].w:.0f} {devices[0].h:.0f}"] if devices else ["denied" if denied else "none"])
+        edges, corner = True, True
+        while devices:
+            now = time.time()
+            waits = any(d.pad.waits(now) for d in devices)
+            ready, _, _ = select.select([0, *(d.fd for d in devices)], [], [], 0.03 if waits else None)
+            if 0 in ready:
+                try:
+                    data = os.read(0, 4096)
+                except BlockingIOError:
+                    data = b"\n"
+                if not data:
+                    return                                  # the desktop is gone
+                typed += data
+                *lines, typed = typed.split(b"\n")
+                for word, _, arg in (x.decode("utf-8", "replace").partition(" ") for x in lines):
+                    if word in ("on", "off"):
+                        for i, d in enumerate(devices):
+                            told = d.pad.turn(word == "on", time.time())
+                            say(told if i == 0 else [])
+                            d.settle()
+                    elif word == "edges":
+                        edges = arg == "1"
+                    elif word == "corner":
+                        corner = arg == "1"
+                    elif word == "light" and "from" not in opts:     # a pretend touchpad leaves the real screen alone
+                        try:
+                            light(float(arg))
+                        except ValueError:
+                            pass
+                for d in devices:
+                    d.pad.edges, d.pad.corner = edges, corner
+            for d in list(devices):
+                try:
+                    if d.fd in ready:
+                        say(d.read())
+                    if waits:
+                        told = d.pad.tick(time.time())
+                        say(told)
+                        if "off" in told or "on" in told:
+                            d.settle()
+                except OSError:                             # unplugged, or asleep with the PC
+                    if d.pad.on:
+                        say(["off"])
+                    os.close(d.fd)
+                    devices.remove(d)
+        if "from" in opts:
+            return
+        # none yet, or it went away: look again now and then
+        ready, _, _ = select.select([0], [], [], 20)
+        if ready:
+            try:
+                if not os.read(0, 4096):
+                    return
+            except BlockingIOError:
+                pass
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, BrokenPipeError):
+        try:
+            sys.stdout.close()
+        except OSError:
+            pass

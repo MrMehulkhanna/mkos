@@ -43,6 +43,10 @@ Singleton {
     property alias touchpadNaturalScroll: s.touchpadNaturalScroll // true = reverse / natural scrolling
     property alias touchpadTapToClick:    s.touchpadTapToClick    // true = tap to click
     property alias touchpadTapAndDrag:    s.touchpadTapAndDrag    // true = tap and drag
+    property alias padEdges:              s.padEdges              // slide along the touchpad's edges: volume, brightness, song (Services/Pad.qml)
+    property alias padSwap:               s.padSwap               // volume on the right instead of the left
+    property alias padSpeed:              s.padSpeed              // 0.5 to 2.0
+    property alias padCorner:             s.padCorner             // hold the top right corner: the control pad
     property alias focusFollowsMouse:     s.focusFollowsMouse     // false = focus on click (default)
     property alias winButtons:            s.winButtons            // "left" (before the title) | "right" (bar end)
 
@@ -104,6 +108,10 @@ Singleton {
             property bool   touchpadNaturalScroll: false // natural scrolling
             property bool   touchpadTapToClick: true   // tap to click
             property bool   touchpadTapAndDrag: true   // tap and drag
+            property bool   padEdges: true
+            property bool   padSwap: false
+            property real   padSpeed: 1.0
+            property bool   padCorner: true
         }
     }
 

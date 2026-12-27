@@ -18,3 +18,4 @@ singleton Share 1.0 Share.qml
 singleton Updates 1.0 Updates.qml
 singleton Home 1.0 Home.qml
 singleton Tiles 1.0 Tiles.qml
+singleton Pad 1.0 Pad.qml

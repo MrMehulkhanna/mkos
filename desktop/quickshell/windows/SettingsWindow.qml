@@ -227,7 +227,7 @@ OverlayWindow {
                 Process { running: true; command: ["test", "-e", lockRow.flag]; onExited: code => lockRow.on = code === 0 }
             }
             H { text: "AI BACKEND" }
-            SettingRow { label: "AIOS service"; description: Aios.online ? "Running · " + Aios.memoryObjects + " memory objects · " + Aios.runs + " runs logged" : "Not reachable on 127.0.0.1:8778"
+            SettingRow { label: "Assistant"; description: Aios.online ? "Running · " + Aios.memoryObjects + " memory objects · " + Aios.runs + " runs logged" : "Not reachable on 127.0.0.1:8778"
                 Row { spacing: 6
                     Btn { icon: "refresh"; label: "Restart"; onClicked: { Shell.run("systemctl --user restart aios.service"); Aios.refresh() } }
                     Btn { icon: "arrow"; label: "Open in browser"; onClicked: Quickshell.execDetached(["xdg-open", Aios.base + "/"]) }
@@ -765,7 +765,7 @@ OverlayWindow {
                     value: Math.max(0, Math.min(1, (HyprOpts.touchpadSensitivity + 1.0) / 2.0))
                     valueText: {
                         const pct = Math.round(HyprOpts.touchpadSensitivity * 100)
-                        return pct === 0 ? "Default (0%)" : (pct > 0 ? "+" + pct + "%" : pct + "%")
+                        return pct > 0 ? "+" + pct + "%" : pct + "%"
                     }
                     onMoved: v => {
                         const s = (v * 2.0) - 1.0
@@ -829,6 +829,48 @@ OverlayWindow {
                 Toggle {
                     checked: Settings.touchGestures
                     onToggled: v => HyprOpts.setGestures(v)
+                }
+            }
+
+            H { visible: Pad.here || Pad.denied; text: "VOLUME, BRIGHTNESS AND MUSIC ON THE TOUCHPAD" }
+            SettingRow {
+                visible: Pad.denied
+                label: "The touchpad can't be read"
+                description: "Your account has to be in the group “input” for this. In a terminal: sudo usermod -aG input $USER, then log in again."
+            }
+            SettingRow {
+                visible: Pad.here
+                label: "Slide along the edges"
+                description: (Settings.padSwap ? "Left edge: brightness. Right edge: volume." : "Left edge: volume. Right edge: brightness.") + " Top edge: forward and back in the song. Slow is fine, quick goes further"
+                Toggle { checked: Settings.padEdges; onToggled: v => Settings.padEdges = v }
+            }
+            SettingRow {
+                visible: Pad.here && Settings.padEdges
+                label: "Volume is on the"
+                Segmented {
+                    options: [{ value: false, label: "Left" }, { value: true, label: "Right" }]
+                    value: Settings.padSwap; onSelected: v => Settings.padSwap = v
+                }
+            }
+            SettingRow {
+                visible: Pad.here && Settings.padEdges
+                label: "Slide speed"
+                description: "How far a slide goes (0.5x to 2.0x)"
+                Slider {
+                    width: 220; icon: "gauge"
+                    value: Math.max(0, Math.min(1, (Settings.padSpeed - 0.5) / 1.5))
+                    valueText: Settings.padSpeed.toFixed(1) + "x"
+                    onMoved: v => Settings.padSpeed = Math.round((0.5 + v * 1.5) * 10) / 10
+                }
+            }
+            SettingRow {
+                visible: Pad.here
+                label: "Control pad"
+                description: "Rest a finger in the top right corner of the touchpad: the whole pad becomes sliders and music buttons. Also Super+Shift+P"
+                Row {
+                    spacing: 12
+                    Btn { icon: "touchpad"; label: "Show it"; anchors.verticalCenter: parent.verticalCenter; onClicked: { Shell.closeAll(); Pad.open() } }
+                    Toggle { anchors.verticalCenter: parent.verticalCenter; checked: Settings.padCorner; onToggled: v => Settings.padCorner = v }
                 }
             }
 
@@ -1722,7 +1764,7 @@ OverlayWindow {
                 description: "Configure Anthropic, OpenAI, Gemini, Groq, OpenRouter keys in aios.env"
                 Btn {
                     icon: "gear"; label: "Edit API Keys (aios.env)"
-                    onClicked: Quickshell.execDetached(["kitty", "--title", "AIOS API Keys", "-e", "bash", "-c", "nano ~/aios/config/aios.env; systemctl --user restart aios.service"])
+                    onClicked: Quickshell.execDetached(["kitty", "--title", "MKOS: API keys", "-e", "bash", "-c", "nano ~/aios/config/aios.env; systemctl --user restart aios.service"])
                 }
             }
             Text { text: "Add your provider API keys (ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, GROQ_API_KEY) into ~/aios/config/aios.env. Nothing is sent to a provider unless the budget mode allows it."; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; width: parent.width; wrapMode: Text.WordWrap; topPadding: 4 }

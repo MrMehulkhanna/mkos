@@ -223,7 +223,7 @@ Singleton {
                   "-H", "Content-Type: application/json", "-d", "{\"scope\":\"conversations\"}"]
         onExited: code => Notifs.notify(code === 0 ? "Memory cleared" : "Memory not cleared",
                                         code === 0 ? "Stored conversations were forgotten."
-                                                   : "The AIOS backend is not reachable, so nothing was deleted.")
+                                                   : "The assistant is not running, so nothing was deleted.")
     }
 
     Process {
@@ -267,7 +267,7 @@ Singleton {
             root.currentJob = ""
             if (root._aiIndex >= 0 && root.messages.get(root._aiIndex).text === "")
                 root.messages.setProperty(root._aiIndex, "text",
-                    root.online ? "⚠ No reply (model may still be loading — try again)." : "⚠ AIOS backend is offline.")
+                    root.online ? "⚠ No reply (model may still be loading — try again)." : "⚠ The assistant is not running.")
             root._aiIndex = -1
             root.refresh()
         }

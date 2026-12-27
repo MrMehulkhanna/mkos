@@ -141,7 +141,7 @@ OverlayWindow {
             rows.push({ kind: "web", name: "Search Google: " + query, hint: "Open in browser" })
             // nothing by that name: it may be a command
             if (none) rows.push({ kind: "run", name: "Run: " + query, hint: "Execute in terminal / background", cmd: query })
-            rows.push({ kind: "ask", name: "Ask AI: " + query, hint: "Send to " + (Aios.selectedInfo ? Aios.selectedInfo.label : "AIOS") })
+            rows.push({ kind: "ask", name: "Ask AI: " + query, hint: "Send to " + (Aios.selectedInfo ? Aios.selectedInfo.label : "the assistant") })
             rows.push({ kind: "control", name: "Control PC: " + query, hint: "Run through the permission gate" })
         }
         return rows
