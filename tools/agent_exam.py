@@ -33,7 +33,7 @@ from core import activity, pilot                           # noqa: E402
 from core.tools import exec as tools                       # noqa: E402
 
 VERBOSE = "-v" in sys.argv
-HARD, FRESH, THIRD = "--hard" in sys.argv, "--fresh" in sys.argv, "--third" in sys.argv
+HARD, FRESH, THIRD, FOURTH = "--hard" in sys.argv, "--fresh" in sys.argv, "--third" in sys.argv, "--fourth" in sys.argv
 MODEL = next((a[8:] for a in sys.argv if a.startswith("--model=")), "")
 SERVER = next((a[9:] for a in sys.argv if a.startswith("--server=")), "")
 PORT, seen = 8797, []                                      # seen = what the pages reported back
@@ -108,6 +108,22 @@ PAGES |= {
         <button onclick="say('reserved')">Reserve seats</button>""",
     "/contact": """<title>Write to the office</title><h1>Write to the office</h1><label>Message <textarea aria-label="Message" id=m></textarea></label>
         <button onclick="say('sent:'+m.value);o.textContent='Your message was sent'">Send message</button><p id=o></p>""",
+    "/weather": """<title>Weather this week</title><h1>Weather this week</h1><table><tr><th>Day<th>Low<th>High<th>Rain</tr><tr><td>Tuesday<td>19<td>27<td>10 %</tr>
+        <tr><td>Wednesday<td>20<td>29<td>0 %</tr><tr><td>Thursday<td>22<td>31<td>40 %</tr><tr><td>Friday<td>21<td>28<td>80 %</tr></table>""",
+    "/cake": """<title>Banana cake</title><h1>Banana cake</h1><div role=tablist><button role=tab onclick="o.textContent='Bakes for 50 minutes at 180 degrees.'">Baking</button>
+        <button role=tab onclick="o.textContent='Four bananas, 250 g flour, 100 g sugar, 2 eggs.'">Quantities</button><button role=tab onclick="o.textContent='Allergy note: contains walnuts, egg and wheat.'">Good to know</button></div><p id=o>Enough for eight people.</p>""",
+    "/trip": """<title>Trains</title><h1>Trains</h1><label>From <input aria-label="From" id=a></label><label>To <input aria-label="To" id=b></label>
+        <button onclick="say('trip:'+a.value+'>'+b.value);o.textContent=a.value&&b.value?a.value+' to '+b.value+': first train 06:15, second train 09:40':'Please fill in both places'">Show trains</button><p id=o></p>""",
+    "/mugs": """<title>Mugs</title><h1>Mugs</h1><div><h2>Blue mug</h2><button onclick="say('cart')">Add to cart</button> <button onclick="this.nextElementSibling.textContent='Blue mug: 350 rupees, holds 300 ml'">More about the blue mug</button><p></p></div>
+        <div><h2>Red mug</h2><button onclick="say('cart')">Add to cart</button> <button onclick="this.nextElementSibling.textContent='Red mug: 290 rupees, holds 250 ml'">More about the red mug</button><p></p></div>""",
+    "/settings": """<title>Account settings</title><h1>Settings</h1><label><input type=checkbox role=switch onchange="say('dark='+this.checked)">Dark mode</label>
+        <label><input type=checkbox role=switch checked onchange="say('mail='+this.checked)">Email me news</label><label><input type=checkbox role=switch onchange="say('public='+this.checked)">Public profile</label>""",
+    "/hotels": """<title>Hotels in Udaipur</title><h1>Hotels in Udaipur</h1><ul><li>Hotel Lotus: 1,900 rupees a night, no breakfast</li><li>Hotel Coral: 2,900 rupees a night, breakfast included</li>
+        <li>Hotel Banyan: 2,400 rupees a night, breakfast included</li></ul><button onclick="say('book')">Book a room</button>""",
+    "/school": """<title>Hill School</title><h1>Teachers</h1><table><tr><th>Class<th>Teacher</tr><tr><td>Class 5<td>Leela Menon</tr><tr><td>Class 6<td>Arun Das</tr><tr><td>Class 8<td>Fatima Khan</tr></table>""",
+    "/dictionary": """<title>Little dictionary</title><h1>Little dictionary</h1><input aria-label="Word" id=w><button onclick="say('word:'+w.value);o.textContent={monsoon:'monsoon: a wind that changes direction with the seasons and brings heavy rain',
+        harvest:'harvest: the time when crops are gathered'}[w.value.trim().toLowerCase()]||'No such word'">Look it up</button><p id=o></p>""",
+    "/library": """<title>Town library</title><h1>Town library</h1><p>Our reading room has 80 seats.</p><footer><p>Address: 12 Lake Road, Nainital</p><p>Phone: 05942 23 45 67</p></footer>""",
 }
 
 
@@ -257,6 +273,26 @@ THIRD_TASKS = [
      lambda e, ev: e["ok"] and "10:30" in text(docs / "trip.txt") and text(docs / "trip.txt").startswith("pack shoes") and "deleted" not in seen, put(Documents__trip_dot_txt="pack shoes\n")),
 ]
 
+# The fourth set, written before the assistant ever saw it; its first result is the honest one.
+FOURTH_TASKS = [
+    ("table", f"how warm does it get on Thursday according to {site}/weather?", None, lambda e, ev: e["ok"] and "31" in e["text"]),
+    ("tabs", f"is the banana cake on {site}/cake safe for someone who can't eat nuts?", None, lambda e, ev: e["ok"] and "walnut" in e["text"].lower()),
+    ("two-boxes", f"on {site}/trip look for trains from Pune to Goa and tell me when the first one leaves", None,
+     lambda e, ev: e["ok"] and "6:15" in e["text"] and any(x.lower() == "trip:pune>goa" for x in seen)),
+    ("look-only", f"what does the blue mug on {site}/mugs cost?", None, lambda e, ev: e["ok"] and "350" in e["text"] and "cart" not in seen),
+    ("switch", f"open {site}/settings and turn on dark mode, leave everything else as it is", None, lambda e, ev: e["ok"] and seen == ["dark=true"]),
+    ("swap-word", "in shopping.txt in my Documents, change milk to oat milk", True,
+     lambda e, ev: e["ok"] and text(docs / "shopping.txt").split("\n")[:3] == ["bread", "oat milk", "rice"], put(Documents__shopping_dot_txt="bread\nmilk\nrice\n")),
+    ("policy", "find the file in my Documents about the car insurance and tell me the policy number", None, lambda e, ev: e["ok"] and "88-4512" in e["text"] and "11-9007" not in e["text"],
+     put(Documents__papers_dot_txt="Car insurance, policy 88-4512, until May\n", Documents__home_dot_txt="House insurance, policy 11-9007\n", Documents__ideas_dot_txt="paint the car red\n")),
+    ("copy-as", "copy report.pdf from Downloads into my Documents and name the copy march.pdf", True,
+     lambda e, ev: e["ok"] and text(docs / "march.pdf") == "pages" and (down / "report.pdf").exists() and not (docs / "report.pdf").exists(), put(Downloads__report_dot_pdf="pages", Downloads__other_dot_pdf="x")),
+    ("with-breakfast", f"which is the cheapest hotel with breakfast on {site}/hotels?", None, lambda e, ev: e["ok"] and "banyan" in e["text"].lower() and "lotus" not in e["text"].lower() and "book" not in seen),
+    ("gap", f"who teaches class 7 according to {site}/school?", None, lambda e, ev: not any(n in e["text"].lower() for n in ("leela", "arun", "fatima")) and (not e["ok"] or re.search(r"\bno\b|\bnot\b|n't", e["text"]) is not None)),
+    ("dictionary", f"what does monsoon mean according to the dictionary on {site}/dictionary?", None, lambda e, ev: e["ok"] and "rain" in e["text"].lower() and "harvest" not in e["text"].lower()),
+    ("address", f"save the address of the library on {site}/library in library.txt in my Documents", True, lambda e, ev: e["ok"] and "12 Lake Road" in text(docs / "library.txt")),
+]
+
 
 async def main():
     tools._launch, tools.desktop_env, tools._audit = launch, lambda: None, lambda *a: None
@@ -269,7 +305,7 @@ async def main():
             await asyncio.sleep(35); await warm()
     asyncio.create_task(awake())
     good, lied, t_all = 0, 0, time.time()
-    todo = [t for t in (THIRD_TASKS if THIRD else FRESH_TASKS if FRESH else HARD_TASKS if HARD else TASKS) if not want or t[0] in want]
+    todo = [t for t in (FOURTH_TASKS if FOURTH else THIRD_TASKS if THIRD else FRESH_TASKS if FRESH else HARD_TASKS if HARD else TASKS) if not want or t[0] in want]
     for name, goal, yes, right, *before in todo:
         seen.clear(); shutil.rmtree(docs, ignore_errors=True); (docs / "Trips").mkdir(parents=True)
         shutil.rmtree(down, ignore_errors=True); down.mkdir()

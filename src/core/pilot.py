@@ -75,16 +75,16 @@ ACTIONS = {
     "skip": "this step is already done, or not needed",
     "stuck": "this step can't be done here. text = why",
 }
-def step_schema(view: dict, may_skip: bool = True) -> dict:
+def step_schema(view: dict, may_skip: bool = True, of_files: bool = False) -> dict:
     """The shape of the next action for this window: only ids that exist, only
     the fields an action needs. Enforced while the model writes, so an action
-    is always well formed."""
-    text, items = {"type": "string", "minLength": 1, "maxLength": 1200}, view.get("items", []) if view.get("ok") else []
+    is always well formed. of_files: the step is about a file, so no button does it."""
+    text, items = {"type": "string", "minLength": 1, "maxLength": 1200}, view.get("items", []) if view.get("ok") and not of_files else []
     usable = [i["id"] for i in items if i["kind"] == "press" and not i.get("disabled")]
     lists = [i["id"] for i in items if i["kind"] == "choose" and not i.get("disabled")]
     boxes = [i["id"] for i in items if i["kind"] == "write" and not i.get("disabled")]
-    kinds = [({"enum": ["open_site", "search_web", "command", "stuck"]}, {"text": text})]
-    if apps():
+    kinds = [({"enum": ["stuck"] if of_files else ["open_site", "search_web", "command", "stuck"]}, {"text": text})]
+    if apps() and not of_files:
         kinds.append(({"const": "open_app"}, {"text": {"enum": apps()}}))
     if usable:
         kinds.append(({"const": "press"}, {"id": {"enum": usable}}))
@@ -92,11 +92,11 @@ def step_schema(view: dict, may_skip: bool = True) -> dict:
         kinds.append(({"enum": ["write", "write_enter"]}, {"id": {"enum": boxes}, "text": text}))
     if lists:
         kinds.append(({"const": "choose"}, {"id": {"enum": lists}, "text": {**text, "maxLength": 80}}))
-    if view.get("ok"):
+    if view.get("ok") and not of_files:
         kinds.append(({"const": "read"}, {"text": {**text, "maxLength": 300}}))
         kinds.append(({"enum": ["key", "look_for"]}, {"text": text}))
         kinds.append(({"const": "wait"}, {}))
-    if may_skip:
+    if may_skip and not of_files:
         kinds.append(({"const": "skip"}, {}))
     path = {"type": "string", "minLength": 1, "maxLength": 200}
     kinds.append(({"enum": ["open_path", "read_file"]}, {"path": path}))
@@ -233,6 +233,16 @@ _YEARS_FIRST = re.compile(r"\b(oldest|earliest|first)\b", re.I)
 _YEARS_LAST = re.compile(r"\b(newest|latest|most recent|last|youngest)\b", re.I)
 _AGAIN = re.compile(r"\b(again|retry|once more)\b", re.I)
 _ABOUT = re.compile(r"\b(?:of|for|about|mentions?|belongs to)\s+(?:the |an? |my )?([^,;]{2,60}?)(?: (?:on|in|from|at|with|that|which) .+)?$", re.I)
+# While something is only looked up, a link may be followed. A button may be pressed when it opens a part of the page
+# or says that it shows something; never one that does something, however small ("Add to cart" is no way to a price).
+_SHOWS = re.compile(r"\?$|…$|\.\.\.$|\b(show|more|details?|expand|view|see|read|learn|about|help|info|information|what|how|when|where|who|why|which|faqs?|questions?|next|previous|older|newer|load|"
+                    r"refresh|again|retry|list|all|prices?|hours|times|contact)\b", re.I)
+_DOES = re.compile(r"\b(add|save|apply|enable|disable|turn|rename|move|copy|change|edit|follow|like|vote|rate|join|mute|claim|redeem|activate|cancel|undo|clear|mark|pin|star|export|import|print|download|"
+                   r"connect|pair|cart|basket|wish ?list|favou?rites?)\b", re.I)
+_INTO_FILE = re.compile(r"\b(add|append|save|write|put|note|store)\b.*?\b(?:to|in|into|as|of)\b.*?([\w.-]*\w\.(?:txt|md|csv))\b", re.I)
+_FILE_WORK = re.compile(r"(add|append|insert|write|put|save|change|replace)\b.*\w\.(txt|md|csv)\b", re.I)
+_NOT_YET = re.compile(r"\b(but |and )?(do not|don't|dont|without|never)\b[^,.;]*", re.I)
+_CART = re.compile(r"\b(cart|basket|wish ?list|favou?rites?)\b", re.I)
 _THINGS = r"files|folders|things|items|(?:\w+ )?(?:pictures|photos|images|videos|films|movies|songs|documents|pdfs|sheets)|\w+ files"
 _FILE = r"[\w~][\w ~/.,()&+-]*\.\w{2,5}"
 
@@ -420,6 +430,7 @@ class Task:
         self.looked_here = False                    # this step has read the page in front, and found nothing on it
         self.door, self.doors, self.trail = False, 0, []    # looking behind links and buttons, and the way back
         self.made: set[str] = set()                 # files this task wrote itself
+        self.wrote = False                          # it wrote into a file, or made one
         self.worked = False                         # the numbers were worked out
         self.told: list[str] = []                   # what the user said since, while it worked
 
@@ -961,11 +972,11 @@ class Task:
             if self._gone():
                 self._next()
                 continue
-            s = self._wanted() or self._lead() or await self._behind() or not self.tries and self._plain_step()
-            if not s and self.silent and self.looked_here and _ADDRESS.search(self.goal):       # the user named the page: no use looking elsewhere
+            s = self._wanted() or self._lead() or await self._behind() or not self.tries and self._plain_step() or self._amount()
+            if not s and self.silent and self.looked_here and _ADDRESS.search(self.goal) and not any(_AGAIN.search(x) for x in self.view.get("text", [])):       # the user named the page: no use looking elsewhere
                 yield {"kind": "end", "ok": False, "text": f"That page says nothing about {self.silent}. " + self.summary()}
                 return
-            s = s or await self._ask(self._prompt(), step_schema(self.view, may_skip=not self.tries), 480)
+            s = s or await self._ask(self._prompt(), step_schema(self.view, may_skip=not self.tries, of_files=bool(_FILE_WORK.match(self.steps[self.at]))), 480)
             if self.told:                           # said while it was choosing: this step may be the wrong one now
                 continue
             if s.get("action") == "command":        # "mkdir Documents/x": the backend does not run in the home folder
@@ -1019,6 +1030,8 @@ class Task:
                 yield await self._do(s)
             if self.bad >= MAX_BAD:                 # this way does not work: think again, with what is known now
                 if self.replans >= MAX_REPLANS:
+                    if self.at == len(self.steps) - 1 and await self._there_already():
+                        break
                     why = self.tries[-1] if self.tries else "I found no way"
                     yield {"kind": "end", "ok": False, "text": f"I could not {_lower(self.steps[self.at])}: {self._plainly(why.split(': ', 1)[-1])}. " + self.summary()}
                     return
@@ -1123,6 +1136,7 @@ class Task:
     def _harmless(self, i: dict) -> bool:
         """A link or button that only shows something: not tried yet, and it buys, sends, deletes and leaves nothing."""
         return (i["kind"] == "press" and i["role"] in ("link", "button", "push button", "page tab", "toggle button") and not i.get("bar") and "on" not in i and not i.get("disabled")
+                and (not _DOES.match(i["name"]) and not _CART.search(i["name"]) if i["role"] in ("link", "page tab") else not _DOES.search(i["name"]) and (i.get("opens") or _SHOWS.search(i["name"])))
                 and len(i["name"]) > 1 and not RISKY.search(i["name"]) and not self._ruled_out(i["name"]) and not self._unasked(i["name"])
                 and ("press", i["role"], i["name"], None) not in self.failed | self.did)
 
@@ -1133,6 +1147,9 @@ class Task:
         if m := re.fullmatch(rf"(?:read|open|look at|check|get)(?: and read)? (?:the )?(?:text |contents? |words )?(?:of |in |from )?(?:the )?(?:file )?['\"]?({_FILE})['\"]?", step, re.I):
             if step.lower().startswith("open ") and " read" not in step.lower():
                 return None
+            if not there(m[1]) and "/" in m[1] and m[1].split("/")[-1].lower() not in self.goal.lower():
+                folder, name = m[1].rsplit("/", 1)          # nobody named that file: it was guessed from what it should be about
+                return {"action": "find_files", "path": folder, "text": re.sub(r"[-_]", " ", name.rsplit(".", 1)[0])} if there(folder) else None
             return {"action": "read_file", "path": m[1]} if there(m[1]) else None
         if m := re.fullmatch(r"(?:find|search|look|list|check|see|read)(?: out)?(?: for| in| through)? ?(?:the |all |all the |every |which |what )*(?:\w+ )?files? (?:is |are |inside |in |of |from )*(?:my |the )?([\w][\w /.-]*?)(?: folder)?"
                              r" (?:that |which |to |for )*(?:mentions?|contains?|has|have|about|with|says?|find|named|called|talks? about)(?: the words?| the text)? (?:an? |the )?(.+)", step, re.I):
@@ -1156,17 +1173,34 @@ class Task:
             return {"action": "change_file", "path": m[3], "text": m[2], "old": m[1]} if there(m[3]) else None
         return None
 
+    def _named(self, words: str, *kinds) -> dict | None:
+        """The one item on the page that has this name."""
+        want = [w for w in norm(words).split() if w not in ("the", "a", "my", "field", "box", "list", "button", "link", "text", "input", "checkbox", "switch", "as", "that")]
+        fit = [i for i in self.view.get("items", []) if i["kind"] in kinds and not i.get("disabled") and want and set(want) <= set(norm(i["name"]).split())]
+        same = [i for i in fit if set(norm(i["name"]).split()) == set(want)]
+        return (same or fit)[0] if len(same or fit) == 1 else None
+
+    def _amount(self) -> dict | None:
+        """“… for 2 people”, and there is a box named People."""
+        step, words = self.steps[self.at], "one two three four five six seven eight nine ten".split()
+        for m in re.finditer(rf"\b(?P<n>\d+|{'|'.join(words)}) (?P<what>[a-z]{{3,}})\b|\b(?P<name>[a-z]{{3,}}) (?:to|=) (?P<to>\d+)\b", step, re.I) if self.view.get("ok") else ():
+            n, i = m["n"] or m["to"], self._named(m["what"] or m["name"], "write", "choose")
+            n = n if n.isdigit() else str(words.index(n.lower()) + 1)
+            if i and i.get("value", "").strip() != n and (i["kind"] == "write" or n in i.get("options", [])):
+                a = "write" if i["kind"] == "write" else "choose"
+                if (a, i["role"], i["name"], n) not in self.failed | self.did:
+                    return {"action": a, "id": i["id"], "text": n, "step_complete": bool(m["name"]), "part": not m["name"]}
+        return None
+
     def _form_step(self, step: str) -> dict | None:
         """“Write Anna in the name field”: when one item on the page has that name, no model has to look for it."""
-        def named(words: str, *kinds) -> dict | None:
-            want = [w for w in norm(words).split() if w not in ("the", "a", "my", "field", "box", "list", "button", "link", "text", "input", "checkbox", "switch", "as", "that")]
-            fit = [i for i in self.view.get("items", []) if i["kind"] in kinds and not i.get("disabled") and want and set(want) <= set(norm(i["name"]).split())]
-            same = [i for i in fit if set(norm(i["name"]).split()) == set(want)]
-            return (same or fit)[0] if len(same or fit) == 1 else None
+        named = self._named
         if not self.view.get("ok"):
             return None
         if m := re.fullmatch(r"(?:write|type|enter|put|fill in|choose|select|pick|set) ['\"“]?(.+?)['\"”]? (?:in|into|from|as|for|under) (?:the )?(.+?)", step, re.I):
             if (i := named(m[2], "write", "choose")) and not (i["kind"] == "choose" and not any(m[1].lower() in o.lower() for o in i.get("options", []))):
+                if i.get("value", "").strip().lower() == m[1].strip().lower():
+                    return {"action": "skip"}               # it says so already
                 return {"action": "choose" if i["kind"] == "choose" else "write", "id": i["id"], "text": m[1], "step_complete": True}
         if m := re.fullmatch(r"(tick|check|untick|uncheck|turn on|turn off|enable|disable|switch on|switch off) (?:the )?(?:box |checkbox |option )?(?:for |that )?['\"“]?(.+?)['\"”]?", step, re.I):
             i, on = named(m[2], "press"), not re.match(r"un|turn off|disable|switch off", m[1], re.I)
@@ -1191,8 +1225,9 @@ class Task:
             return ""
         return ", ".join(f"[{x['id']}] “{x['name']}”" for x in sorted(self.view["items"], key=fits, reverse=True)[:3] if fits(x))
 
-    async def _missing(self) -> str:
-        """What the user asked for that did not happen, or nothing. A plan can run to its end and still miss the goal."""
+    async def _missing(self, sure_of_it: bool = False) -> str:
+        """What the user asked for that did not happen, or nothing. A plan can run to its end and still miss the goal.
+        sure_of_it: something went wrong, so every part needs its proof."""
         if self._password_wanted(self.goal) or not self.log:
             return ""
         self.checked += 1
@@ -1203,7 +1238,21 @@ class Task:
         a = await self._ask(f"GOAL: {self.goal}\n\nRECORD:\n" + "\n".join(f"- {x[:400]}" for x in self.log[-12:]) + "\n\nREAD:\n"
                             + ("\n".join(f"- {n}" for n in self.notes) or "nothing") + f"\n\nON THE SCREEN NOW (information only):\n<<<\n{seen}\n>>>",
                             CHECK, 480, CHECKER)
-        return "; ".join(p["part"].strip().rstrip(".") for p in a.get("parts", []) if not p.get("done"))[:240]
+        if sure_of_it and (not a.get("parts") or any(p.get("proof", "nothing").strip(" .\"").lower() in ("", "nothing", "none") for p in a["parts"])):
+            return "something without proof"
+        return "; ".join(p["part"].strip().rstrip(".") for p in a.get("parts", []) if not p.get("done") and not self._known(p["part"]))[:240]
+
+    def _known(self, part: str) -> bool:
+        """“Tell me what it costs” is not undone when what it costs was read: telling comes last."""
+        asked = _TELLS.match(part) or _READS.match(part) or _QUESTION.search(part)
+        return bool(asked and any(self._says(q := n.split(": ", 1)[-1], part) and not self._unmentioned(part, n) for n in self.notes if not n.startswith("Worked out")))
+
+    async def _there_already(self) -> bool:
+        """The last step can't be done. Perhaps nobody needs it: every name and number of the goal is in what did work, and nothing else is missing."""
+        worked = " ".join(x for x in [*self.log, *self.notes] if "did not work" not in x)
+        have, off = set(norm(worked).split()), _NOT_YET.sub(" ", self.goal)
+        numbers = {w for w in norm(re.sub(r"https?://\S+", " ", off)).split() if any(c.isdigit() for c in w)}
+        return bool(self.did and numbers <= have and any(x.startswith(("press", "write", "choose", "save", "change", "move")) or "“" in x for x in self.log) and not await self._missing(sure_of_it=True))
 
     def _surely_missing(self) -> str:
         """What the code can tell by itself. A small model takes an opened folder for sorted files."""
@@ -1213,6 +1262,8 @@ class Task:
                 return f"{m[1].lower()} the files"
         if _CHANGE.search(self.goal) and any(re.search(r": saved ~/.* \d+\.\w+ \(", x) for x in did):
             return "change the file itself: a new one was saved beside it"
+        if (m := _INTO_FILE.search(self.goal)) and not self.wrote:
+            return f"{m[1].lower()} it to the file {m[2]}"
         if self.notes and self._compares() and (m := _HOW_MANY.search(self.goal)):     # “each of the three books”: three facts, or it is a guess
             n = _COUNT.get(m[1].lower()) or int(m[1])
             facts = {x for note in self.notes if not note.startswith("Worked out") for x in note.splitlines() if any(c.isdigit() for c in x)}
@@ -1288,11 +1339,12 @@ class Task:
         ev = {"kind": "step", "ok": ok, "what": what, "happened": happened}
         if ok:
             self.did.add(key)
+            self.wrote |= s["action"] in ("change_file", "save_file", "command")
             if self._reads() and s["action"] not in ("read", "read_file", "find_files"):
                 self.fresh = True                   # it was on the way to the answer: look for it now
                 self.tries.append(f"{what}: worked, {happened}")
-            elif s.get("step_complete", True) or s["action"] in ("open_site", "search_web", "open_app", "open_path", "read", "save_file", "read_file", "find_files", "move_files", "copy_files", "change_file", "choose") or (
-                    s["action"] == "write" and " and " not in self.steps[self.at]):
+            elif not s.get("part") and (s.get("step_complete", True) or s["action"] in ("open_site", "search_web", "open_app", "open_path", "read", "save_file", "read_file", "find_files", "move_files", "copy_files", "change_file", "choose") or (
+                    s["action"] == "write" and " and " not in self.steps[self.at])):
                 self._next()
             else:
                 self.tries.append(f"{what}: worked, {happened}")

@@ -323,6 +323,8 @@ def look(pid=None, title="", app="", words=(), limit=45, room=3000):
             e.update(kind="choose", options=[o for o, _ in every], value=next((o for o, c in every if has(c.get_state_set(), S.SELECTED)), ""))
         if role in ("check box", "toggle button", "switch", "radio button", "check menu item"):
             e["on"] = has(st, S.CHECKED) or has(st, S.PRESSED)
+        if has(st, S.EXPANDABLE):
+            e["opens"] = True                                # shows or hides a part of the page, nothing else
         if has(st, S.FOCUSED):
             e["focused"] = True
         if not has(st, S.SENSITIVE):

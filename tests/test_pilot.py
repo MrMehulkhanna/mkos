@@ -651,3 +651,65 @@ def test_a_file_named_without_its_folder_is_found_when_there_is_only_one(papers)
     assert pilot.files.known("trip.txt") == "~/Documents/trip.txt" and pilot.files.known("nowhere.txt") == "nowhere.txt"
     (papers / "Downloads/trip.txt").write_text("another")
     assert pilot.files.known("trip.txt") == "trip.txt"                      # two of them: nobody guesses
+
+
+@pytest.mark.parametrize("role,name,opens,ok", [
+    ("button", "What does a return cost?", False, True), ("button", "Show more", False, True), ("button", "Shipping", True, True), ("link", "New arrivals", False, True), ("page tab", "Prices", False, True),
+    ("button", "Shipping", False, False),                   # nothing says what it does
+    ("button", "Add masala tea to cart", False, False), ("link", "Add to basket", False, False), ("button", "Save for later", False, False), ("button", "Show my favourites only", False, False),
+    ("button", "Follow", False, False), ("button", "Turn on details", False, False), ("link", "Your cart (2)", False, False), ("button", "Buy now to see more", False, False)])
+def test_looking_something_up_presses_nothing_that_does_something(role, name, opens, ok):
+    t = pilot.Task("tell me what coffee costs", Script({}), "m", "")
+    i = {"id": 1, "role": role, "name": name, "kind": "press", **({"opens": True} if opens else {})}
+    t.view = {"ok": True, "items": [i], "text": []}
+    assert bool(t._harmless(i)) == ok
+
+
+def test_for_two_people_goes_into_the_box_named_people():
+    w = Window(("radio button", "Evening show", "press"), ("entry", "People", "write"), ("button", "Reserve", "press"))
+    parts = {"parts": [{"part": "evening show for 2 people", "proof": "“People” is now “2”", "done": True}]}
+    _, _, ev = go("pick the evening show for 2 people here, but do not reserve yet", w, PLAN("Pick the evening show for two people"), PRESS(1), parts, {"answer": "Done."})
+    assert sorted(w.did) == [("press", "Evening show", None), ("write", "People", "2")] and ev[-1]["ok"]
+
+
+def test_a_step_nobody_needs_does_not_spoil_the_rest():
+    page = lambda: Window(("radio button", "Evening show", "press"), ("entry", "People", "write"), ("button", "Reserve", "press"))
+    def model(done):
+        class Reader(Script):
+            async def run(self, req):
+                self.asked.append(req)
+                q = str(req)
+                if "RECORD:" in q: yield json.dumps({"parts": [{"part": "2 people", "proof": "“People” is now “2”" if done else "nothing", "done": done}]})
+                elif "You plan tasks" in q: yield json.dumps(PLAN("Write 2 in the people field", "Press the button for the group"))
+                else: yield json.dumps(PRESS(3))            # the button that was ruled out
+        return Reader()
+    for done in (True, False):
+        w = page(); t = pilot.Task("choose 2 people here, but do not reserve yet", model(done), "m", backend.activity.new_job("t", "x"), screen=w)
+
+        async def all_():
+            return [e async for e in t.run()]
+        end = asyncio.run(all_())[-1]
+        assert w.did == [("write", "People", "2")] and end["ok"] == done
+
+
+def test_telling_is_not_missing_when_it_was_read():
+    t = pilot.Task("tell me what it costs to send a parcel back", Script({}), "m", "")
+    t.notes = ["Parcel help: Sending a parcel back costs 60 rupees."]
+    assert t._known("tell me what it costs to send a parcel back") and not t._known("send the parcel back") and not t._known("tell me the price of coffee")
+
+
+def test_what_belongs_in_a_file_is_not_done_before_it_is_there(papers):
+    t = pilot.Task("look up when the museum opens and add it as a new line to trip.txt in my Documents", Script({}), "m", "")
+    t.log, t.notes = ["read the answer: “10:30”"], ["Museum: Opening hours: 10:30 to 17:45"]
+    assert "trip.txt" in t._surely_missing()
+    t.wrote = True
+    assert not t._surely_missing()
+    kinds = json.dumps(pilot.step_schema({"ok": True, "items": [{"id": 1, "kind": "press", "role": "link", "name": "City museum"}]}, of_files=True))
+    assert '"press"' not in kinds and "change_file" in kinds and '"skip"' not in kinds
+
+
+def test_a_guessed_file_name_is_looked_for_by_its_words(papers):
+    t = pilot.Task("which text file in my Documents mentions a passport?", Script({}), "m", "")
+    assert t._file_step("Read the file Documents/passport.txt") == {"action": "find_files", "path": "Documents", "text": "passport"}
+    t.goal = "read passport.txt in my Documents"
+    assert t._file_step("Read the file Documents/passport.txt") is None         # the user named it: it isn't there, and that is said
