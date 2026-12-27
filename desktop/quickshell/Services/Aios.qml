@@ -66,10 +66,13 @@ Singleton {
     }
 
     // ── polling ────────────────────────────────────────────────────────
+    // Right after the start the key is not read yet and the service may still be
+    // starting: ask often until it answers, or the bar says "offline" for half a minute.
+    property int tries: 12
     Timer {
-        interval: root.refreshWanted > 0 ? 5000 : 30000
+        interval: root.refreshWanted > 0 ? 5000 : !root.online && root.tries > 0 ? 2500 : 30000
         running: true; repeat: true; triggeredOnStart: true
-        onTriggered: root.refresh()
+        onTriggered: { if (root.tries > 0) root.tries--; root.refresh() }
     }
     function refresh() { if (!statusProc.running) statusProc.running = true }
 

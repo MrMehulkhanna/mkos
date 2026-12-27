@@ -427,14 +427,20 @@ def write(num, text, enter=False):
             Atspi.EditableText.set_text_contents(e, text)
         except GLib.Error:
             pass
-    if not (e and arrived(0.4)):                             # it did not take: type over it like a person
-        focus(x)
-        time.sleep(0.1)
-        if not key("ctrl+a"):
-            return {"ok": False, "error": "another window is in front"}
-        time.sleep(0.1)
-        subprocess.run(["wtype", "--", text], timeout=20)
-        arrived(1.5)
+    # Firefox says yes to that and changes nothing: then it is typed over the old text, like a
+    # person does. The first key on a new page can get lost, so what is there now is looked at.
+    if not (e and arrived(0.2)):
+        for again in range(3):
+            focus(x)
+            time.sleep(0.1)
+            if not key("ctrl+a"):
+                return {"ok": False, "error": "another window is in front"}
+            if again == 2 and len(there := content(x, 400)) < 80:
+                subprocess.run(["wtype", "-k", "End", *["-k", "BackSpace"] * len(there)], timeout=20)
+            time.sleep(0.1)
+            subprocess.run(["wtype", "--", text], timeout=20)
+            if arrived(1.5 if again else 0.8):
+                break
     got = content(x, 400)
     ok = fits(got)
     if ok and enter:

@@ -531,3 +531,123 @@ def test_goes_back_with_the_browsers_own_button():
     t = pilot.Task("x", Script({}), "m", "j", screen=w)
     asyncio.run(t._back("Books"))
     assert [d[1] for d in w.did] == ["Back"] and t.view["title"] == "Books"
+
+
+# ── the third set of exam tasks showed these ────────────────────────────────
+FACT = lambda q, found=True: {"quote": q, "found": found}
+SAID = lambda t: {"answer": t}
+FINE = {"parts": [{"part": "it", "proof": "it was read", "done": True}]}
+
+
+@pytest.fixture
+def papers(tmp_path):
+    for d in ("Documents", "Downloads/old"):
+        (tmp_path / d).mkdir(parents=True)
+    (tmp_path / "Documents/people.txt").write_text("Plumber Ravi 91234 56789\nElectrician Meena 98765 43210\n")
+    (tmp_path / "Documents/trip.txt").write_text("Take water\n")
+    for n in ("a.pdf", "b.pdf", "c.jpg", "d.png", "e.txt"):
+        (tmp_path / "Downloads" / n).write_text("x")
+    return tmp_path
+
+
+def test_after_a_file_was_read_the_answer_is_looked_for_in_the_file(papers):
+    w = Window(("link", "Tea shop", "press"), text=["Your cart is empty", "Call 91234 56789"])
+    t, model, ev = go("what is the phone number of the electrician in people.txt in my Documents?", w,
+                      PLAN("Read the file Documents/people.txt", "Find the line that mentions the electrician"), FACT("Electrician Meena 98765 43210"), FINE, SAID("Meena: 98765 43210"))
+    assert ev[-1] == {"kind": "end", "ok": True, "text": "Meena: 98765 43210"}
+    assert "Plumber Ravi" in model.asked[1].messages[0]["content"] and "cart" not in model.asked[1].messages[0]["content"]
+
+
+def test_a_folder_is_counted_by_the_code(papers):
+    t, model, ev = go("how many files are in my Downloads folder?", Window(), PLAN("Read the number of files in Downloads"), FINE, SAID("There are 5 files."))
+    assert ev[-1]["ok"] and "holds 5 files and 1 folder (2 pdf, 1 jpg, 1 png, 1 txt, 2 pictures)" in t.notes[0]
+    assert len(t.notes) == 1                        # no second, guessed count
+
+
+@pytest.mark.parametrize("step, path", [
+    ("Read how many files are in Downloads", "Downloads"), ("Count the photos in my Downloads folder", "Downloads"), ("List the files in Downloads", "Downloads"),
+    ("Read the number of PDF files in Downloads", "Downloads"), ("Read the price of the lamp in Downloads", None), ("Count the files in Nowhere", None)])
+def test_steps_that_count_files(papers, step, path):
+    t = pilot.Task("x", None, "m", "j", screen=Window())
+    assert (t._file_step(step) or {}).get("path") == path
+
+
+def test_a_page_named_in_a_step_is_opened_before_it_is_read():
+    assert pilot._open_first(["Read the text of http://a.org/hours", "Find the opening time", "Add it to trip.txt"]) == ["Go to http://a.org/hours", "Find the opening time", "Add it to trip.txt"]
+    assert pilot._open_first(["Read the price of tea on http://a.org/shop"]) == ["Go to http://a.org/shop", "Read the price of tea"]
+    assert pilot._open_first(["Go to http://a.org/shop", "Read the price of tea at http://a.org/shop"]) == ["Go to http://a.org/shop", "Read the price of tea"]
+    assert pilot._open_first(["Go to a.org", "Press Buy", "Read the answer"]) == ["Go to a.org", "Press Buy", "Read the answer"]
+
+
+@pytest.mark.parametrize("wanted, page, silent", [
+    ("Read the price of coffee", "Tea shop Green tea 240 rupees Masala tea 180 rupees", "coffee"),
+    ("Read the price of the green tea", "Tea shop Green tea 240 rupees", ""),
+    ("Read the phone number of the electrician", "Electrician Meena 98765 43210", ""),
+    ("Read the population of the largest city", "Avon 12000 Bexley 90000", ""),              # “city” is what people call it, the page only has names
+    ("Read the year of publication", "Published in 2011", ""),
+    ("Read the extension of Asha Rao", "Directory: Ben Cole 114", "Asha Rao"),
+    ("Read the opening hours", "Opening hours 10:30", "")])
+def test_tea_prices_are_no_answer_to_the_price_of_coffee(wanted, page, silent):
+    assert pilot.Task._unmentioned(wanted, page) == silent
+
+
+def test_what_the_named_page_does_not_have_is_said_at_once(monkeypatch):
+    async def opened(self, argv, app): self.pid = 1; return ""
+    monkeypatch.setattr(pilot.Task, "_open", opened)
+    w = Window(text=["Green tea 240 rupees", "Masala tea 180 rupees"], title="Tea shop")
+    t, model, ev = go("tell me the price of coffee on http://a.org/shop", w, PLAN("Go to http://a.org/shop", "Read the price of coffee"), FACT("Green tea 240 rupees"))
+    assert not ev[-1]["ok"] and "says nothing about coffee" in ev[-1]["text"] and len(model.asked) == 2
+
+
+class Doors(Window):
+    """Every button shows something else in the same place."""
+    behind = {"What does a return cost?": "Sending a parcel back costs 60 rupees."}
+
+    async def ask(self, op, **kw):
+        r = await super().ask(op, **kw)
+        if op == "press":
+            self.text = [self.behind.get(self.items[kw["num"] - 1]["name"], "Most parcels arrive in 3 days.")]
+        return r
+
+
+def test_an_answer_behind_a_button_with_other_words_is_found():
+    w = Doors(("button", "How long does a parcel take?", "press"), ("button", "What does a return cost?", "press"), ("button", "Delete my account", "press"), text=["Questions"])
+    t, model, ev = go("tell me what it costs to send a parcel back", w, PLAN("Read the cost to send a parcel back"), FACT("The cost is 5", True), {"open": 2},
+                      FACT("Sending a parcel back costs 60 rupees."), FINE, SAID("It costs 60 rupees."))
+    assert ev[-1] == {"kind": "end", "ok": True, "text": "It costs 60 rupees."} and [d[1] for d in w.did] == ["What does a return cost?"]
+    asked = next(m for m in model.asked if "LINKS AND BUTTONS" in m.messages[0]["content"])
+    assert "Delete my account" not in asked.messages[0]["content"]          # looking around never touches that
+
+
+def test_a_line_planned_before_the_fact_was_known_is_written_with_the_fact(papers):
+    t = pilot.Task("look up when the museum opens and add it as a new line to trip.txt in my Documents", None, "m", "j", screen=Window())
+    step = "Add the line Museum opens at to Documents/trip.txt"
+    assert t._file_step(step)["text"] == "Museum opens at"
+    t.notes = ["City museum: Opening hours: 10:30 to 17:45"]
+    assert t._file_step(step) is None                                       # the model writes it, with the facts before it
+    assert t._file_step("Add the line Museum opens 10:30 to Documents/trip.txt")["text"] == "Museum opens 10:30"
+    t.goal = "read the hours, then add the line take a hat to Documents/trip.txt"
+    assert t._file_step("Add the line take a hat to Documents/trip.txt")["text"] == "take a hat"
+
+
+def test_nobody_is_asked_to_approve_a_number_that_was_never_read(papers):
+    step = {"thought": "", "action": "change_file", "path": "Documents/trip.txt", "text": "Museum opens at 9", "old": "", "step_complete": True}
+    t, model, ev = go("add the opening time of the museum to Documents/trip.txt", Window(), PLAN("Put the opening time of the museum into the file"), step)
+    assert not any(e["kind"] == "approve" for e in ev) and not ev[-1]["ok"]
+    assert (papers / "Documents/trip.txt").read_text() == "Take water\n"
+
+
+def test_a_description_is_not_what_goes_into_the_file(papers):
+    t = pilot.Task("x", None, "m", "j", screen=Window())
+    assert t._file_step("Add the opening time of the museum to Documents/trip.txt") is None
+    assert t._file_step("Add price of the tea to Documents/trip.txt") is None
+    assert t._file_step("Add the line with the price to Documents/trip.txt") is None
+    assert t._file_step("Add milk to Documents/trip.txt")["text"] == "milk"
+    assert t._file_step("Add the line the price is fine to Documents/trip.txt")["text"] == "the price is fine"
+    assert t._file_step("Add the words 'see you' to trip.txt") == {"action": "change_file", "path": "trip.txt", "text": "see you", "old": ""}    # and it is in Documents
+
+
+def test_a_file_named_without_its_folder_is_found_when_there_is_only_one(papers):
+    assert pilot.files.known("trip.txt") == "~/Documents/trip.txt" and pilot.files.known("nowhere.txt") == "nowhere.txt"
+    (papers / "Downloads/trip.txt").write_text("another")
+    assert pilot.files.known("trip.txt") == "trip.txt"                      # two of them: nobody guesses

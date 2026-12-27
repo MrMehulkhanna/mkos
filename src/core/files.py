@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections import Counter
 
 TEXT = (".txt", ".md", ".csv", ".tsv", ".log", ".json", ".ini", ".srt", ".html", ".py", ".sh", ".tex")
 GROUPS = {"pdf": ("pdf",), "picture": ("jpg", "jpeg", "png", "webp", "gif", "heic"), "photo": ("jpg", "jpeg", "png", "heic"), "image": ("jpg", "jpeg", "png", "webp", "gif"),
@@ -39,6 +40,15 @@ def place(path: str) -> tuple[pathlib.Path, str]:
         same = [x for x in p.parent.iterdir() if x.name.lower() == p.name.lower()]
         p = same[0] if len(same) == 1 else p
     return p, ""
+
+
+def known(path: str) -> str:
+    """“trip.txt”, and it is in Documents: people leave the folder out. Only when there is one such file."""
+    p, err = place(path)
+    if err or p.exists() or "/" in path.strip(" /"):
+        return path
+    hit = [q for d in ("Documents", "Desktop", "Downloads", "Pictures", "Music", "Videos") if (q := place(f"{d}/{path.strip()}")[0]).exists()]
+    return short(hit[0]) if len(hit) == 1 else path
 
 
 def visible(folder: pathlib.Path) -> list[pathlib.Path]:
@@ -79,13 +89,27 @@ def contents(p: pathlib.Path, limit: int = 6000) -> str:
         return ""
 
 
+def inside(p: pathlib.Path) -> str:
+    """What a folder holds: counted here, because a small model counts a list wrong."""
+    all_ = visible(p)
+    names, folders = [x for x in all_ if not x.is_dir()], [x for x in all_ if x.is_dir()]
+    many = lambda n, what: f"{n} {what}" + ("" if n == 1 else "s")
+    ends = Counter(x.suffix.lower().lstrip(".") or "without an ending" for x in names)
+    sorts = [f"{n} {e}" for e, n in ends.most_common(8)] if len(ends) > 1 else []
+    for sort in ("picture", "video", "song"):               # jpg and png are pictures
+        kinds = [e for e in ends if e in GROUPS[sort]]
+        sorts += [many(sum(ends[e] for e in kinds), sort)] if len(kinds) > 1 else []
+    return (f"{short(p)} holds {many(len(names), 'file')} and {many(len(folders), 'folder')}" + (f" ({', '.join(sorts)})" if sorts else "")
+            + (": " + ", ".join(x.name + ("/" if x.is_dir() else "") for x in all_[:80]) if all_ else ""))
+
+
 def read(path: str) -> tuple[bool, str]:
     p, err = place(path)
     if err or not p.exists():
         near = ", ".join(x.name for x in visible(p.parent)[:20]) if not err and p.parent.is_dir() else ""
         return False, err or f"there is no {path}" + (f". In that folder: {near}" if near else "")
     if p.is_dir():
-        return True, f"{short(p)} holds: " + (", ".join(x.name + ("/" if x.is_dir() else "") for x in visible(p)[:80]) or "nothing")
+        return True, inside(p)
     got = contents(p).strip()
     return bool(got), f"{short(p)} says:\n{got}" if got else f"{short(p)} has no text that can be read"
 
