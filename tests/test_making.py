@@ -81,6 +81,50 @@ def test_file_names_are_plain(mk):
     assert mk.name_for("A red Fox, in the snow / ../etc") == "red-fox-snow-etc" and mk.name_for("लोमड़ी") == "untitled"
 
 
+@pytest.fixture
+def mm(tmp_path, monkeypatch):
+    import importlib.machinery
+    monkeypatch.setenv("AIOS_HOME", str(tmp_path))
+    loader = importlib.machinery.SourceFileLoader("mkos_models_making", str(LIB.parents[2] / "bin/mkos-models"))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("mkos_models_making", loader)); loader.exec_module(mod)
+    for name, to in (("MODELS", "models"), ("DIR", "models/making"), ("SETTINGS", "settings.json")):
+        monkeypatch.setattr(mod.making, name, tmp_path / to)
+    return mod
+
+
+def test_a_paused_download_is_counted_once_and_only_the_rest_needs_room(mm, tmp_path, monkeypatch, capsys):
+    def put(to, gb):                                        # a file of that size which takes no space
+        f = tmp_path / "models" / to; f.parent.mkdir(parents=True, exist_ok=True)
+        with open(f, "wb") as out: out.truncate(int(gb * 1e9))
+
+    def pc(disk=500.0): return {"vram_gb": 6.0, "ram_gb": 16, "disk_free_gb": disk, "gpu_name": "card", "cpu": ""}
+
+    def begun():
+        mm.cmd_recommend(pc(), as_json=True)
+        return [(r["begun_gb"], r["alt"]["begun_gb"]) for r in json.loads(capsys.readouterr().out)["makers"]]
+    model, text = (mm.making.SETS["make-pictures"]["files"][k][2] for k in ("model", "text"))
+    assert begun() == [(0, 0), (0, 0)]
+    put(model + ".part", 1.6)
+    assert begun() == [(1.6, 1.6), (0, 0)]                  # both editions go on from the same file
+    put(text + ".part", 1.0); put("making/video/umt5-xxl-encoder-Q4_K_M.gguf.part", 3.0)
+    assert begun() == [(2.6, 1.6), (3.0, 3.0)]              # what reads the sentence is another one in each edition
+    put(model, 2.6)                                         # done, and the part of it was left behind
+    row = mm.makers(pc())[0]
+    assert (row["get_gb"], row["begun_gb"]) == (2.8, 1.0) and row["alt"]["begun_gb"] == 0
+
+    # still to come: 1.8 GB, and 2 stay free. The same when the download starts
+    asked = []
+    monkeypatch.setattr(mm, "fetch", lambda url, part: asked.append(url))
+    for disk, room in ((3.6, True), (3.4, False)):          # in GiB
+        assert mm.makers(pc(disk))[0]["room"] is room and not mm.makers(pc(disk))[0]["alt"]["room"]
+        with pytest.raises(SystemExit): mm.download_maker("make-pictures", pc(disk))
+        assert len(asked) == 1 and ("needs 4 GB" in capsys.readouterr().err) is not room
+
+    for to in (text, "making/picture/flux2-vae.safetensors", "making/engine/sd/sd-cli"): put(to, 2.5)
+    row = mm.makers(pc(1))[0]
+    assert (row["installed"], row["get_gb"], row["begun_gb"], row["room"]) == (True, 0, 0, True)
+
+
 # ── through the assistant ─────────────────────────────────────────────────
 import asyncio
 import json

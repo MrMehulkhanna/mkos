@@ -32,7 +32,7 @@
   class Tune {
     constructor() { this.long = Math.round(BAR * 86); this.at = 0; this.v = .3; this.on = false; }
     ready() { if (this.c) return; const A = window.AudioContext || window.webkitAudioContext; this.c = new A(); this.out = this.c.createGain(); this.out.gain.value = 0; this.out.connect(this.c.destination); }
-    get now() { return this.on ? (this.at + this.c.currentTime - this.t0) % this.long : this.at; }
+    get now() { return this.on ? Math.max(0, this.at + this.c.currentTime - this.t0) % this.long : this.at; }   // the first note is a moment ahead
     volume(v) { this.v = (v / 100) ** 1.7 * .9; if (this.on) this.out.gain.setTargetAtTime(this.v, this.c.currentTime, .03); }
     play() { if (this.on) return; this.ready(); this.c.resume(); this.on = true; this.start(); }
     pause() { if (!this.on) return; this.at = this.now; this.on = false; clearInterval(this.k); this.out.gain.setTargetAtTime(0, this.c.currentTime, .04); const r = this.r; setTimeout(() => r?.disconnect(), 300); }

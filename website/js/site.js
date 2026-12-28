@@ -118,7 +118,7 @@
   if (!small) { const w = $('#os-main .os-wall'), mx = gsap.quickTo(w, 'x', { duration: 1.1, ease: 'power3' }), my = gsap.quickTo(w, 'y', { duration: 1.1, ease: 'power3' }); gsap.set(w, { scale: 1.035 }); addEventListener('pointermove', e => { if (step < 0) { mx((.5 - e.clientX / innerWidth) * 34); my((.5 - e.clientY / innerHeight) * 22); } }, { passive: true }); }
 
   // wallpapers fly past
-  gsap.fromTo('.plane', { x: small ? 90 : 260, yPercent: -14 }, { x: small ? -90 : -260, yPercent: -52, ease: 'none', scrollTrigger: { trigger: '.wall3d', start: 'top bottom', end: 'bottom top', scrub: .6 } });
+  gsap.fromTo('.plane', { x: small ? 90 : 260, yPercent: small ? 4 : -14 }, { x: small ? -90 : -260, yPercent: small ? -22 : -52, ease: 'none', scrollTrigger: { trigger: '.wall3d', start: 'top bottom', end: 'bottom top', scrub: .6 } });
   // zero
   gsap.from('.z', { scale: 2.6, xPercent: 30, opacity: 0, transformOrigin: '50% 60%', ease: 'power2.out', scrollTrigger: { trigger: '.private', start: 'top 85%', end: 'top 5%', scrub: .5 } });
   // unplug

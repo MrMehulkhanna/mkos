@@ -468,6 +468,13 @@ def begun(m: dict) -> float:
     return round(sum(f.stat().st_size for f in (MODELS / m["id"]).glob("*.part")) / 1e9, 1)
 
 
+def begun_maker(which: str, of: str, lack: list) -> float:
+    """The same for pictures and videos: of the files still missing only, and without the program, which their size leaves out too."""
+    files = making.files(which, of)
+    parts = [making.MODELS / (files[k][2] + ".part") for k in lack if k in files]
+    return round(sum(p.stat().st_size for p in parts if p.is_file()) / 1e9, 1)
+
+
 def to_get(m: dict) -> float:
     """GB that a download would still bring, the part of an earlier try counted as missing."""
     d, eyes = MODELS / m["id"], m.get("reader_gb", 0)
@@ -576,10 +583,10 @@ def makers(hw: dict) -> list:
 
     def one(which: str, of: str) -> dict:
         lack, free = making.missing(which, of), of == "uncensored"
-        size = making.size_gb(which, lack or None)
+        size, here = making.size_gb(which, lack or None), begun_maker(which, of, lack)
         own = free and which in making.UNCENSORED         # one that never refuses in the first place is the same in both editions
-        return {"id": which + "-abliterated" * own, "label": making.SETS[which]["label"] + " Uncensored" * own, "size_gb": size, "get_gb": size if lack else 0, "installed": not lack, "same": free and not own,
-                "room": not lack or not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= size + SPARE_DISK_GB}
+        return {"id": which + "-abliterated" * own, "label": making.SETS[which]["label"] + " Uncensored" * own, "size_gb": size, "get_gb": size if lack else 0, "begun_gb": here, "installed": not lack, "same": free and not own,
+                "room": not lack or not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= size - here + SPARE_DISK_GB}
     for which, s in (making.SETS.items() if making else ()):
         # GB on the card, below that it takes far too long. Measured: 3.4 GB for a picture, 5.3 for five seconds of video
         need = 5.5 if which == "make-videos" else 3.5
@@ -709,7 +716,7 @@ def cmd_recommend(hw: dict, as_json: bool = False) -> None:
     print(f"{B}The right models for this PC{X}\n")
 
     def edition(name: str, e: dict, get: str) -> None:
-        state = f"{G}installed{X}" if e["installed"] else get if e["room"] else f"{Y}needs {e['get_gb'] + SPARE_DISK_GB:.0f} GB free{X}"
+        state = f"{G}installed{X}" if e["installed"] else get if e["room"] else f"{Y}needs {e['get_gb'] - e['begun_gb'] + SPARE_DISK_GB:.0f} GB free{X}"
         print(f"    {name:<12}{e['label']:<28}{D}{e['size_gb']:>5.1f} GB{X}   {state}")
     for p in rec["picks"] + rec["makers"]:
         print(f"  {B}{p['title']}{X}  {D}{p['what']}.{X}")
@@ -832,8 +839,9 @@ def download_maker(which: str, hw: dict, of: str = "standard") -> None:
         print(f"{G}✓{X} {s['title']}: {s['label']} is already installed.")
         return
     size = making.size_gb(which, lack)
-    if hw["disk_free_gb"] and hw["disk_free_gb"] * 1.074 < size + SPARE_DISK_GB:
-        die(f"Only {hw['disk_free_gb']:.0f} GB free; this needs {size + SPARE_DISK_GB:.0f} GB.")
+    need = size - begun_maker(which, of, lack) + SPARE_DISK_GB
+    if hw["disk_free_gb"] and hw["disk_free_gb"] * 1.074 < need:
+        die(f"Only {hw['disk_free_gb']:.0f} GB free; this needs {need:.0f} GB.")
     print(f"{B}Downloading{X} {s['title']}: {s['label']}  ({size:.1f} GB, {s['license']})\n")
     Told.start(which, s["label"], size)
     if "engine" in lack:

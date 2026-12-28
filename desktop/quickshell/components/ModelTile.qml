@@ -97,7 +97,7 @@ Rectangle {
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.m.installed ? "Installed" : !parent.parent.offer ? "Needs " + Math.ceil(root.m.get_gb - root.begun + 2) + " GB free"
+                    text: root.m.installed ? "Installed" : !parent.parent.offer ? "Needs " + Math.ceil(root.m.get_gb - (root.m.begun_gb || 0) + 2) + " GB free"
                         : root.failed ? "Try again" : root.m.get_gb === 0 ? "Set up, nothing to download"
                         : root.begun >= 0.1 ? "Go on  ·  " + root.gb(root.begun) + " are here" : "Download  ·  " + root.gb(root.m.get_gb)
                     color: root.m.installed ? Theme.text2 : parent.parent.offer ? Theme.onAccent : Theme.muted
