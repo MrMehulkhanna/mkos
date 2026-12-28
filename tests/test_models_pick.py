@@ -24,27 +24,31 @@ def pc(vram=0.0, ram=16, disk=500.0):
     return {"vram_gb": vram, "ram_gb": ram, "disk_free_gb": disk, "gpu_name": "card" if vram else "", "cpu": ""}
 
 
-@pytest.mark.parametrize("vram,ram,chat,code,pictures", [
-    (0,    3,  "qwen3-1.7b",    "qwen3-1.7b",        "qwen3-vl-2b"),        # old PC, 4 GB of memory
-    (0,    15, "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),        # no graphics card
-    (0.5,  7,  "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),        # graphics inside the processor
-    (4.0,  7,  "qwen3-4b",      "qwen3-4b",          "qwen3-vl-4b"),
-    (5.7,  7,  "qwen3-8b",      "qwen3-8b",          "qwen3-vl-4b"),        # too little memory for the big one
-    (5.7,  15, "qwen3-8b",      "qwen3.6-35b-a3b",   "qwen3-vl-4b"),        # shared between card and memory
-    (8.0,  15, "qwen3-8b",      "qwen3.6-35b-a3b",   "qwen3-vl-8b"),
-    (10.0, 31, "qwen3-8b",      "qwen3.6-35b-a3b",   "qwen3-vl-8b"),
-    (11.9, 31, "qwen3-14b",     "qwen3-14b"        , "qwen3-vl-8b"),
-    (15.9, 31, "qwen3-14b",     "qwen3-14b"        , "qwen3-vl-8b"),
-    (23.9, 62, "qwen3-30b-a3b", "qwen3-coder-30b",   "qwen3-vl-30b-a3b"),
+@pytest.mark.parametrize("vram,ram,every,code", [            # one model chats, does tasks and looks at pictures and videos
+    (0,    3,  "qwen3-1.7b",    "qwen3-1.7b"),             # old PC, 4 GB of memory: seeing takes a second small one
+    (0,    15, "qwen3.5-4b",    "qwen3.5-4b"),             # no graphics card
+    (0.5,  7,  "qwen3.5-4b",    "qwen3.5-4b"),             # graphics inside the processor
+    (4.0,  7,  "qwen3.5-4b",    "qwen3.5-4b"),
+    (5.7,  7,  "qwen3.5-9b",    "qwen3.5-9b"),             # too little memory for the big one
+    (5.7,  15, "qwen3.5-9b",    "qwen3.6-35b-a3b"),        # shared between card and memory
+    (10.0, 31, "qwen3.5-9b",    "qwen3.6-35b-a3b"),
+    (11.9, 11, "qwen3.5-9b",    "qwen3.5-9b"),             # a good card in a PC with little memory
+    (15.9, 31, "qwen3.8-27b",   "qwen3.8-27b"),
+    (23.9, 62, "qwen3.8-27b",   "qwen3-coder-30b"),
 ])
-def test_the_pick_fits_the_pc(mm, vram, ram, chat, code, pictures):
+def test_the_pick_fits_the_pc(mm, vram, ram, every, code):
     picks = {p["kind"]: p["id"] for p in mm.recommendation(pc(vram, ram))["picks"]}
-    assert picks == {"chat": chat, "code": code, "pictures": pictures}
+    sees = "qwen3-vl-2b" if every == "qwen3-1.7b" else every
+    assert picks == {"chat": every, "code": code, "pictures": sees, "videos": sees}
+
+
+# GiB on a 6 GB card while it looks at a video of 24 pictures, 28 Dec 2026
+MEASURED = {"qwen3.5-9b": 5.42, "qwen3.5-9b-abliterated": 5.42}
 
 
 def room_for(m, card):
     """On the card alone, or, for a model that says how much memory it needs, on both with 5 GB left for everything else."""
-    return m["size_gb"] / 1.074 + 0.8 <= (card if not m.get("ram_gb") else card + m["ram_gb"] - 5)
+    return MEASURED.get(m["id"], m["size_gb"] / 1.074 + 0.8) <= (card if not m.get("ram_gb") else card + m["ram_gb"] - 5)
 
 
 def test_every_pick_leaves_room_next_to_the_model(mm):
@@ -63,7 +67,7 @@ def on_disk(mm, mid):
     """What a finished download of this model leaves behind (empty files of the right size)."""
     m = mm.by_id(mid); d = mm.MODELS / mid; d.mkdir()
     extra = m.get("extra", [])
-    for f, size in [(m["file"], (m["size_gb"] - 0.8 * bool(extra)) * 1e9), *((f, 0.8e9) for f in extra)]:
+    for f, size in [(m["file"], (m["size_gb"] - 0.8 * bool(extra)) * 1e9), *((mm.local_name(f), 0.8e9) for f in extra)]:
         with open(d / f, "wb") as x:
             x.truncate(int(size))
     role, quality = mm.role_of(m)
@@ -102,7 +106,7 @@ def test_making_pictures_comes_in_both_editions_and_uses_the_one_that_is_here(mm
     mk, settings = mm.making, tmp_path / "settings.json"
     text = lambda of: mk.files("make-pictures", of)["text"]
     a, b = mm.recommendation(pc(5.7))["makers"]
-    assert a["alt"]["id"] == "make-pictures-abliterated" and a["alt"]["label"].endswith("Uncensored") and b["alt"] is None
+    assert a["alt"]["id"] == "make-pictures-abliterated" and a["alt"]["label"].endswith("Uncensored") and b["alt"]["same"]
     assert text("uncensored")[:2] == tuple(mm.by_id("qwen3-4b-abliterated")[k] for k in ("repo", "file")) and text("standard")[:2] == tuple(mm.by_id("qwen3-4b")[k] for k in ("repo", "file"))
     for of in ("standard", "uncensored"):
         for _, _, to, gb in mk.files("make-pictures", of).values():
@@ -206,7 +210,7 @@ def test_a_safetensors_file_counts_as_whole_and_an_error_page_does_not(mm, tmp_p
 
 
 def test_each_edition_says_for_itself_whether_it_is_here(mm):
-    on_disk(mm, "qwen3-8b-abliterated")
+    on_disk(mm, "qwen3.5-9b-abliterated")
     p = mm.recommendation(pc(6))["picks"][0]
     assert p["alt"]["installed"] and p["covered"] and not p["installed"]
     on_disk(mm, "qwen3-vl-2b")                                      # its picture reader is a big part of it
@@ -215,11 +219,11 @@ def test_each_edition_says_for_itself_whether_it_is_here(mm):
 
 def test_downloading_by_kind_takes_the_edition_asked_for(mm, monkeypatch):
     got = []
-    monkeypatch.setattr(mm.subprocess, "run", lambda cmd, **kw: got.append(cmd[-1]) or mm.subprocess.CompletedProcess(cmd, 1))
+    monkeypatch.setattr(mm.subprocess, "run", lambda cmd, **kw: got.append(" ".join(cmd)) or mm.subprocess.CompletedProcess(cmd, 1))
     for free in (False, True):
         with pytest.raises(SystemExit):
             mm.cmd_download("pictures", pc(6), False, free)
-    assert "Qwen/Qwen3-VL-4B" in got[0] and "VL-4B-Instruct-abliterated" in got[1]
+    assert "unsloth/Qwen3.5-9B-GGUF" in got[0] and "Qwen3.5-9B-abliterated" in got[1]
 
 
 @pytest.mark.parametrize("chat,code,vl", [
@@ -250,14 +254,14 @@ def test_tasks_accept_the_uncensored_editions(mm):
 
 
 def test_a_nearly_full_disk_gets_a_smaller_one_or_an_explanation(mm):
-    p = mm.recommendation(pc(24, 64, disk=8))["picks"][0]
-    assert p["id"] == "qwen3-8b" and "disk" in p["why"]
+    p = mm.recommendation(pc(24, 64, disk=6))["picks"][0]
+    assert p["id"] == "qwen3.5-4b" and "disk" in p["why"]
     p = mm.recommendation(pc(24, 64, disk=1))["picks"][0]
     assert p["id"] == "" and "disk space" in p["why"]
 
 
 def test_what_is_installed_is_not_offered_again(mm):
-    m = mm.by_id("qwen3-8b")
+    m = mm.by_id("qwen3.5-9b")
     d = mm.MODELS / m["id"]; d.mkdir()
     (d / (m["file"] + ".part")).touch()
     assert not mm.is_installed(m)                                   # an unfinished download
@@ -272,7 +276,7 @@ def test_what_is_installed_is_not_offered_again(mm):
 
 def test_one_model_for_two_kinds_is_offered_once(mm):
     picks = mm.recommendation(pc(0))["picks"]
-    assert picks[0]["same_as"] == "" and picks[1]["same_as"] == picks[0]["title"]
+    assert picks[0]["same_as"] == "" and all(p["same_as"] == picks[0]["title"] for p in picks[1:])
 
 
 def test_an_intel_arc_card_counts_and_built_in_graphics_do_not(mm):
@@ -365,3 +369,38 @@ def test_a_model_in_two_files_opens_from_the_first(mm, tmp_path, monkeypatch):
         f.truncate(12 * 10**9)
     assert mine()["available"] and mine()["role"] == "Custom" and mm.is_installed(m)
     assert llama._find_gguf("qwen4-35b-a3b") == str(one)
+
+
+# ── downloads that run in the background, for Settings ────────────────────
+@pytest.fixture
+def told(mm, tmp_path, monkeypatch):
+    monkeypatch.setattr(mm.Told, "file", tmp_path / "downloads.json")
+    monkeypatch.setattr(mm.Told, "id", ""); monkeypatch.setattr(mm.Told, "size", 0); monkeypatch.setattr(mm.Told, "seen", [])
+    return lambda mid: json.loads((tmp_path / "downloads.json").read_text())[mid]
+
+
+def test_a_background_download_is_started_paused_and_goes_on(mm, told, monkeypatch):
+    ran = []
+    monkeypatch.setattr(mm.subprocess, "run", lambda cmd, **kw: ran.append(cmd) or mm.subprocess.CompletedProcess(cmd, 0, stderr=""))
+    mm.cmd_get("qwen3.5-9b")
+    assert told("qwen3.5-9b")["state"] == "loading" and ran[0][0] == "systemd-run" and ran[0][-4:] == ["download", "qwen3.5-9b", "--force", "--told"]
+    mm.Told.start("qwen3.5-9b", "Qwen3.5 9B", 6.1); mm.Told.say("loading", have=2_000_000_000)
+    mm.cmd_stop("qwen3.5-9b")
+    d = told("qwen3.5-9b")
+    assert (d["state"], d["have"], d["size"], d["label"]) == ("paused", 2_000_000_000, 6_100_000_000, "Qwen3.5 9B") and ran[1][:3] == ["systemctl", "--user", "stop"]
+    mm.cmd_get("make-pictures")                                     # two at once don't wipe each other
+    assert told("qwen3.5-9b")["have"] == 2_000_000_000 and told("make-pictures")["state"] == "loading"
+
+
+def test_a_download_that_cannot_start_says_why(mm, told, monkeypatch):
+    monkeypatch.setattr(mm.subprocess, "run", lambda cmd, **kw: mm.subprocess.CompletedProcess(cmd, 1, stderr="no bus"))
+    mm.cmd_get("qwen3.5-4b")
+    assert told("qwen3.5-4b")["state"] == "failed" and told("qwen3.5-4b")["why"] == "no bus"
+
+
+def test_the_other_edition_needs_its_picture_reader_only_once(mm):
+    on_disk(mm, "qwen3.5-9b")
+    alt = mm.by_id("qwen3.5-9b-abliterated"); d = mm.MODELS / alt["id"]; d.mkdir()
+    with open(d / alt["file"], "wb") as f:
+        f.truncate(int((alt["size_gb"] - alt["reader_gb"]) * 1e9))
+    assert mm.is_installed(alt) and not mm.is_installed(alt, see=True) and mm.to_get(alt) == 0

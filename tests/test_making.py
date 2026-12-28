@@ -100,7 +100,7 @@ def ask(message, images=(), tool=None, monkeypatch=None):
 def test_without_the_model_it_says_what_is_missing(monkeypatch):
     monkeypatch.setattr(maker.making, "missing", lambda which: ["model", "engine"])
     got = ask("make a picture of a fox in the snow")
-    assert "Make pictures" in got and "2.6 GB" in got and "event: file" not in got
+    assert "Image generation" in got and "2.6 GB" in got and "event: file" not in got
 
 
 def fake(tmp_path, monkeypatch, body):

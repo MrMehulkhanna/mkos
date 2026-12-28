@@ -416,6 +416,8 @@ async function send() {
         } else if (ev === 'error') {
           textNode.textContent = '⚠ ' + data;
           textNode.style.color = 'var(--red)';
+        } else if (ev === 'note') {
+          if (first) textNode.textContent = data + '…';
         } else if (ev !== 'done') {
           if (first) { textNode.textContent = ''; first = false; }
           fullAssistantText += data;

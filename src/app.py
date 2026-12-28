@@ -13,9 +13,9 @@ from core.perms import policy
 from core import auth
 from core.tools import exec as tools
 from core import audit as pc_audit
-from core import activity, router, providers, hardware, agent, maker, pilot, rag
+from core import activity, router, providers, hardware, agent, maker, pilot, rag, watch
 from core.voice import transcribe as stt
-from adapters.local.llama import LlamaAdapter, boost_off, list_models, PROFILES, DEFAULT_MODEL
+from adapters.local.llama import LlamaAdapter, TooLong, boost_off, list_models, PROFILES, DEFAULT_MODEL
 
 UI_FILE = pathlib.Path(__file__).parent / "ui" / "index.html"
 LOCAL: LlamaAdapter | None = None
@@ -120,7 +120,7 @@ def resolve(requested: str | None, text: str = "", loaded: str | None = None, ne
     if want == "auto":
         net = providers.online()
         r = router.choose(cls["task"], registry(net), loaded, gate.mode(), net,
-                          router.prefer_cloud_for(), cls.get("tokens", 0), needs_vision=needs_vision)
+                          router.prefer_cloud_for(), cls.get("tokens", 0), needs_vision=needs_vision, free=maker.uncensored())
         r["task"] = cls["task"]; r["auto"] = True
         return r
     prov = "local" if want.startswith("local-") else want.split("/", 1)[0]
@@ -331,10 +331,10 @@ def _wants_action(text: str) -> bool:
     return bool(_DO.match(_phrases().normalize(text)))
 
 # For carrying out tasks, best first. Being pleasant to chat with says little about this.
-# Measured with tools/agent_exam.py: Qwen3 8B 12 of 12, Qwen3.5 4B 11, Gemma 4 E4B 5.
-# Not measured: the 30B, 14B and 4B of the Qwen3 family, placed by size.
-TASK_MODELS = ("local-qwen3-30b-a3b", "local-qwen3-30b-a3b-abliterated", "local-qwen3-14b", "local-qwen3-14b-abliterated",
-               "local-qwen3-8b", "local-qwen3-8b-abliterated", "local-qwen3.5-4b", "local-qwen3.5-4b-abliterated",
+# Measured with tools/agent_exam.py, 24 tasks: Qwen3 8B 23, Qwen3.5 9B 23 in both editions, Qwen3.5 4B 23. Gemma 4 E4B 5 of 12.
+# Not measured: the 27B, 30B, 14B and Qwen3 4B, placed by size.
+TASK_MODELS = ("local-qwen3.8-27b", "local-qwen3.8-27b-abliterated", "local-qwen3-30b-a3b", "local-qwen3-30b-a3b-abliterated", "local-qwen3-14b", "local-qwen3-14b-abliterated",
+               "local-qwen3.5-9b", "local-qwen3.5-9b-abliterated", "local-qwen3-8b", "local-qwen3-8b-abliterated", "local-qwen3.5-4b", "local-qwen3.5-4b-abliterated",
                "local-qwen3-4b", "local-qwen3-4b-abliterated")
 
 def _task_model() -> str:
@@ -455,15 +455,33 @@ async def _err_stream(msg: str):
     yield f"event: error\ndata: {json.dumps(msg)}\n\n"
     yield "event: done\ndata: {}\n\n"
 
+# What was looked at last. "And what is he wearing?" is about the same clip, so it is shown again.
+_shown: dict = {}
+_LOOK = ("\n\nWith this message come pictures, or a video as pictures with the second each was taken at and the words spoken in it. "
+         "Answer from what can be seen and heard there, and say so when something can't be made out. "
+         "Of a video, tell what happens in order and name the times; don't go through the pictures one by one.")
+
+def _again(req: ChatRequest) -> list:
+    """The pictures of a moment ago, when this question goes on about them."""
+    if req.images or _shown.get("talk") != req.conversation_id or time.time() - _shown["at"] > 900:
+        return []
+    return _shown["parts"] if len(req.message) < 300 and watch.AGAIN.search(req.message) else []
+
 @app.post("/api/chat")
 async def chat(req: ChatRequest):
     t0 = time.time()
     msg_text = req.message.strip() if req.message else ""
+    videos = [p for p in req.images if watch.is_video(p)]
+    again = _again(req)
+    shown = again or [p for p in req.images if p not in videos]
     if not msg_text and req.images:
-        msg_text = "Describe or analyze this image."
-    r, adapter = _pick(req.model, msg_text, req.images)
+        msg_text = "What happens in this video?" if videos else "Describe or analyze this image."
+    gone = [p for p in req.images if isinstance(p, str) and p.startswith(("/", "~")) and not pathlib.Path(p).expanduser().is_file()]
+    if gone:                                                # said, before a model makes something up about it
+        return StreamingResponse(_err_stream("I can't find " + ", ".join(gone).replace(str(pathlib.Path.home()), "~") + "."), media_type="text/event-stream")
+    r, adapter = _pick(req.model, msg_text, videos or shown)
     if not adapter or not r["model"]:
-        return StreamingResponse(_err_stream(f"No usable model ({r.get('reason', 'none')})."), media_type="text/event-stream")
+        return StreamingResponse(_err_stream(r.get("reason", "") if videos or shown else f"No usable model ({r.get('reason', 'none')})."), media_type="text/event-stream")
     model, cloud = r["model"], r["mode"] == "CLOUD"
     minfo = next((m for m in registry(False) if m["id"] == model), {})
     if cloud and not minfo.get("available", False):
@@ -474,7 +492,7 @@ async def chat(req: ChatRequest):
     activity.emit(jid, "routed", f"{model} · {r['mode']} · {r['reason']}")
     uid = db.add_object("message", msg_text, conversation_id=req.conversation_id, project_id=req.project_id, role="user")
 
-    ctx_window = minfo.get("ctx", 8192)
+    ctx_window = minfo.get("ctx", 8192) // (2 if videos or shown else 1)       # the pictures need the other half
     pkg = engine.build(msg_text, req.conversation_id, ctx_window=min(ctx_window, 32768), project_id=req.project_id)
     est_cost = providers.estimate_cost(model, pkg["tokens"] + db.est_tokens(msg_text), req.max_tokens)
     try:
@@ -483,20 +501,41 @@ async def chat(req: ChatRequest):
         activity.end_job(jid, ok=False, msg="blocked by budget gate")
         return StreamingResponse(_err_stream(str(e)), media_type="text/event-stream")
 
-    greq = GReq(system=engine.render_system(pkg, model), messages=pkg["turns"] + [{"role": "user", "content": msg_text}],
+    greq = GReq(system=engine.render_system(pkg, model) + (_LOOK if videos or shown else ""), messages=pkg["turns"] + [{"role": "user", "content": msg_text}],
                 model=model, max_tokens=req.max_tokens, temperature=req.temperature, think=bool(db.kv_get("thinking", False)),
-                images=req.images)
+                images=shown)
 
     async def sse():
         meta = {"event": "meta", "model": model, "mode": r["mode"], "task": r["task"], "reason": r["reason"], "auto": r.get("auto", False),
                 "context_tokens": pkg["tokens"], "budget": pkg["budget"], "retrieved": len(pkg["retrieved"]), "job": jid}
         yield f"event: meta\ndata: {json.dumps(meta)}\n\n"
-        activity.emit(jid, "generate", f"{model} is answering")
         parts, status_, err = [], "ok", ""
         try:
-            async for tok in activity.guard(jid, adapter.run(greq)):
-                parts.append(tok)
-                yield f"data: {json.dumps(tok)}\n\n"
+            for path in videos:
+                async for kind, what in activity.guard(jid, watch.watch(path, stt.told, len(videos))):
+                    if kind == "note":
+                        activity.emit(jid, "gather", what)
+                        yield _sse(what, "note")
+                    elif kind == "error":
+                        raise RuntimeError(what)
+                    else:
+                        greq.images = greq.images + what
+            if greq.images:
+                if not again:                               # the time runs from the first look, or it would never end
+                    _shown.update(talk=req.conversation_id, at=time.time(), parts=greq.images)
+                yield _sse("Looking at it", "note")
+            activity.emit(jid, "generate", f"{model} is answering")
+            for spare in (True, True, False):
+                try:
+                    async for tok in activity.guard(jid, adapter.run(greq)):
+                        parts.append(tok)
+                        yield f"data: {json.dumps(tok)}\n\n"
+                    break
+                except TooLong:                             # this model needs more room for a picture than others: fewer of them
+                    if parts or not spare or len(greq.images) < 4:
+                        raise
+                    greq.images = watch.thinner(greq.images)
+                    _shown["parts"] = greq.images           # the next question about it fits at once
         except activity.Cancelled:
             status_ = "cancelled"
             yield f"data: {json.dumps(chr(10) * 2 + '⏹ stopped')}\n\n"
@@ -676,7 +715,9 @@ async def _audit_stream(req: ChatRequest):
 async def ask(req: ChatRequest):
     if not req.images and _known_command(req.message):
         return StreamingResponse(_command_stream(req.message), media_type="text/event-stream")
-    if job := maker.wants(req.message, req.images):
+    if not req.images and (seen := await asyncio.to_thread(watch.named, req.message)):      # "what happens in party.mp4?"
+        req.images = [seen]
+    if job := maker.wants(req.message, [p for p in req.images if not watch.is_video(p)]):
         return StreamingResponse(_make_stream(job, req.message), media_type="text/event-stream")
     if not req.images and pc_audit.wants(req.message):
         return StreamingResponse(_audit_stream(req), media_type="text/event-stream")

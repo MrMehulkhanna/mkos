@@ -45,11 +45,12 @@ _PREF = {
 
 def choose(task: str, models: list[dict], loaded: str | None, budget_mode: str,
            online: bool, prefer_cloud_for: list[str] | None = None, tokens: int = 0,
-           needs_vision: bool = False) -> dict:
-    """models: output of the merged model registry (local + providers)."""
+           needs_vision: bool = False, free: bool = False) -> dict:
+    """models: output of the merged model registry (local + providers).
+    free: the uncensored editions are preferred (Settings > AI > Edition)."""
     avail = [m for m in models if m.get("available") and (not needs_vision or m.get("vision"))]
     if needs_vision and not avail:
-        return {"model": None, "provider": None, "mode": "NONE", "reason": "no vision-capable model available (download Qwen3-VL)"}
+        return {"model": None, "provider": None, "mode": "NONE", "reason": "no model here can see yet. Settings › AI › Image analysis has the one for this PC"}
     local = [m for m in avail if m["provider"] == "local"]
     cloud = [m for m in avail if m["provider"] != "local"]
 
@@ -68,8 +69,14 @@ def choose(task: str, models: list[dict], loaded: str | None, budget_mode: str,
         return {"model": None, "provider": None, "mode": "NONE", "reason": "no local model downloaded"}
     prefs = _PREF.get(task, _PREF["general"])
     at = lambda role: prefs.index(role) if role in prefs else 9
+    # an uncensored model has the job of its standard edition once that is what somebody chose
+    role = lambda m: m.get("suits") or m["role"] if free and m["role"] == "Unfiltered" else m["role"]
+    other = lambda m: free and m["role"] != "Unfiltered"
     # among equals, "suits" knows that an uncensored coder is still a coder
-    ranked = sorted(local, key=lambda m: (at(m["role"]), -m.get("quality", 0), at(m.get("suits"))))
+    ranked = sorted(local, key=lambda m: (at(role(m)), other(m), -m.get("quality", 0), at(m.get("suits"))))
+    if needs_vision:                                    # who sees best counts, not who chats best; the giants only when picked by hand
+        ranked = sorted(local, key=lambda m: (m["role"] == "Custom", other(m), -m.get("quality", 0), m["id"] != loaded))
+        return {"model": ranked[0]["id"], "provider": "local", "mode": "LOCAL", "reason": "a model that can see"}
     best = ranked[0]
     # long inputs need context room
     if tokens > 2500:

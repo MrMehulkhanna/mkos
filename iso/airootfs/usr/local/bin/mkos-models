@@ -12,16 +12,18 @@
 #  --------
 #    mkos-models list                   full catalog
 #    mkos-models recommend [--json]     the right model for THIS PC, per kind of work
-#    mkos-models download chat          that recommendation (also: code, pictures)
+#    mkos-models download chat          that recommendation (also: code, pictures, videos)
 #    mkos-models download chat --uncensored   the same model with its refusals removed
 #    mkos-models download make-pictures   what "mkos-make picture" needs (also: make-videos)
 #    mkos-models download <id>          fetch and store in ~/aios/models/<id>
 #                                         (the AI panel lists it right away)
+#    mkos-models get <id>               the same in the background; Settings shows how far it is
+#    mkos-models stop <id>              pause that; "get" goes on from there
 #    mkos-models remove   <id>          delete the local copy
 #    mkos-models installed              show what's already downloaded
 #    mkos-models space                  show disk / VRAM budget
 # ============================================================================
-import argparse, hashlib, json, os, pathlib, re, shutil, subprocess, sys, textwrap, urllib.error, urllib.parse, urllib.request, zipfile
+import argparse, fcntl, hashlib, json, os, pathlib, re, shutil, subprocess, sys, textwrap, time, urllib.error, urllib.parse, urllib.request, zipfile
 
 HOME = pathlib.Path.home()
 for _lib in (pathlib.Path(__file__).resolve().parents[1] / "lib/mkos", pathlib.Path("/usr/local/lib/mkos")):
@@ -139,25 +141,29 @@ CATALOG = [
     {"id": "qwen3.5-4b", "label": "Qwen3.5 4B", "params": "4 billion",
      "repo": "unsloth/Qwen3.5-4B-GGUF",
      "file": "Qwen3.5-4B-Q4_K_M.gguf",
-     "size_gb": 2.7, "vram_gb": 4, "tags": ["chat", "fast"], "moe": False,
+     "extra": ["mmproj-F16.gguf"],
+     "size_gb": 3.4, "reader_gb": 0.7, "vram_gb": 4, "tags": ["chat", "vision", "fast"], "moe": False,
      "censored": True,
      "desc": "Small and quick, newer than Qwen3 4B."},
     {"id": "qwen3.5-4b-abliterated", "label": "Qwen3.5 4B Uncensored", "params": "4 billion",
      "repo": "mradermacher/Qwen3.5-4B-abliterated-GGUF",
      "file": "Qwen3.5-4B-abliterated.Q4_K_M.gguf",
-     "size_gb": 2.7, "vram_gb": 4, "tags": ["chat", "fast", "uncensored"], "moe": False,
+     "extra": ["mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF:Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf"],
+     "size_gb": 3.1, "reader_gb": 0.4, "vram_gb": 4, "tags": ["chat", "vision", "fast", "uncensored"], "moe": False,
      "censored": False,
      "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
     {"id": "qwen3.5-9b", "label": "Qwen3.5 9B", "params": "9 billion",
      "repo": "unsloth/Qwen3.5-9B-GGUF",
      "file": "Qwen3.5-9B-IQ4_XS.gguf",
-     "size_gb": 5.2, "vram_gb": 6, "tags": ["chat", "coding", "quality"], "moe": False,
+     "extra": ["mmproj-F16.gguf"],
+     "size_gb": 6.1, "reader_gb": 0.9, "vram_gb": 6, "tags": ["chat", "vision", "coding", "quality"], "moe": False,
      "censored": True,
      "desc": "The strongest that still suits a 6 GB card."},
     {"id": "qwen3.5-9b-abliterated", "label": "Qwen3.5 9B Uncensored", "params": "9 billion",
-     "repo": "mradermacher/Qwen3.5-9B-abliterated-GGUF",
-     "file": "Qwen3.5-9B-abliterated.Q4_K_M.gguf",
-     "size_gb": 5.6, "vram_gb": 7, "tags": ["chat", "coding", "quality", "uncensored"], "moe": False,
+     "repo": "mradermacher/Qwen3.5-9B-abliterated-i1-GGUF",
+     "file": "Qwen3.5-9B-abliterated.i1-IQ4_XS.gguf",
+     "extra": ["mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Huihui-Qwen3.5-9B-abliterated.mmproj-Q8_0.gguf"],
+     "size_gb": 5.7, "reader_gb": 0.6, "vram_gb": 6, "tags": ["chat", "vision", "coding", "quality", "uncensored"], "moe": False,
      "censored": False,
      "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
     {"id": "gpt-oss-20b", "label": "GPT-OSS 20B", "params": "21 billion",
@@ -175,75 +181,87 @@ CATALOG = [
     {"id": "gemma-4-26b", "label": "Gemma 4 26B", "params": "25 billion",
      "repo": "unsloth/gemma-4-26B-A4B-it-GGUF",
      "file": "gemma-4-26B-A4B-it-UD-IQ4_XS.gguf",
-     "size_gb": 13.6, "vram_gb": 15, "tags": ["chat", "quality", "big"], "moe": True,
+     "extra": ["mmproj-F16.gguf"],
+     "size_gb": 14.8, "reader_gb": 1.2, "vram_gb": 15, "tags": ["chat", "vision", "quality", "big"], "moe": True,
      "censored": True,
      "desc": "Google's open model. Good at writing and languages."},
     {"id": "gemma-4-26b-abliterated", "label": "Gemma 4 26B Uncensored", "params": "25 billion",
      "repo": "llmfan46/gemma-4-26B-A4B-it-ultra-uncensored-heretic-GGUF",
      "file": "gemma-4-26B-A4B-it-ultra-uncensored-heretic-Q4_K_S.gguf",
-     "size_gb": 15.5, "vram_gb": 17, "tags": ["chat", "quality", "big", "uncensored"], "moe": True,
+     "extra": ["gemma-4-26B-A4B-it-mmproj-BF16.gguf"],
+     "size_gb": 16.7, "reader_gb": 1.2, "vram_gb": 17, "tags": ["chat", "vision", "quality", "big", "uncensored"], "moe": True,
      "censored": False,
      "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
     {"id": "qwen3.8-27b", "label": "Qwen3.8 27B", "params": "27 billion",
      "repo": "unsloth/Qwen3.8-27B-GGUF",
      "file": "Qwen3.8-27B-UD-IQ4_XS.gguf",
-     "size_gb": 14.4, "vram_gb": 16, "tags": ["chat", "coding", "quality", "big"], "moe": False,
+     "extra": ["mmproj-F16.gguf"],
+     "size_gb": 15.3, "reader_gb": 0.9, "vram_gb": 16, "tags": ["chat", "vision", "coding", "quality", "big"], "moe": False,
      "censored": True,
      "desc": "Very good at code and at using tools."},
     {"id": "qwen3.8-27b-abliterated", "label": "Qwen3.8 27B Uncensored", "params": "27 billion",
      "repo": "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
      "file": "Huihui-Qwen3.8-27B-abliterated-UD-IQ4_XS.gguf",
-     "size_gb": 14.4, "vram_gb": 16, "tags": ["chat", "coding", "quality", "big", "uncensored"], "moe": False,
+     "extra": ["mmproj-model-bf16.gguf"],
+     "size_gb": 15.3, "reader_gb": 0.9, "vram_gb": 16, "tags": ["chat", "vision", "coding", "quality", "big", "uncensored"], "moe": False,
      "censored": False,
      "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
     {"id": "muse-glimmer-1.5-30b", "engine": "1.1.0", "label": "Muse Glimmer 1.5 30B", "params": "28 billion",
      "repo": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
      "file": "Muse-Glimmer-1.5-30B-UD-IQ4_XS.gguf",
-     "size_gb": 15.7, "vram_gb": 17, "tags": ["chat", "quality", "big"], "moe": False,
+     "extra": ["mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf"],
+     "size_gb": 17.8, "reader_gb": 2.1, "vram_gb": 17, "tags": ["chat", "vision", "quality", "big"], "moe": False,
      "censored": True,
      "desc": "Meta's newest open model, December 2026."},
     {"id": "muse-glimmer-1.5-30b-abliterated", "engine": "1.1.0", "label": "Muse Glimmer 1.5 30B Uncensored", "params": "28 billion",
      "repo": "AtomicChat/Muse-Glimmer-1.5-30B-Uncensored-GGUF",
      "file": "Muse-Glimmer-1.5-30B-Uncensored-IQ4_XS.gguf",
-     "size_gb": 15.2, "vram_gb": 17, "tags": ["chat", "quality", "big", "uncensored"], "moe": False,
+     "extra": ["unsloth/Muse-Glimmer-1.5-30B-GGUF:mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf"],
+     "size_gb": 17.3, "reader_gb": 2.1, "vram_gb": 17, "tags": ["chat", "vision", "quality", "big", "uncensored"], "moe": False,
      "censored": False,
      "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
     {"id": "qwen3.5-35b-a3b", "label": "Qwen3.5 35B", "params": "35 billion",
      "repo": "unsloth/Qwen3.5-35B-A3B-GGUF",
      "file": "Qwen3.5-35B-A3B-UD-IQ4_XS.gguf",
-     "size_gb": 17.5, "vram_gb": 19, "tags": ["chat", "coding", "quality", "big"], "moe": True,
+     "extra": ["mmproj-F16.gguf"],
+     "size_gb": 18.4, "reader_gb": 0.9, "vram_gb": 19, "tags": ["chat", "vision", "coding", "quality", "big"], "moe": True,
      "censored": True,
      "desc": "Large, but only a part of it works at a time, so it stays quick."},
     {"id": "qwen3.5-35b-a3b-abliterated", "label": "Qwen3.5 35B Uncensored", "params": "35 billion",
      "repo": "mradermacher/Huihui-Qwen3.5-35B-A3B-abliterated-i1-GGUF",
      "file": "Huihui-Qwen3.5-35B-A3B-abliterated.i1-IQ4_XS.gguf",
-     "size_gb": 18.7, "vram_gb": 21, "tags": ["chat", "coding", "quality", "big", "uncensored"], "moe": True,
+     "extra": ["mradermacher/Huihui-Qwen3.5-35B-A3B-abliterated-GGUF:Huihui-Qwen3.5-35B-A3B-abliterated.mmproj-Q8_0.gguf"],
+     "size_gb": 19.3, "reader_gb": 0.6, "vram_gb": 21, "tags": ["chat", "vision", "coding", "quality", "big", "uncensored"], "moe": True,
      "censored": False,
      "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
     {"id": "qwen3.6-35b-a3b", "label": "Qwen3.6 35B", "params": "35 billion",
      "repo": "unsloth/Qwen3.6-35B-A3B-GGUF",
      "file": "Qwen3.6-35B-A3B-UD-IQ2_XXS.gguf",
-     "size_gb": 10.8, "vram_gb": 5, "ram_gb": 15, "tags": ["chat", "coding", "quality", "big"], "moe": True,
+     "extra": ["mradermacher/Huihui-Qwen3.6-35B-A3B-abliterated-GGUF:Huihui-Qwen3.6-35B-A3B-abliterated.mmproj-Q8_0.gguf"],
+     "size_gb": 11.4, "reader_gb": 0.6, "vram_gb": 5, "ram_gb": 15, "tags": ["chat", "vision", "coding", "quality", "big"], "moe": True,
      "censored": True,
      "desc": "A big model packed small, for PCs with a 6 GB card and 16 GB of memory. Much better at code than the 8B."},
     {"id": "qwen3.6-35b-a3b-abliterated", "label": "Qwen3.6 35B Uncensored", "params": "35 billion",
      "repo": "mradermacher/Huihui-Qwen3.6-35B-A3B-abliterated-i1-GGUF",
      "file": "Huihui-Qwen3.6-35B-A3B-abliterated.i1-IQ2_XXS.gguf",
-     "size_gb": 9.5, "vram_gb": 5, "ram_gb": 15, "tags": ["chat", "coding", "quality", "big", "uncensored"], "moe": True,
+     "extra": ["mradermacher/Huihui-Qwen3.6-35B-A3B-abliterated-GGUF:Huihui-Qwen3.6-35B-A3B-abliterated.mmproj-Q8_0.gguf"],
+     "size_gb": 10.1, "reader_gb": 0.6, "vram_gb": 5, "ram_gb": 15, "tags": ["chat", "vision", "coding", "quality", "big", "uncensored"], "moe": True,
      "censored": False,
      "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
     {"id": "qwen4-35b-a3b", "engine": "1.1.1", "label": "Qwen4 35B", "params": "56 billion",
      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
      "file": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
      "parts": ["UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"],
-     "size_gb": 32.0, "vram_gb": 35, "tags": ["chat", "coding", "quality", "big"], "moe": True,
+     "extra": ["mmproj-F16.gguf"],
+     "size_gb": 32.9, "reader_gb": 0.9, "vram_gb": 35, "tags": ["chat", "vision", "coding", "quality", "big"], "moe": True,
      "censored": True,
      "desc": "The newest and strongest here, December 2026."},
     {"id": "qwen4-35b-a3b-abliterated", "engine": "1.1.1", "label": "Qwen4 35B Uncensored", "params": "56 billion",
      "repo": "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF",
      "file": "UD-IQ4_XS/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00001-of-00002.gguf",
      "parts": ["UD-IQ4_XS/Qwen4-35B-A3B-abliterated-UD-IQ4_XS-00002-of-00002.gguf"],
-     "size_gb": 32.0, "vram_gb": 35, "tags": ["chat", "coding", "quality", "big", "uncensored"], "moe": True,
+     "extra": ["mmproj-BF16.gguf"],
+     "size_gb": 32.9, "reader_gb": 0.9, "vram_gb": 35, "tags": ["chat", "vision", "coding", "quality", "big", "uncensored"], "moe": True,
      "censored": False,
      "desc": "The same model with its refusals removed. It answers everything, so judge what it says yourself."},
     # ---- the uncensored edition of every model we suggest (same model, refusals removed) ----
@@ -386,19 +404,24 @@ CATALOG = [
 # one of the same model is offered next to it, for whoever chooses it.
 KINDS = {
     "chat":     ("Chat and tasks", "Questions, writing, and tasks you say or type",
-                 [(19.5, "qwen3-30b-a3b"), (11, "qwen3-14b"), (5.5, "qwen3-8b"), (0, "qwen3-4b")], "qwen3-1.7b"),
+                 # One download that chats, does tasks and looks at pictures and videos. 24 tasks on a 6 GB card, 28 Dec 2026:
+                 # Qwen3.5 9B 23 right, Qwen3 8B 23, Qwen3.5 4B 23; the 8B is blind and wrote only 5 of 14 programs that work, the 9B 9.
+                 _ALL := [(15.5, "qwen3.8-27b"), (5.5, "qwen3.5-9b"), (0, "qwen3.5-4b")], "qwen3-1.7b"),
     "code":     ("Code", "Programming and scripts",
                  # 14 small jobs, answers run and checked, on a 6 GB card: Qwen3 8B 5 right,
-                 # Qwen2.5 Coder 7B 5 right. No reason for a second download below 24 GB.
-                 # Qwen3.6 35B packed to 2 bits: 11 right, 30 words a second on that card with 16 GB of memory.
-                 [(19.5, "qwen3-coder-30b"), (11, "qwen3-14b"), (5.5, "qwen3.6-35b-a3b"), (5.5, "qwen3-8b"), (0, "qwen3-4b")], "qwen3-1.7b"),
-    "pictures": ("Understand pictures", "Reads your screenshots, photos and documents",
-                 [(21.5, "qwen3-vl-30b-a3b"), (7.5, "qwen3-vl-8b"), (0, "qwen3-vl-4b")], "qwen3-vl-2b"),
+                 # Qwen2.5 Coder 7B 5, Qwen3.5 4B 6, Qwen3.5 9B 9. Qwen3.6 35B packed to 2 bits: 11,
+                 # at 32 tokens a second on that card, with 16 GB of memory beside it.
+                 [(19.5, "qwen3-coder-30b"), (15.5, "qwen3.8-27b"), (5.5, "qwen3.6-35b-a3b"), (5.5, "qwen3.5-9b"), (0, "qwen3.5-4b")], "qwen3-1.7b"),
+    # One model for both. 30 questions about pictures and clips with known answers, 6 GB card, 28 Dec 2026: Qwen3.5 9B
+    # 24 right, its uncensored edition 25, 4 to 7 seconds for a look at a clip. Qwen3.5 4B 24 in about 1 second. Only that card was measured.
+    "pictures": ("Image analysis", "Reads your photos, screenshots and documents", _ALL, "qwen3-vl-2b"),
+    "videos":   ("Video analysis", "Tells what happens in a clip, when, and what is said in it", _ALL, "qwen3-vl-2b"),
 }
 # Shown in Settings under the suggestions. All of them can be downloaded on every PC; `runs()` says what to expect.
 MORE = ["qwen3.5-4b", "qwen3.5-9b", "qwen3.6-35b-a3b", "gpt-oss-20b", "gemma-4-26b", "qwen3.8-27b", "muse-glimmer-1.5-30b", "qwen3.5-35b-a3b", "qwen4-35b-a3b"]
 SMALL_RAM_GB = 7         # below this (and without a real graphics card) the small ones
 SPARE_DISK_GB = 2        # stays free after a download
+SEEING = ("pictures", "videos")     # the kinds of work a model needs its picture reader for
 
 
 def by_id(mid: str) -> dict:
@@ -410,7 +433,7 @@ def uncensored(m: dict) -> dict | None:
     return next((x for x in CATALOG if x["id"] == m["id"] + "-abliterated"), None)
 
 
-def is_installed(m: dict) -> bool:
+def is_installed(m: dict, see: bool = False) -> bool:
     """This very edition is on the disk, picture reader included."""
     d = MODELS / m["id"]
     ggufs = [g for g in d.glob("*.gguf")] if d.is_dir() else []
@@ -418,17 +441,49 @@ def is_installed(m: dict) -> bool:
     whole = len(ggufs) > len(reader) and sum(g.stat().st_size for g in ggufs) > m["size_gb"] * 0.7e9
     if not all((d / pathlib.PurePath(f).name).exists() for f in m.get("parts", [])):
         return False
-    return whole and (not m.get("extra") or bool(reader))
+    # one that chats too is there without its picture reader; to look at something it needs that as well
+    return whole and (bool(reader) or not m.get("extra") or bool(m.get("reader_gb")) and not see)
 
 
-def is_covered(m: dict) -> bool:
+def local_name(f: str) -> str:
+    """The name a file gets here. The part that reads pictures is always called mmproj-…, whatever its maker called it."""
+    name = pathlib.PurePath(f.split(":", 1)[-1]).name
+    return "mmproj" + re.split("mmproj", name, flags=re.I)[-1] if "mmproj" in name.lower() else name
+
+
+def needed(m: dict) -> list[tuple[str, str]]:
+    """What a model consists of: (repository, file in it). "owner/repo:file" is a part that lives somewhere else."""
+    return [tuple(f.split(":", 1)) if ":" in f else (m["repo"], f) for f in (m["file"], *m.get("parts", []), *m.get("extra", []))]
+
+
+def other_reader(m: dict) -> pathlib.Path | None:
+    """The picture reader of its other edition, when that is here: refusals are taken out of the words, so both see with the same eyes."""
+    base = m["id"].removesuffix("-abliterated")
+    twin = MODELS / (base if base != m["id"] else base + "-abliterated")
+    return next(iter(sorted(twin.glob("mmproj*.gguf"))), None) if m.get("reader_gb") else None
+
+
+def begun(m: dict) -> float:
+    """GB of it that an earlier try has brought already."""
+    return round(sum(f.stat().st_size for f in (MODELS / m["id"]).glob("*.part")) / 1e9, 1)
+
+
+def to_get(m: dict) -> float:
+    """GB that a download would still bring, the part of an earlier try counted as missing."""
+    d, eyes = MODELS / m["id"], m.get("reader_gb", 0)
+    body = [g for g in d.glob("*.gguf") if "mmproj" not in g.name.lower()] if d.is_dir() else []
+    whole = body and sum(g.stat().st_size for g in body) > (m["size_gb"] - eyes) * 0.7e9
+    return round((0 if whole else m["size_gb"] - eyes) + (0 if other_reader(m) or any(d.glob("mmproj*.gguf")) else eyes), 1)
+
+
+def is_covered(m: dict, see: bool = False) -> bool:
     """One of its editions is here: nobody needs both."""
     other = uncensored(m)
-    return is_installed(m) or bool(other and is_installed(other))
+    return is_installed(m, see) or bool(other and is_installed(other, see))
 
 
 def has_room(m: dict, hw: dict) -> bool:
-    return not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= m["size_gb"] + SPARE_DISK_GB
+    return not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= to_get(m) - begun(m) + SPARE_DISK_GB
 
 
 def engine_version() -> tuple:
@@ -450,7 +505,8 @@ def too_new(m: dict, have: tuple) -> bool:
 
 def runs(m: dict, hw: dict) -> tuple[str, str]:
     """How it will run here, worked out from the sizes alone: ("fast" | "shared" | "heavy", one sentence)."""
-    size, vram, ram = m["size_gb"] / 1.074, hw["vram_gb"], hw["ram_gb"]
+    # its picture reader is loaded only when there is something to look at
+    size, vram, ram = (m["size_gb"] - m.get("reader_gb", 0)) / 1.074, hw["vram_gb"], hw["ram_gb"]
     if size + .4 <= vram:
         return "fast", "Fits on your graphics card, so it is fast."
     if size + 1 <= vram + max(0, ram - 4):
@@ -465,7 +521,7 @@ def more(hw: dict) -> list:
     out, have = [], engine_version()
     for mid in MORE:
         both = [by_id(mid), uncensored(by_id(mid))]
-        std, alt = ({"id": m["id"], "label": m["label"], "size_gb": m["size_gb"], "installed": is_installed(m),
+        std, alt = ({"id": m["id"], "label": m["label"], "size_gb": m["size_gb"], "get_gb": to_get(m), "begun_gb": begun(m), "installed": is_installed(m),
                      "room": is_installed(m) or has_room(m, hw), "level": runs(m, hw)[0], "runs": runs(m, hw)[1]} for m in both)
         out.append({**std, "params": both[0]["params"], "desc": both[0]["desc"], "covered": is_covered(both[0]), "alt": alt,
                     "note": "Needs a newer AI engine than the one here, so update that first." if too_new(both[0], have) else ""})
@@ -481,7 +537,7 @@ def pick(kind: str, hw: dict) -> dict | None:
         ids = []
     for mid in [*ids, small]:
         m = by_id(mid)
-        if is_covered(m) or has_room(m, hw):
+        if is_covered(m, kind in SEEING) or has_room(m, hw):
             return m
     return None
 
@@ -503,13 +559,13 @@ def recommendation(hw: dict) -> dict:
             why = f"A 35-billion model on a {hw['vram_gb']:.0f} GB card: it shares the work with your {hw['ram_gb'] + 1} GB of memory. Close big apps first."
         else:
             why = f"Sized for your {hw['vram_gb']:.0f} GB graphics card."
-        alt = uncensored(m)
+        see, alt = kind in SEEING, uncensored(m)
         if alt:
-            alt = {"id": alt["id"], "label": alt["label"], "size_gb": alt["size_gb"], "installed": is_installed(alt),
-                   "room": is_installed(alt) or has_room(alt, hw)}
+            alt = {"id": alt["id"], "label": alt["label"], "size_gb": alt["size_gb"], "get_gb": to_get(alt), "begun_gb": begun(alt), "installed": is_installed(alt, see),
+                   "room": is_installed(alt, see) or has_room(alt, hw)}
         picks.append({"kind": kind, "title": title, "what": what, "id": m["id"], "label": m.get("label", m["id"]),
-                      "size_gb": m["size_gb"], "installed": is_installed(m), "room": is_installed(m) or has_room(m, hw),
-                      "covered": is_covered(m), "alt": alt, "same_as": seen.get(m["id"], ""), "why": why})
+                      "size_gb": m["size_gb"], "get_gb": to_get(m), "begun_gb": begun(m), "installed": is_installed(m, see), "room": is_installed(m, see) or has_room(m, hw),
+                      "covered": is_covered(m, see), "alt": alt, "same_as": seen.get(m["id"], ""), "why": why})
         seen.setdefault(m["id"], title)
     return {"gpu": hw["gpu_name"], "vram_gb": hw["vram_gb"], "ram_gb": hw["ram_gb"], "disk_free_gb": hw["disk_free_gb"], "picks": picks, "makers": makers(hw), "more": more(hw)}
 
@@ -521,14 +577,15 @@ def makers(hw: dict) -> list:
     def one(which: str, of: str) -> dict:
         lack, free = making.missing(which, of), of == "uncensored"
         size = making.size_gb(which, lack or None)
-        return {"id": which + "-abliterated" * free, "label": making.SETS[which]["label"] + " Uncensored" * free, "size_gb": size, "installed": not lack,
+        own = free and which in making.UNCENSORED         # one that never refuses in the first place is the same in both editions
+        return {"id": which + "-abliterated" * own, "label": making.SETS[which]["label"] + " Uncensored" * own, "size_gb": size, "get_gb": size if lack else 0, "installed": not lack, "same": free and not own,
                 "room": not lack or not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= size + SPARE_DISK_GB}
     for which, s in (making.SETS.items() if making else ()):
         # GB on the card, below that it takes far too long. Measured: 3.4 GB for a picture, 5.3 for five seconds of video
         need = 5.5 if which == "make-videos" else 3.5
         runs_ = ("Runs on your graphics card. The chat model steps aside while it works." if vram >= need
                  else f"Needs a graphics card with {need + .5:.0f} GB or more to be any fun; without one it takes very long.")
-        std, alt = one(which, "standard"), one(which, "uncensored") if which in making.UNCENSORED else None
+        std, alt = one(which, "standard"), one(which, "uncensored")
         out.append({**std, "title": s["title"], "what": s["what"], "runs": runs_, "good": vram >= need, "covered": std["installed"] or bool(alt and alt["installed"]), "alt": alt})
     return out
 
@@ -650,24 +707,26 @@ def cmd_recommend(hw: dict, as_json: bool = False) -> None:
         return
     print_hw(hw); print()
     print(f"{B}The right models for this PC{X}\n")
-    for p in rec["picks"]:
+
+    def edition(name: str, e: dict, get: str) -> None:
+        state = f"{G}installed{X}" if e["installed"] else get if e["room"] else f"{Y}needs {e['get_gb'] + SPARE_DISK_GB:.0f} GB free{X}"
+        print(f"    {name:<12}{e['label']:<28}{D}{e['size_gb']:>5.1f} GB{X}   {state}")
+    for p in rec["picks"] + rec["makers"]:
+        print(f"  {B}{p['title']}{X}  {D}{p['what']}.{X}")
         if not p["id"]:
-            print(f"  {Y}–{X} {B}{p['title']:<15}{X} {p['why']}\n")
+            print(f"    {Y}{p['why']}{X}\n")
             continue
-        state = f"{G}installed{X}" if p["installed"] else f"{G}you have its uncensored edition{X}" if p["covered"] else f"{D}same model as {p['same_as']}{X}" if p["same_as"] else f"mkos-models download {p['kind']}"
-        print(f"  {G}✓{X} {B}{p['title']:<15}{X} {p['label']}  {D}{p['size_gb']:.1f} GB{X}\n"
-              f"      {D}{p['what']}. {p['why']}{X}\n      {state}")
-        if p["alt"] and not p["alt"]["installed"] and not p["same_as"]:
-            print(f"      {D}or the edition that never refuses, {p['alt']['size_gb']:.1f} GB:{X} mkos-models download {p['kind']} --uncensored")
-        print()
-    for p in rec["makers"]:
-        print(f"  {G + '✓' if p['good'] else Y + '–'}{X} {B}{p['title']:<15}{X} {p['label']}  {D}{p['size_gb']:.1f} GB{X}\n      {D}{p['what']}. {p['runs']}{X}\n      "
-              + (f"{G}installed{X}: mkos-make {'video' if 'video' in p['id'] else 'picture'} \"a red fox in the snow\"" if p["covered"] else f"mkos-models download {p['id']}") + "\n"
-              + (f"      {D}or with the reader that never refuses, {p['alt']['size_gb']:.1f} GB:{X} mkos-models download {p['id']} --uncensored\n" if p["alt"] and not p["alt"]["installed"] else ""))
+        get = f"mkos-models download {p.get('kind') or p['id']}"
+        edition("Standard", p, get)
+        if p["alt"] and not p["alt"].get("same"):
+            edition("Uncensored", p["alt"], get + " --uncensored")
+        elif p["alt"]:
+            print(f"    {'Uncensored':<12}{D}the same model: it has no refusals to remove{X}")
+        print(f"    {D}{p.get('why') or p['runs']}{X}\n")
     print(f"{B}More of the best open models{X}\n")
     for m in rec["more"]:
         print(f"  {G+'✓' if m['installed'] else D+'·'}{X} {m['label']:<22}{m['size_gb']:>5.1f} GB  {D}{m['runs']}{X} {Y}{m['note']}{X}\n      mkos-models download {m['id']}")
-    print(f"\n{D}One model is enough to start: take the first. All others: mkos-models list{X}")
+    print(f"\n{D}One model is enough to start: take the first. One that does several jobs is downloaded once. All others: mkos-models list{X}")
 
 
 def cmd_installed() -> None:
@@ -697,9 +756,73 @@ def expected_sha(repo: str, file: str) -> str:
         return ""
 
 
+class Told:
+    """How far the downloads in the background are. One small file; Settings reads it each time it changes."""
+    file = pathlib.Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "mkos-downloads.json"
+    id, size, before = "", 0, 0                             # size and before in bytes: all of it, and the files that are done
+    seen: list = []                                         # (when, how much) of the last seconds, for the speed
+
+    @classmethod
+    def start(cls, mid: str, label: str, gb: float) -> None:
+        if cls.id:
+            cls.size = int(gb * 1e9)
+            cls.say("loading", label=label, have=0, why="")
+
+    @classmethod
+    def say(cls, state: str, **more) -> None:
+        if not cls.id:                                      # in a terminal, where it is said in words
+            return
+        with open(cls.file.with_suffix(".lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)                # several can run at once
+            try:
+                all_ = json.loads(cls.file.read_text())
+            except (OSError, ValueError):
+                all_ = {}
+            now, new = time.time(), {"label": cls.id, "have": 0, "why": "", "size": 0, **all_.get(cls.id, {}), "state": state, **more}
+            cls.seen = [(t, n) for t, n in [*cls.seen, (now, new["have"])] if t > now - 15] if state == "loading" else []
+            (t0, n0), (t1, n1) = (cls.seen or [(now, 0)])[0], (cls.seen or [(now, 0)])[-1]
+            all_[cls.id] = {**new, "size": cls.size or new["size"], "at": now, "speed": int((n1 - n0) / (t1 - t0)) if t1 - t0 > 2 else 0}
+            whole = cls.file.with_suffix(".new")
+            whole.write_text(json.dumps(all_))
+            whole.replace(cls.file)
+
+
 def fetch(url: str, part: pathlib.Path) -> bool:
     """Download with a progress bar; goes on where an earlier try stopped."""
-    return subprocess.run(["curl", "-fL", "--retry", "5", "--retry-delay", "3", "-C", "-", "--progress-bar", "-o", str(part), url]).returncode == 0
+    here = lambda: part.stat().st_size if part.exists() else 0
+    ask = ["curl", "-fL", "--retry", "5", "--retry-delay", "3", "-C", "-", "-o", str(part), url]
+    if not Told.id:
+        ok = subprocess.run([*ask, "--progress-bar"]).returncode == 0
+    else:
+        p = subprocess.Popen([*ask, "-sS"], stderr=subprocess.DEVNULL)
+        while p.poll() is None:
+            Told.say("loading", have=Told.before + here())
+            time.sleep(.5)
+        ok = p.returncode == 0
+    if ok:
+        Told.before += here()
+        Told.say("checking", have=Told.before)
+    return ok
+
+
+def unit(mid: str) -> str:
+    return "mkos-get-" + re.sub(r"[^\w.-]", "-", mid)
+
+
+def cmd_get(mid: str) -> None:
+    """Download in the background: it goes on when Settings is closed or the desktop restarts."""
+    Told.id = mid
+    Told.say("loading", why="")
+    r = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={unit(mid)}", f"--setenv=AIOS_HOME={MODELS.parent}",
+                        sys.executable, os.path.realpath(__file__), "download", mid, "--force", "--told"], capture_output=True, text=True)
+    if r.returncode and "already" not in r.stderr:
+        Told.say("failed", why=(r.stderr.strip() or "It could not be started.")[:200])
+
+
+def cmd_stop(mid: str) -> None:
+    subprocess.run(["systemctl", "--user", "stop", unit(mid)], capture_output=True)
+    Told.id = mid
+    Told.say("paused")
 
 
 def download_maker(which: str, hw: dict, of: str = "standard") -> None:
@@ -712,6 +835,7 @@ def download_maker(which: str, hw: dict, of: str = "standard") -> None:
     if hw["disk_free_gb"] and hw["disk_free_gb"] * 1.074 < size + SPARE_DISK_GB:
         die(f"Only {hw['disk_free_gb']:.0f} GB free; this needs {size + SPARE_DISK_GB:.0f} GB.")
     print(f"{B}Downloading{X} {s['title']}: {s['label']}  ({size:.1f} GB, {s['license']})\n")
+    Told.start(which, s["label"], size)
     if "engine" in lack:
         z = making.DIR / "engine/engine.zip.part"
         z.parent.mkdir(parents=True, exist_ok=True)
@@ -744,6 +868,7 @@ def download_maker(which: str, hw: dict, of: str = "standard") -> None:
             part.unlink()
             die("The file was damaged on the way, so it was removed. Please download it again.")
         part.rename(here)
+    Told.say("ready", have=Told.size)
     tell_shell()
     say = "video" if "video" in which else "picture"
     print(f"\n{G}✓ Ready.{X} Ask the assistant to make a {say}, or run:  mkos-make {say} \"a red fox in the snow\"")
@@ -936,7 +1061,7 @@ def suits(m: dict) -> str:
 def role_of(m: dict) -> tuple[str, int]:
     """What the assistant's automatic choice uses this model for, and how good it is among them."""
     tags = m["tags"]
-    if "vision" in tags:
+    if "vision" in tags and "chat" not in tags:
         role = "Vision"
     elif not m["censored"]:
         role = "Unfiltered"
@@ -957,7 +1082,7 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
             die(f"Not enough free disk space for a model ({hw['disk_free_gb']:.0f} GB left).")
         if free:
             m = uncensored(m)
-        if is_installed(m):
+        if is_installed(m, model_id in SEEING):
             print(f"{G}✓{X} {m.get('label', m['id'])} is already installed.")
             return
         model_id = m["id"]
@@ -970,7 +1095,7 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
 
     if not m:
         die(f"There is no model called “{model_id}”. Paste the address of its page on huggingface.co, or see: mkos-models list")
-    if is_installed(m) and (MODELS / m["id"] / pathlib.PurePath(m["file"]).name).exists() and (MODELS / m["id"] / "mkos-model.json").exists():
+    if is_installed(m, True) and (MODELS / m["id"] / pathlib.PurePath(m["file"]).name).exists() and (MODELS / m["id"] / "mkos-model.json").exists():
         print(f"{G}✓{X} {m.get('label', m['id'])} is already installed.")
         return
     level, how = runs(m, hw)
@@ -978,33 +1103,40 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
         print(f"{Y}Note{X}: {how}")
         if level == "heavy" and not force and sys.stdin.isatty() and input(f"Download {m['size_gb']:.0f} GB anyway? [y/N] ").strip().lower() not in ("y", "yes"):
             return
-    if hw["disk_free_gb"] and hw["disk_free_gb"] < m["size_gb"] + 1:
-        die(f"Only {hw['disk_free_gb']} GB free; {m['id']} needs {m['size_gb']:.1f} GB + margin.")
+    if hw["disk_free_gb"] and hw["disk_free_gb"] < to_get(m) - begun(m) + 1:
+        die(f"Only {hw['disk_free_gb']} GB free; {m['id']} needs {to_get(m):.1f} GB + margin.")
 
     if m.get("engine") and too_new(m, engine_version()):
         print(f"{Y}Note{X}: this model needs AI engine {m['engine']} or newer. It can be downloaded now, but it opens only after the engine is updated.")
     dest = MODELS / m["id"]
     dest.mkdir(parents=True, exist_ok=True)
-    files = [m["file"], *m.get("parts", []), *m.get("extra", [])]
-    print(f"{B}Downloading{X} {m['id']}  ({m['size_gb']:.1f} GB)")
+    print(f"{B}Downloading{X} {m.get('label', m['id'])}  ({to_get(m):.1f} GB)")
+    Told.start(m["id"], m.get("label", m["id"]), to_get(m))
     print(f"  from  {m['repo']}")
     print(f"  file  {m['file']}")
     if m.get("extra"):
-        print(f"  extra {', '.join(m['extra'])}")
+        print("  and   the part that reads pictures and videos")
     print(f"  to    {dest}\n")
 
-    r = subprocess.CompletedProcess([], 0)
-    for f in files:
-        here = dest / pathlib.PurePath(f).name
-        if here.exists():
+    r, eyes = subprocess.CompletedProcess([], 0), other_reader(m)
+    for repo, f in needed(m):
+        here = dest / local_name(f)
+        if here.exists() or here.name.startswith("mmproj") and any(dest.glob("mmproj*.gguf")):
             continue                                    # came with an earlier try
+        if here.name.startswith("mmproj") and eyes:
+            here = dest / eyes.name
+            try:
+                os.link(eyes, here)                     # one file, two names: takes no space
+            except OSError:
+                shutil.copyfile(eyes, here)
+            continue
         part = here.with_name(here.name + ".part")
         print(f"Fetching {here.name}...")
-        if not fetch(f"https://huggingface.co/{m['repo']}/resolve/main/{f}", part):
+        if not fetch(f"https://huggingface.co/{repo}/resolve/main/{f}", part):
             r.returncode = 1
             break
         print("Checking that it arrived whole...")
-        if not arrived_whole(part, expected_sha(m["repo"], f)):
+        if not arrived_whole(part, expected_sha(repo, f)):
             part.unlink()
             die("The file was damaged on the way, so it was removed. Please download it again.")
         part.rename(here)
@@ -1014,7 +1146,7 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
         role, quality = role_of(m)
         (dest / "mkos-model.json").write_text(json.dumps(
             {"role": role, "quality": quality, "by_hand": runs(m, hw)[0] != "fast" and m["size_gb"] > 7, "suits": suits(m), "id": m["id"], "label": m.get("label", m["id"]), "tags": m["tags"], "censored": m["censored"],
-             "vision": "vision" in m["tags"], "desc": m["desc"]}, indent=2) + "\n")
+             "vision": any(dest.glob("mmproj*.gguf")), "desc": m["desc"]}, indent=2) + "\n")
 
         # Notify AIOS backend
         try:
@@ -1022,6 +1154,7 @@ def cmd_download(model_id: str, hw: dict, force: bool, free: bool = False) -> No
             urllib.request.urlopen(req, timeout=2)
         except Exception:
             pass
+        Told.say("ready", have=Told.size)
         tell_shell()
 
         print(f"\n{G}✓ Download complete: {dest}{X}")
@@ -1069,6 +1202,7 @@ def cmd_space(hw: dict) -> None:
 
 
 def die(msg: str, code: int = 1) -> None:
+    Told.say("failed", why=msg)
     print(f"{R}✗ {msg}{X}", file=sys.stderr); sys.exit(code)
 
 
@@ -1082,9 +1216,16 @@ def main() -> None:
     sub.add_parser("installed")
     sub.add_parser("space")
     dl = sub.add_parser("download"); dl.add_argument("id"); dl.add_argument("--force", action="store_true")
-    dl.add_argument("--uncensored", action="store_true", help="with chat, code or pictures: the edition that never refuses")
+    dl.add_argument("--told", action="store_true", help=argparse.SUPPRESS)
+    for name in ("get", "stop"):
+        sub.add_parser(name).add_argument("id")
+    dl.add_argument("--uncensored", action="store_true", help="with chat, code, pictures or videos: the edition that never refuses")
     rm = sub.add_parser("remove");   rm.add_argument("id")
     args = p.parse_args()
+    if args.cmd in ("get", "stop"):
+        return {"get": cmd_get, "stop": cmd_stop}[args.cmd](args.id)
+    if getattr(args, "told", False):
+        Told.id = args.id
     hw = detect_hardware()
     if not args.cmd or args.cmd == "recommend": cmd_recommend(hw, getattr(args, "json", False))
     elif args.cmd == "list":                     cmd_list(hw)

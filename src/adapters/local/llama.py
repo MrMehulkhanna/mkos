@@ -74,7 +74,7 @@ PROFILES: dict[str, dict] = {
     },
     "local-qwen3-8b-abliterated": {
         "dir": "qwen3-8b-abliterated", "ngl": int(os.environ.get("AIOS_UNFILTERED_NGL", "28")), "ngl_env": "AIOS_UNFILTERED_NGL", "ctx": 8192,
-        "label": "Qwen3 8B Abliterated", "role": "Unfiltered", "suits": "Quality",
+        "label": "Qwen3 8B Uncensored", "role": "Unfiltered", "suits": "Quality",
         "quality": 4, "speed": "medium", "vram": "~5 GB", "ram": "~1 GB",
         "min_bytes": 4_500_000_000,
         "note": "Qwen3 8B with its refusal behaviour removed: strong at code and long questions, answers directly.",
@@ -217,6 +217,27 @@ def _find_gguf(sub: str) -> str:
         raise FileNotFoundError(f"Model download in {HOME}/models/{sub}/ is incomplete — wait for it to finish before loading it")
     return parts[0]   # largest = best quality when multiple exist
 
+class TooLong(RuntimeError):
+    """The question, with everything that came along, is more than the model can take in at once."""
+
+
+def _refusal(code: int, body: bytes) -> RuntimeError:
+    try:
+        e = json.loads(body)["error"]
+        said, kind = str(e.get("message", "")), str(e.get("type", ""))
+    except (ValueError, KeyError, TypeError):
+        said, kind = body.decode("utf-8", "replace")[:200], ""
+    if "context" in kind or "context size" in said:
+        return TooLong("That is more than this model can take in at once. Try a shorter text or fewer files.")
+    return RuntimeError(f"The model could not answer ({said or code}).")
+
+
+def _shows(req: Request | None) -> bool:
+    """Do pictures come with this request?"""
+    return bool(req) and (bool(req.images) or any(isinstance(c, dict) and c.get("type") not in (None, "text")
+                                                  for m in req.messages if isinstance(m.get("content"), list) for c in m["content"]))
+
+
 class LlamaAdapter:
     id   = "local"
     paid = False
@@ -224,6 +245,7 @@ class LlamaAdapter:
     def __init__(self):
         self._proc:      asyncio.subprocess.Process | None = None
         self._loaded:    str | None = None
+        self._sees = False                # the loaded model was started with its picture reader
         self._last_used: float = 0.0
         self._active = 0                  # requests waiting or streaming right now
         self._answering = 0               # of those, the ones the loaded model is answering
@@ -262,10 +284,13 @@ class LlamaAdapter:
                 except ProcessLookupError: pass
         self._proc, self._loaded = None, None
 
-    async def _ensure(self, model: str):
+    async def _ensure(self, model: str, see: bool = False):
+        """`see`: pictures come with the request. The reader takes about 1 GB of the graphics card, and without
+        it more of the model fits there and answers come faster, so it is loaded only when it is needed."""
         async with self._lock:
             if (
                 self._loaded == model
+                and (self._sees or not see)
                 and self._proc is not None
                 and self._proc.returncode is None
             ):
@@ -308,10 +333,14 @@ class LlamaAdapter:
                     args += ["--fit-target", str(FIT_MARGIN_MB)]
             else:
                 args += ["-ngl", str(p["ngl"])]
-            if p.get("vision"):
+            self._sees = False
+            if see and p.get("vision"):
                 mm = sorted(glob.glob(str(HOME / "models" / p["dir"] / "mmproj*.gguf")), key=os.path.getsize)
                 if mm:
                     args += ["--mmproj", mm[0]]
+                    self._sees = True
+                    if _has("--image-max-tokens"):
+                        args += ["--image-max-tokens", "2048"]       # a whole 4K screenshot would fill its memory
             # keep what the server says (fresh file per load), so a failure can be explained
             try:
                 LOG.parent.mkdir(parents=True, exist_ok=True)
@@ -373,7 +402,7 @@ class LlamaAdapter:
                 boost_off()                       # not awaited: this also runs when the request is cancelled
 
     async def _run(self, model: str, req: Request):
-        await self._ensure(model)                   # counts this request as being answered
+        await self._ensure(model, _shows(req))      # counts this request as being answered
         try:
             async for tok in self._stream(req):
                 yield tok
@@ -401,6 +430,8 @@ class LlamaAdapter:
                 f"http://127.0.0.1:{PORT}/v1/chat/completions",
                 json=body,
             ) as resp:
+                if resp.status_code >= 400:         # said out loud: it used to end as an empty answer
+                    raise _refusal(resp.status_code, await resp.aread())
                 async for line in resp.aiter_lines():
                     if not line.startswith("data: "):
                         continue

@@ -29,6 +29,18 @@ async def transcribe(path: str) -> str:
     async with _lock:
         return await asyncio.to_thread(_transcribe_sync, path)
 
+def _told_sync(path: str) -> list[tuple[float, float, str]]:
+    global _last
+    segs, _info = (_model or _load()).transcribe(path, vad_filter=True, beam_size=1)
+    out = [(s.start, s.end, s.text.strip()) for s in segs if s.no_speech_prob < .6]
+    _last = time.time()
+    return out
+
+async def told(path: str) -> list[tuple[float, float, str]]:
+    """What is said in a sound file: [(from second, to second, words)]."""
+    async with _lock:
+        return await asyncio.to_thread(_told_sync, path)
+
 async def warm():
     """Load Whisper while the user is still talking, so the text comes at once."""
     global _last

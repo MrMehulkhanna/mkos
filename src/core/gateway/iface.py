@@ -29,7 +29,7 @@ def attach_images(messages: list, images: list) -> list:
     parts = []
     for p in images:
         if isinstance(p, dict):
-            if "type" in p and p["type"] == "image_url":
+            if p.get("type") in ("image_url", "text"):
                 parts.append(p)
             elif "image_url" in p:
                 parts.append({"type": "image_url", "image_url": p["image_url"] if isinstance(p["image_url"], dict) else {"url": p["image_url"]}})

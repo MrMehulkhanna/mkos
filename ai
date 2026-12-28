@@ -5,7 +5,7 @@ ai — control interface for AIOS (local-first AI on this machine).
   ai "why is my GPU not detected?"   terminal agent: gathers evidence, answers, may propose a fix
   ai ask "…"                         plain chat (no diagnostics)
   ai code "…"                        coding task (routes to the code model, adds cwd context)
-  ai see photo.png ["question"]      ask about an image (Qwen3-VL); --image FILE works on any command
+  ai see photo.png ["question"]      ask about a picture or a video; --image FILE works on any command
   ai model [list|auto|<id>|stop]     show / select / auto-route / unload
   ai models · ai providers · ai usage · ai status · ai logs [-f] · ai activity
   ai system · ai hardware · ai gpu · ai cpu · ai memory · ai storage · ai services
@@ -99,6 +99,8 @@ def stream(path, message, model, conversation, show_meta=True):
                               + (f" · {v.get('reason')}" if v.get("auto") or path == "/api/agent" else "") + f"]{RST}")
                 elif this == "step":
                     print(f"{D}  ↳ {v.get('stage')}: {v.get('msg')}{RST}")
+                elif this == "note":
+                    print(f"{D}  · {v}{RST}")
                 elif this == "pending":
                     pending = v
                 elif this == "error":
@@ -444,8 +446,8 @@ def main():
     conv = "cli-" + str(int(time.time()))
     if sub == "ask":      stream("/api/chat", " ".join(rest) or die("ai ask \"…\"", 2), model or "auto", conv)
     elif sub == "see":
-        if not rest: die("ai see <image> [question]", 2)
-        IMAGES.append(rest[0]); stream("/api/chat", " ".join(rest[1:]) or "Describe this image in detail.", model or "auto", conv)
+        if not rest: die("ai see <picture or video> [question]", 2)
+        IMAGES.append(rest[0]); stream("/api/chat", " ".join(rest[1:]) or "What does this show?", model or "auto", conv)
     elif sub == "code":   cmd_code(" ".join(rest) or die("ai code \"…\"", 2), model)
     elif sub == "model":  cmd_model(rest)
     elif sub == "models": cmd_models()

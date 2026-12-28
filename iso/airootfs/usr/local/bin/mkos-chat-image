@@ -59,7 +59,7 @@ case "$cmd" in
         if command -v zenity >/dev/null 2>&1; then
             zenity --file-selection --multiple --separator=$'\n' --title="Attach to chat" \
                 --file-filter="All files | *" \
-                --file-filter="Images | *.png *.jpg *.jpeg *.webp *.gif *.bmp" \
+                --file-filter="Pictures and videos | *.png *.jpg *.jpeg *.webp *.gif *.bmp *.mp4 *.mkv *.webm *.mov *.avi *.m4v" \
                 --file-filter="Documents | *.pdf *.txt *.md *.csv *.json *.log *.py *.sh *.js *.ts *.html *.css *.c *.cpp *.rs *.go *.java *.yaml *.yml *.toml" \
                 2>/dev/null || true
         elif command -v kdialog >/dev/null 2>&1; then

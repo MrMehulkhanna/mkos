@@ -19,7 +19,7 @@ ENGINE = {
 # file: (Hugging Face repo, path in it, where it goes under models/, GB)
 SETS = {
     "make-pictures": {
-        "title": "Make pictures", "label": "FLUX.2 klein 4B", "license": "Apache-2.0",
+        "title": "Image generation", "label": "FLUX.2 klein 4B", "license": "Apache-2.0",
         "what": "New pictures from a sentence, and changes to your own photos",
         "files": {
             "model": ("unsloth/FLUX.2-klein-4B-GGUF", "flux-2-klein-4b-Q4_K_M.gguf", "making/picture/flux-2-klein-4b-Q4_K_M.gguf", 2.6),
@@ -29,7 +29,7 @@ SETS = {
         },
     },
     "make-videos": {
-        "title": "Make videos", "label": "FastWan 2.2 5B", "license": "Apache-2.0",
+        "title": "Video generation", "label": "FastWan 2.2 5B", "license": "Apache-2.0",
         "what": "Clips of a few seconds from a sentence or from one of your photos",
         "files": {
             "model": ("Green-Sky/FastWan2.2-TI2V-5B-FullAttn-GGUF", "FastWan2.2-TI2V-5B-q6_k.gguf", "making/video/FastWan2.2-TI2V-5B-q6_k.gguf", 4.2),
@@ -58,15 +58,19 @@ def files(which: str, edition: str) -> dict:
     return {**SETS[which]["files"], **(UNCENSORED.get(which, {}) if edition == "uncensored" else {})}
 
 
+def uncensored() -> bool:
+    """Is that the edition chosen in Settings > AI?"""
+    try:
+        return json.loads(SETTINGS.read_text()).get("modelEdition") == "uncensored"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def edition(which: str) -> str:
     """The edition to use: the one chosen in Settings > AI, or the other when only that one is here."""
     if which not in UNCENSORED:
         return "standard"
-    try:
-        chosen = json.loads(SETTINGS.read_text()).get("modelEdition")
-    except (OSError, ValueError, AttributeError):
-        chosen = ""
-    first, other = ("uncensored", "standard") if chosen == "uncensored" else ("standard", "uncensored")
+    first, other = ("uncensored", "standard") if uncensored() else ("standard", "uncensored")
     return other if missing(which, first) and not missing(which, other) else first
 
 

@@ -40,6 +40,11 @@ def wants(text: str, images: list[str]) -> dict | None:
     return None
 
 
+def uncensored() -> bool:
+    """The edition chosen in Settings > AI, for the choice of a chat model too."""
+    return bool(making) and making.uncensored()
+
+
 def ready(job: dict) -> str:
     """Nothing, or why it can't start."""
     which = making.KIND[job["kind"]]
