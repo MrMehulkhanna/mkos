@@ -194,7 +194,7 @@ button.pill:hover, .os-bar .ib:hover { background:rgba(255,255,255,.12); }
 @keyframes draw { from { opacity:1 } to { stroke-dashoffset:0; opacity:1 } } @keyframes pop { to { transform:scale(1) } }
 .os.saver { --mv:.16s; } .os.saver .panel, .os.saver .ov button { transition-duration:.12s; }
 .os.game .os-bar { transform:translateY(-44px); }
-@media (prefers-reduced-motion:reduce) { .os { --mv:.01s; } .os * { animation-duration:.01s !important; animation-iteration-count:1 !important; transition-duration:.01s !important; transition-delay:0s !important; } }
+@media (prefers-reduced-motion:reduce) { .os { --mv:.01s; } .os * { animation-duration:.01s !important; animation-iteration-count:1 !important; transition-duration:0s !important; transition-delay:0s !important; } }   /* 0s, or a field is still hidden when it should take the focus */
 .os.nobar .os-bar { opacity:0; } .os-bar { transition:transform .5s var(--quint),opacity .4s; }
 .os *::-webkit-scrollbar { display:none; }
 .os.narrow .win.back { opacity:0; }
