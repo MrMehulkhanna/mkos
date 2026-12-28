@@ -95,12 +95,26 @@ check "disk probe is valid python"              python3 -c "import ast,sys; ast.
 check "dock entry opens the graphical installer" grep -q '^Exec=/usr/local/bin/mkos-installer$' "$AIRO/usr/share/applications/mkos-install.desktop"
 check "graphical installer launcher is executable" test -x "$AIRO/usr/local/bin/mkos-installer"
 
+section "The assistant's off switch"
+t=$(mktemp -d); mkdir -p "$t/usr/lib/systemd/user/aios.service.d"; echo old > "$t/usr/lib/systemd/user/aios.service.d/10-praxis.conf"
+# shellcheck disable=SC2034  # the updater's own lines read it
+( SRC_REPO="$AIRO/../.."; systemctl() { :; }
+  copy_tree_sudo() { mkdir -p "$t$2"; cp -a "$1/." "$t$2/"; }
+  as_root() { local a=() x; for x in "$@"; do case $x in /*) a+=("$t$x") ;; *) a+=("$x") ;; esac; done; "${a[@]}"; }
+  eval "$(sed -n '/^    if \[ -d "$SRC_REPO\/iso\/airootfs\/usr\/lib\/systemd\/user" \]/,/^    fi/p' "$AIRO/usr/local/bin/mkos-update")" ) >/dev/null 2>&1
+check "an update makes it hold after the next login" grep -q '^ConditionPathExists=!%h/.config/mkos/ai-off$' "$t/usr/lib/systemd/user/aios.service.d/10-mkos.conf"
+check "the rule under the old name goes away" test ! -e "$t/usr/lib/systemd/user/aios.service.d/10-praxis.conf"
+check "the switch writes the file that rule looks at" grep -q 'CFG/ai-off"' "$AIRO/usr/local/bin/mkos-mode"
+rm -rf "$t"
+
 section "MKOS apps"
 for how in installer updater; do
     t=$(mktemp -d)
     if [ $how = installer ]; then
+        # shellcheck disable=SC2034  # the sourced file reads it
         ( MKOS_SRC="$AIRO"; set +eu; . "$AIRO/usr/local/lib/mkos/install-common.sh"; mkos_copy_assets "$t" ) >/dev/null 2>&1
     else
+        # shellcheck disable=SC2034  # the sourced file reads it
         ( SRC_REPO="$AIRO/../.."; as_root() { local a=("$@"); a[-1]="$t${a[-1]}"; "${a[@]}"; }
           eval "$(sed -n '/^    for f in "$SRC_REPO".*mimeapps.list/,/^    done/p' "$AIRO/usr/local/bin/mkos-update")" ) >/dev/null 2>&1
     fi

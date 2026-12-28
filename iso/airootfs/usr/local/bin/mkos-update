@@ -613,6 +613,17 @@ if [ -d "$SRC_REPO/iso/airootfs/usr/local/bin" ]; then
             && as_root mv -f /boot/grub/mkos.png.new /boot/grub/mkos.png \
             && success "New MKOS boot screen"
     fi
+    # The assistant's and the notifications' service rules: without them a PC installed before December
+    # started the assistant at every login although its switch in Control Center was off.
+    if [ -d "$SRC_REPO/iso/airootfs/usr/lib/systemd/user" ]; then
+        copy_tree_sudo "$SRC_REPO/iso/airootfs/usr/lib/systemd/user" /usr/lib/systemd/user
+        as_root rm -f /usr/lib/systemd/user/{aios,swaync}.service.d/10-praxis.conf      # the same rules under the project's old name
+        systemctl --user daemon-reload 2>/dev/null || true
+    fi
+    # memory settings of the freeze shield: only where they are missing, a person's own stay
+    for f in /etc/default/earlyoom /etc/sysctl.d/80-mkos-memory.conf /usr/lib/tmpfiles.d/mkos-memory.conf; do
+        [ -e "$f" ] || [ ! -f "$SRC_REPO/iso/airootfs$f" ] || as_root install -Dm644 "$SRC_REPO/iso/airootfs$f" "$f"
+    done
     # firewall, SSH keys only, LLMNR off — also for PCs installed before these existed
     as_root /usr/local/bin/mkos-harden >/dev/null 2>&1 && success "Network hardening applied" || warn "Could not apply mkos-harden"
     # Ensure branding and os-release symlink
