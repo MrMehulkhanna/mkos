@@ -550,17 +550,29 @@ OverlayWindow {
             Behavior on opacity { NumberAnimation { duration: Theme.fast } }
             Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Theme.easePop } }
             anchors { top: header.bottom; right: parent.right; rightMargin: 14 }
-            width: 380; height: pl.implicitHeight + 24
+            width: 380; height: Math.min(pl.implicitHeight + 24, win.height - card.y - header.y - header.height - 12)
             radius: Theme.radiusLg; color: Theme.surface
             borderColor: Theme.borderStrong
             MouseArea { anchors.fill: parent }
+            Flickable {
+                id: plScroll
+                anchors { fill: parent; margins: 12 }
+                contentHeight: pl.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
             Column {
                 id: pl
-                // the chat model made for this PC, in the edition chosen below
+                width: plScroll.width
+                // the chat model made for this PC, in the edition chosen above the list
                 readonly property var best: { const c = Aios.recommended ? Aios.recommended.picks.find(p => p.kind === "chat") : null; return c && c.id ? Aios.edition(c) : null }
-                anchors { top: parent.top; left: parent.left; right: parent.right; margins: 12 }
+                readonly property string bestId: best ? "local-" + best.id : ""      // the service puts "local-" in front
+                readonly property var jobs: Aios.recommended ? Aios.recommended.picks.concat(Aios.recommended.makers || []).filter(p => p.kind !== "chat" && p.id !== "") : []
                 spacing: 4
-                Text { text: "Which brain answers"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; bottomPadding: 4 }
+                Item {
+                    width: pl.width; height: 36
+                    Text { anchors { left: parent.left; verticalCenter: parent.verticalCenter } text: "Which brain answers"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
+                    Segmented { visible: !!Aios.recommended; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        options: [{ value: "standard", label: "Standard" }, { value: "uncensored", label: "Uncensored" }]
+                        value: Settings.modelEdition; onSelected: v => Settings.modelEdition = v }
+                }
                 Rectangle {
                     readonly property bool sel: Aios.autoRouting
                     width: pl.width; height: 54; radius: Theme.radiusMd
@@ -581,7 +593,7 @@ OverlayWindow {
                     MouseArea { id: autoMa; anchors.fill: parent; hoverEnabled: true; onClicked: { Aios.selectModel("auto"); picker.shown = false } }
                 }
                 Repeater {
-                    model: Aios.models.filter(m => m.available)
+                    model: { const own = Aios.models.filter(m => m.available); return own.filter(m => m.id === pl.bestId).concat(own.filter(m => m.id !== pl.bestId)) }      // the recommended one first
                     Rectangle {
                         required property var modelData
                         readonly property bool sel: modelData.id === Aios.selectedModel
@@ -599,7 +611,7 @@ OverlayWindow {
                                 Row {
                                     spacing: 6
                                     Text { text: modelData.label; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
-                                    Text { readonly property bool best: !!pl.best && pl.best.id === modelData.id; text: best ? "Recommended for this PC" : modelData.role; color: best ? Theme.accent : Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; anchors.baseline: parent.children[0].baseline }
+                                    Text { readonly property bool best: modelData.id === pl.bestId; text: best ? "Recommended for this PC" : modelData.role; color: best ? Theme.accent : Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; anchors.baseline: parent.children[0].baseline }
                                 }
                                 Row {
                                     spacing: 8
@@ -620,17 +632,21 @@ OverlayWindow {
                         MouseArea { id: rma; anchors.fill: parent; hoverEnabled: true; enabled: modelData.available; onClicked: { Aios.selectModel(modelData.id); picker.shown = false } }
                     }
                 }
-                // what suits this PC and is not here yet
-                Item {
-                    visible: !!Aios.recommended
-                    width: pl.width; height: 38
-                    Text { anchors { left: parent.left; verticalCenter: parent.verticalCenter } width: parent.width - 170; elide: Text.ElideRight
-                        text: pl.best ? "Best here: " + pl.best.label : offers.count > 0 ? "Made for this PC" : "You have what suits this PC"
-                        color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
-                    Segmented { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        options: [{ value: "standard", label: "Standard" }, { value: "uncensored", label: "Uncensored" }]
-                        value: Settings.modelEdition; onSelected: v => Settings.modelEdition = v }
+                // the other jobs: which model does each, in the chosen edition
+                Text { visible: pl.jobs.length > 0; text: "Recommended for the other jobs"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; topPadding: 8; bottomPadding: 2 }
+                Repeater {
+                    model: pl.jobs
+                    Item {
+                        id: job
+                        required property var modelData
+                        readonly property var m: Aios.edition(modelData)
+                        width: pl.width; height: 26
+                        Text { id: jobName; anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter } width: 112; text: job.modelData.title; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontXs; elide: Text.ElideRight }
+                        Text { anchors { left: jobName.right; leftMargin: 6; right: jobState.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: job.m.label + (Settings.modelEdition === "uncensored" && job.m.same ? " (no filter)" : ""); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                        Text { id: jobState; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } text: job.m.installed ? "Ready" : job.m.room ? "Not here yet" : "Needs space"; color: job.m.installed ? Theme.green : Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs }
+                    }
                 }
+                // what suits this PC and is not here yet
                 Repeater {
                     id: offers
                     model: Aios.recommended ? Aios.recommended.picks.concat(Aios.recommended.makers || []).filter(p => {
@@ -711,6 +727,7 @@ OverlayWindow {
                     }
                 }
                 Text { text: "Cloud providers (" + Aios.providers.length + " configured in providers.json) appear once an API key is set and budget mode allows them."; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10; width: pl.width; wrapMode: Text.WordWrap; topPadding: 4 }
+            }
             }
         }
     }

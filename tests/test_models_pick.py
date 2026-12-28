@@ -421,3 +421,10 @@ def test_what_settings_recommends_is_what_the_assistant_then_uses(mm, tmp_path, 
         models = [m for m in llama.list_models() if m["id"].removeprefix("local-") in here]
         go = lambda task, **kw: router.choose(task, models, None, "ZERO_COST", False, **kw)["model"].removeprefix("local-")
         assert (go("general"), go("code"), go("general", needs_vision=True)) == (picks["chat"], picks["code"], picks["videos"]), hw
+
+
+def test_readable_names_and_the_picker_finds_the_recommended_one():
+    from src.adapters.local import llama
+    assert llama._name("qwen3.5-9b-abliterated") == "Qwen3.5 9B Uncensored" and llama._name("gemma-4-e4b") == "Gemma 4 E4B" and llama._name("mymodel") == "mymodel"
+    qml = (pathlib.Path(__file__).parent.parent / "desktop/quickshell/windows/AiPanel.qml").read_text()
+    assert '"local-" + best.id' in qml and "local-qwen3-4b" in llama.PROFILES      # both sides must agree on the name

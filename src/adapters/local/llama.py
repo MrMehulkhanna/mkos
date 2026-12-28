@@ -113,6 +113,14 @@ def _parts(path: str) -> list[str]:
 def _size(path: str) -> int:
     return sum(os.path.getsize(p) for p in _parts(path) if os.path.exists(p))
 
+def _name(folder: str) -> str:
+    """A readable name for a model that came without a description: qwen3.5-9b-abliterated -> Qwen3.5 9B Uncensored."""
+    if "-" not in folder or " " in folder:
+        return folder
+    words = ["Uncensored" if w.lower() in ("abliterated", "uncensored") else w.upper() if re.fullmatch(r"e?\d+(\.\d+)?b|gguf|it|vl", w.lower()) else w[:1].upper() + w[1:]
+             for w in folder.split("-")]
+    return " ".join(words)
+
 def _discover() -> None:
     """Anything else in ~/aios/models — downloaded with mkos-models or dropped in by
     hand — becomes selectable too, labelled from its mkos-model.json when present."""
@@ -133,7 +141,7 @@ def _discover() -> None:
         vision = bool(meta.get("vision")) or any(d.glob("mmproj*.gguf"))
         PROFILES[f"local-{d.name}"] = {
             "dir": d.name, "ngl": 99, "ctx": int(meta.get("ctx", 8192)),
-            "label": meta.get("label") or d.name, "role": _role(meta, vision), "suits": meta.get("suits", ""),
+            "label": meta.get("label") or _name(d.name), "role": _role(meta, vision), "suits": meta.get("suits", ""),
             "quality": max(1, min(5, int(meta.get("quality", 3)))), "speed": "fast" if size_gb < 3.5 else "medium",
             "vram": f"~{size_gb + 0.7:.1f} GB", "ram": "—", "vision": vision,
             "note": meta.get("desc") or "Added from ~/aios/models.",
