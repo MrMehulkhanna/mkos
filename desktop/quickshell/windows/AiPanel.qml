@@ -556,6 +556,8 @@ OverlayWindow {
             MouseArea { anchors.fill: parent }
             Column {
                 id: pl
+                // the chat model made for this PC, in the edition chosen below
+                readonly property var best: { const c = Aios.recommended ? Aios.recommended.picks.find(p => p.kind === "chat") : null; return c && c.id ? Aios.edition(c) : null }
                 anchors { top: parent.top; left: parent.left; right: parent.right; margins: 12 }
                 spacing: 4
                 Text { text: "Which brain answers"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; bottomPadding: 4 }
@@ -597,7 +599,7 @@ OverlayWindow {
                                 Row {
                                     spacing: 6
                                     Text { text: modelData.label; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
-                                    Text { text: modelData.role; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; anchors.baseline: parent.children[0].baseline }
+                                    Text { readonly property bool best: !!pl.best && pl.best.id === modelData.id; text: best ? "Recommended for this PC" : modelData.role; color: best ? Theme.accent : Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; anchors.baseline: parent.children[0].baseline }
                                 }
                                 Row {
                                     spacing: 8
@@ -622,7 +624,8 @@ OverlayWindow {
                 Item {
                     visible: !!Aios.recommended
                     width: pl.width; height: 38
-                    Text { anchors { left: parent.left; verticalCenter: parent.verticalCenter } text: offers.count > 0 ? "Made for this PC" : "You have what suits this PC"
+                    Text { anchors { left: parent.left; verticalCenter: parent.verticalCenter } width: parent.width - 170; elide: Text.ElideRight
+                        text: pl.best ? "Best here: " + pl.best.label : offers.count > 0 ? "Made for this PC" : "You have what suits this PC"
                         color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
                     Segmented { anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         options: [{ value: "standard", label: "Standard" }, { value: "uncensored", label: "Uncensored" }]
