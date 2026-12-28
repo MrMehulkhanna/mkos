@@ -95,6 +95,7 @@ Singleton {
     readonly property int fontXs:    11
     readonly property int fontSm:    12
     readonly property int fontMd:    13
+    readonly property int fontBody:  14
     readonly property int fontLg:    15
     readonly property int fontXl:    18
     readonly property int fontTitle: 22

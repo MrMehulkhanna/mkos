@@ -194,6 +194,11 @@ Canvas {
             rr(ctx, 6.5, 3.5, 11, 17, 5); ctx.stroke(); line(ctx, 12, 3.5, 12, 9.5); break
         case "monitor":
             rr(ctx, 3, 4.5, 18, 12.5, 2); ctx.stroke(); line(ctx, 8.5, 20.5, 15.5, 20.5); line(ctx, 12, 17, 12, 20.5); break
+        case "eye-off":
+            ctx.beginPath(); ctx.moveTo(2.5, 12); ctx.quadraticCurveTo(12, 1.5, 21.5, 12); ctx.quadraticCurveTo(12, 22.5, 2.5, 12); ctx.stroke(); arc(ctx, 12, 12, 3, 0, 2 * P)
+            line(ctx, 4, 20, 20, 4); break
+        case "cast":
+            poly(ctx, [[3, 9], [3, 5], [21, 5], [21, 19], [14, 19]], false); arc(ctx, 3, 20, 3.8, -P * 0.5, 0); arc(ctx, 3, 20, 7.6, -P * 0.5, 0); dot(ctx, 3.4, 19.6, 1.3); break
         case "image":
             rr(ctx, 3.5, 4.5, 17, 15, 2); ctx.stroke(); poly(ctx, [[3.5, 16], [9, 11], [13, 15], [16, 12.5], [20.5, 16.5]], false); dot(ctx, 15.5, 8.5, 1.5); break
         case "copy":

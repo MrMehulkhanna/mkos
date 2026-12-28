@@ -28,6 +28,7 @@ ShellRoot {
     ArrangeMenu {}
     DictationOsd {}
     LevelOsd {}
+    PadGuide {}
     ControlPad {}
 
     // This is the MKOS desktop: never show the toolkit's own "configuration

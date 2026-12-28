@@ -18,6 +18,7 @@ OverlayWindow {
         { name: "Overview",     hint: "Every workspace at once", icon: "layers", run: () => Shell.open("ws") },
         { name: "Widgets",      hint: "Clock, calendar, weather, music", icon: "grid", run: () => Shell.open("widgets") },
         { name: "Control Center", hint: "Wi-Fi, sound, brightness", icon: "sliders", run: () => Shell.open("cc") },
+        { name: "Touchpad tutorial", hint: "Volume, brightness and music on the touchpad", icon: "touchpad", run: () => Shell.open("padguide") },
         { name: "Game mode",    hint: Modes.game ? "On now, switch it off" : "No effects, no notifications", icon: "gamepad", run: () => Modes.toggleGame() },
         { name: "Battery saver", hint: Modes.saver ? "On now, switch it off" : "60 Hz, a still wallpaper, less power", icon: "leaf", run: () => Modes.toggleSaver() },
         { name: "Lock screen",  hint: "hyprlock",             icon: "lock",  run: () => Power.lock() },

@@ -14,24 +14,25 @@ Singleton {
     property string overlay: ""
     property string settingsSection: "General"
     // the pages of Settings; `words` is what else people type to find one (launcher)
+    // `tint` is a colour of the theme and marks a family of pages; `about` stands under the page's title
     readonly property var settingsPages: [
-        { id: "General", icon: "info", words: "about system version update" },
-        { id: "Date & Time", icon: "clock", words: "clock timezone calendar" },
-        { id: "Appearance", icon: "eye", words: "accent colour color theme transparency motion animation glass" },
-        { id: "Dock", icon: "dock", words: "apps bar" },
-        { id: "Display", icon: "monitor", words: "screen monitor resolution refresh scale brightness hdmi" },
-        { id: "Screen share", icon: "monitor", words: "second laptop extend cable" },
-        { id: "Touchpad & Mouse", icon: "touchpad", words: "pointer scroll gesture tap volume brightness music control pad edges slide" },
-        { id: "Windows", icon: "layers", words: "tiling layout gaps border snap" },
-        { id: "Shortcuts", icon: "keyboard", words: "keyboard keys bindings" },
-        { id: "Network", icon: "wifi", words: "wifi wi-fi internet hotspot vpn" },
-        { id: "Bluetooth", icon: "bluetooth", words: "headphones pair" },
-        { id: "Audio", icon: "volume-high", words: "sound volume speaker microphone" },
-        { id: "Power", icon: "bolt", words: "battery saver sleep nvidia" },
-        { id: "Wallpaper", icon: "image", words: "background picture live" },
-        { id: "Profiles", icon: "user", words: "" },
-        { id: "AI", icon: "sparkle", words: "model assistant download uncensored" },
-        { id: "Health", icon: "pulse", words: "doctor check problems" },
+        { id: "General", icon: "info", tint: "blue", about: "This PC, updates and start-up", words: "about system version update" },
+        { id: "Date & Time", icon: "clock", tint: "blue", about: "Time zone and how the clock looks", words: "clock timezone calendar" },
+        { id: "Profiles", icon: "user", tint: "blue", about: "One click sets colours, bar and performance for what you are doing", words: "" },
+        { id: "Health", icon: "pulse", tint: "blue", about: "Checks this PC and fixes what it can", words: "doctor check problems" },
+        { id: "Appearance", icon: "eye", tint: "purple", about: "Colour, glass and motion", words: "accent colour color theme transparency motion animation glass" },
+        { id: "Wallpaper", icon: "image", tint: "purple", about: "Still and live pictures for the desktop", words: "background picture live" },
+        { id: "Dock", icon: "dock", tint: "purple", about: "Size, place and the apps in it", words: "apps bar" },
+        { id: "Windows", icon: "layers", tint: "purple", about: "Gaps, corners, snapping and focus", words: "tiling layout gaps border snap" },
+        { id: "Shortcuts", icon: "keyboard", tint: "purple", about: "Every key and gesture, searchable", words: "keyboard keys bindings" },
+        { id: "Display", icon: "monitor", tint: "teal", about: "Screens, brightness, scale and night light", words: "screen monitor resolution refresh scale brightness hdmi" },
+        { id: "Audio", icon: "volume-high", tint: "teal", about: "Volume, speakers and microphones", words: "sound volume speaker microphone" },
+        { id: "Touchpad & Mouse", icon: "touchpad", tint: "teal", about: "Pointer, gestures, and volume at your fingertips", words: "pointer scroll gesture tap volume brightness music control pad edges slide tutorial" },
+        { id: "Power", icon: "bolt", tint: "teal", about: "Battery, performance and sleep", words: "battery saver sleep nvidia" },
+        { id: "Network", icon: "wifi", tint: "green", about: "Wi-Fi and hotspot", words: "wifi wi-fi internet hotspot vpn" },
+        { id: "Bluetooth", icon: "bluetooth", tint: "green", about: "Headphones, keyboards and other devices", words: "headphones pair" },
+        { id: "Screen share", icon: "cast", tint: "green", about: "Use another PC as a second screen", words: "second laptop extend cable" },
+        { id: "AI", icon: "sparkle", tint: "yellow", about: "Models that run on this PC, for the jobs you want done", words: "model assistant download uncensored image video generation analysis" },
     ]
     property string activityInitialView: ""
 

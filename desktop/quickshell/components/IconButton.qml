@@ -7,6 +7,7 @@ Rectangle {
     property string icon: "sparkle"
     property real   iconSize: 16
     property bool   active: false
+    property color  restColor: "transparent"      // where a button must look like one before the pointer is on it
     property color  activeColor: Theme.accent
     property color  iconColor: active ? Theme.onAccent : Theme.text2
     property string label: ""            // optional text next to the icon
@@ -19,13 +20,13 @@ Rectangle {
     signal clicked(var mouse)
     signal rightClicked()
 
-    implicitWidth:  Math.max(28, ic.width + (lbl.visible ? lbl.width + 6 : 0) + padding * 2)
+    implicitWidth:  Math.max(28, (ic.visible ? ic.width : 0) + (lbl.visible ? lbl.width + (ic.visible ? 6 : 0) : 0) + padding * 2)
     implicitHeight: 28
     radius: Theme.radiusSm
     color: active ? activeColor
          : ma.pressed ? Theme.pressed
          : ma.containsMouse ? Theme.hover
-         : "transparent"
+         : restColor
     scale: ma.pressed ? 0.94 : 1.0
 
     Behavior on color { ColorAnimation { duration: Theme.fast } }
@@ -36,6 +37,7 @@ Rectangle {
         spacing: 6
         Icon {
             id: ic
+            visible: root.icon !== ""
             name: root.icon; size: root.iconSize
             color: root.iconColor
             level: root.level; charging: root.charging

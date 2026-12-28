@@ -146,9 +146,46 @@ Singleton {
     // a suggestion in the edition chosen in Settings: { id, label, size_gb, installed, room }
     function edition(pick) {
         const m = Settings.modelEdition === "uncensored" && pick.alt ? pick.alt : pick
-        return { id: m.id, label: m.label, size_gb: m.size_gb, installed: m.installed, room: m.room !== false }
+        return { id: m.id, label: m.label, size_gb: m.size_gb, get_gb: m.get_gb, installed: m.installed, room: m.room !== false, same: !!m.same }
     }
 
+    // Downloads of the suggested models run in the background (mkos-models get). One small file says how far
+    // they are: id → { label, state: loading | checking | ready | paused | failed, have, size, speed, at, why }
+    property var downloads: ({})
+    FileView {
+        path: Quickshell.env("XDG_RUNTIME_DIR") + "/mkos-downloads.json"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: reload()
+        onLoaded: {
+            let now; try { now = JSON.parse(text()) } catch (e) { return }
+            for (const id in now) {
+                const was = root.downloads[id]
+                if (!was || was.state === now[id].state) continue
+                if (now[id].state === "ready") Notifs.notify(now[id].label + " is ready", "It works in the assistant now, without internet.")
+                if (now[id].state === "failed") Notifs.notify(now[id].label + " was not downloaded", now[id].why)
+            }
+            root.downloads = now
+        }
+    }
+    // one that was cut off, by a crash say, can be started again
+    Timer {
+        interval: 10000; repeat: true
+        running: Object.values(root.downloads).some(d => d.state === "loading")
+        onTriggered: {
+            const d = Object.assign({}, root.downloads)
+            for (const id in d) if (d[id].state === "loading" && Date.now() / 1000 - d[id].at > 40) d[id] = Object.assign({}, d[id], { state: "paused" })
+            root.downloads = d
+        }
+    }
+    function getModel(id) {
+        const old = downloads[id] || {}
+        downloads = Object.assign({}, downloads, { [id]: { label: old.label || id, state: "loading", have: old.have || 0, size: old.size || 0, speed: 0, at: Date.now() / 1000, why: "" } })
+        Quickshell.execDetached(["mkos-models", "get", id])
+    }
+    function pauseModel(id) { Quickshell.execDetached(["mkos-models", "stop", id]) }
+
+    // a link or a name somebody typed: in a terminal, because it may have something to ask
     function downloadModel(id) {
         const cleanId = id.trim().replace(/^local-/, "")
         // what was pasted goes along as an argument, never as part of the command line
@@ -189,10 +226,12 @@ Singleton {
     // first append. images/files: one path per line ("" when none).
     function addMessage(role, text, meta, images, files) {
         messages.append({ role: role, text: text, meta: meta || "",
-                          images: (images || []).join("\n"), files: (files || []).join("\n") })
+                          images: (images || []).join("\n"), files: (files || []).join("\n"), note: "" })
     }
 
-    // text: what the user typed; images: paths sent to a vision model;
+    function isVideo(p) { return /\.(mp4|mkv|webm|mov|avi|m4v|mpe?g|ogv|3gp|ts|flv|wmv)$/i.test(p) }
+
+    // text: what the user typed; images: paths, videos too, sent to a model that sees;
     // files: other attachments (shown as chips); extra: their readable
     // contents, sent to the model but kept out of the bubble.
     function send(text, images, files, extra) {
@@ -201,7 +240,8 @@ Singleton {
         const docs = Array.isArray(files) ? files : []
         if ((!msg && !imgs.length && !docs.length) || streaming) return
         currentJob = ""
-        addMessage("user", msg, "", imgs, docs)
+        // a video is looked at like a picture, but shown like a file
+        addMessage("user", msg, "", imgs.filter(p => !isVideo(p)), docs.concat(imgs.filter(isVideo)))
         addMessage("ai", "", "")
         _aiIndex = messages.count - 1
         streaming = true
@@ -253,6 +293,8 @@ Singleton {
                 } else if (ev.event === "step") {
                     const cur = root.messages.get(root._aiIndex).text
                     root.messages.setProperty(root._aiIndex, "text", cur + (cur.length ? "\n" : "") + "↳ " + v.stage + ": " + v.msg + "\n")
+                } else if (ev.event === "note") {            // what it is doing before the answer begins
+                    root.messages.setProperty(root._aiIndex, "note", v)
                 } else if (ev.event === "pending") {
                     root.pending = v
                 } else if (ev.event === "file") {            // a picture or video it made: shown like an attachment

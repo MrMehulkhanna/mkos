@@ -6,8 +6,9 @@ Rectangle {
     id: root
     property var options: []
     property var value
+    property int size: 30
     signal selected(var v)
-    height: 30; width: row.width + 6; radius: 15
+    height: size; width: row.width + 6; radius: size / 2
     color: Theme.alpha(Theme.text, 0.06); border.width: 1; border.color: Theme.border
     Row {
         id: row
@@ -18,10 +19,10 @@ Rectangle {
             Rectangle {
                 required property var modelData
                 readonly property bool on: modelData.value === root.value
-                height: 24; width: t.implicitWidth + 20; radius: 12
+                height: root.size - 6; width: t.implicitWidth + (root.size > 32 ? 32 : 22); radius: height / 2
                 color: on ? Theme.accent : sma.containsMouse ? Theme.hover : "transparent"
                 Behavior on color { ColorAnimation { duration: Theme.fast } }
-                Text { id: t; anchors.centerIn: parent; text: modelData.label; color: parent.on ? Theme.onAccent : Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
+                Text { id: t; anchors.centerIn: parent; text: modelData.label; color: parent.on ? Theme.onAccent : Theme.text2; font.family: Theme.font; font.pixelSize: root.size > 32 ? Theme.fontMd : Theme.fontSm; font.weight: Font.DemiBold }
                 MouseArea { id: sma; anchors.fill: parent; hoverEnabled: true; onClicked: root.selected(modelData.value) }
             }
         }

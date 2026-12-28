@@ -27,6 +27,7 @@ Singleton {
     property real level: 0
     readonly property bool sliding: what !== ""
 
+    signal edgeUsed(string what)                 // a slide along an edge began, also when there is no song to move through
     signal fingerDown(int n, real x, real y)     // on the control pad; 0..1 from the left and from the top
     signal fingerMoved(int n, real x, real y)
     signal fingerUp(int n)
@@ -108,7 +109,7 @@ Singleton {
         const w = line.split(" ")
         switch (w[0]) {
             case "slide":
-                if (w[2] === "begin") begin(_edge(w[1]))
+                if (w[2] === "begin") { begin(_edge(w[1])); edgeUsed(_edge(w[1])) }
                 else if (w[2] === "end") end()
                 else by(Number(w[2]) * Settings.padSpeed)
                 break

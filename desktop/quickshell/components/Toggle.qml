@@ -8,7 +8,7 @@ Rectangle {
     property bool enabled: true
     signal toggled(bool value)
 
-    width: 40; height: 22; radius: 11
+    width: 42; height: 24; radius: 12
     color: checked ? Theme.accent : Theme.surface3
     border.width: 1
     border.color: checked ? Theme.alpha(Theme.accent, 0.6) : Theme.borderStrong
@@ -16,10 +16,10 @@ Rectangle {
     Behavior on color { ColorAnimation { duration: Theme.normal } }
 
     Rectangle {
-        width: 16; height: 16; radius: 8
+        width: 18; height: 18; radius: 9
         y: 3
         x: root.checked ? root.width - width - 3 : 3
-        color: root.checked ? Theme.onAccent : Theme.text
+        color: root.checked && Theme.accent.hslLightness > 0.85 ? Theme.onAccent : Qt.rgba(1, 1, 1, root.checked ? 1 : 0.82)      // dark only on an almost white accent
         Behavior on x { NumberAnimation { duration: Theme.normal; easing.type: Theme.easeMove } }
     }
     MouseArea {

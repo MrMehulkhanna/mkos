@@ -29,8 +29,8 @@ OverlayWindow {
         // staged attachments (paths): images go to a vision model, other
         // files are read into the prompt by mkos-chat-image text
         property var attachments: []
-        readonly property var stagedImages: attachments.filter(p => isImage(p))
-        readonly property var stagedFiles: attachments.filter(p => !isImage(p))
+        readonly property var stagedImages: attachments.filter(p => isImage(p) || Aios.isVideo(p))      // what a model looks at
+        readonly property var stagedFiles: attachments.filter(p => !isImage(p) && !Aios.isVideo(p))
         property bool reading: false
         function isImage(p) { return /\.(png|jpe?g|webp|gif|bmp)$/i.test(p) }
         function baseName(p) { return p.replace(/.*\//, "") }
@@ -289,7 +289,7 @@ OverlayWindow {
                         MessageBody {
                             id: body
                             visible: model.text.length > 0 || !attFlow.visible
-                            text: model.text.length ? model.text : "…"
+                            text: model.text.length ? model.text : (model.note || "…")
                             maxWidth: list.width * 0.88 - 24
                             mono: isSys
                             opacity: model.text.length ? 1 : 0.5
@@ -600,14 +600,16 @@ OverlayWindow {
                 }
                 Repeater {
                     id: offers
-                    model: Aios.recommended ? Aios.recommended.picks.filter(p => {
+                    model: Aios.recommended ? Aios.recommended.picks.concat(Aios.recommended.makers || []).filter(p => {
                         const m = Aios.edition(p)
-                        return p.id !== "" && p.same_as === "" && !m.installed && m.room && !(p.covered && Settings.modelEdition !== "uncensored")
+                        return m && !m.same && p.id !== "" && !p.same_as && !m.installed && m.room && !(p.covered && Settings.modelEdition !== "uncensored")
                     }) : []
                     Rectangle {
                         id: offer
                         required property var modelData
                         readonly property var m: Aios.edition(modelData)
+                        readonly property var dl: Aios.downloads[m.id] || null
+                        readonly property bool busy: !!dl && (dl.state === "loading" || dl.state === "checking")
                         width: pl.width; height: 46; radius: Theme.radiusMd; color: "transparent"
                         Column {
                             anchors { left: parent.left; leftMargin: 10; right: getBtn.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
@@ -623,10 +625,10 @@ OverlayWindow {
                             border.width: 1; border.color: Theme.accent
                             Row {
                                 id: getRow; anchors.centerIn: parent; spacing: 4
-                                Icon { name: "download"; size: 12; color: getMa.containsMouse ? Theme.onAccent : Theme.accent }
-                                Text { text: offer.m.size_gb.toFixed(1) + " GB"; color: getMa.containsMouse ? Theme.onAccent : Theme.accent; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
+                                Icon { name: offer.busy ? "pause" : "download"; size: 12; color: getMa.containsMouse ? Theme.onAccent : Theme.accent }
+                                Text { text: offer.busy ? Math.floor(100 * offer.dl.have / Math.max(1, offer.dl.size)) + " %" : offer.m.get_gb.toFixed(1) + " GB"; color: getMa.containsMouse ? Theme.onAccent : Theme.accent; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
                             }
-                            MouseArea { id: getMa; anchors.fill: parent; hoverEnabled: true; onClicked: { Aios.downloadModel(offer.m.id); picker.shown = false } }
+                            MouseArea { id: getMa; anchors.fill: parent; hoverEnabled: true; onClicked: offer.busy ? Aios.pauseModel(offer.m.id) : Aios.getModel(offer.m.id) }
                         }
                     }
                 }
