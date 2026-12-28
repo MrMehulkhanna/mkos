@@ -37,14 +37,18 @@ Singleton {
         : files.indexOf(Settings.wallpaper) >= 0 ? Settings.wallpaper
         : (files.find(f => f.endsWith("/mk-contour-ember.jpg")) || files[0] || still || Settings.wallpaper)
 
-    // ── the ten Blender scenes (tools/blender-wallpapers.py), and the colour that belongs to each ──
-    readonly property var scenes: ({ terraces: "#ff9166", pins: "#6ea8ff", ribbons: "#a78bff", silk: "#5fd6a8", dunes: "#f59a5b",
-                                     city: "#ffb68a", glass: "#f0688a", beads: "#5fd9cf", moon: "#a9b8e8", monolith: "#ff8d74" })
+    // ── the Blender scenes (tools/blender-wallpapers.py), and the colour that belongs to each ──
+    readonly property var scenes: ({ terraces: "#ff9166", pins: "#6ea8ff", ribbons: "#a78bff", silk: "#5fd6a8", dunes: "#f59a5b", city: "#ffb68a",
+                                     glass: "#f0688a", beads: "#5fd9cf", moon: "#a9b8e8", monolith: "#ff8d74", peaks: "#ff9d80", clouds: "#f2a3bd",
+                                     rain: "#7fb6e6", palms: "#f2a58a", floes: "#79cbe0", lanterns: "#ff9468", forest: "#8fc7c0", folds: "#ff7f8c",
+                                     rings: "#a3b6f2", weave: "#58c1a6", bubbles: "#93a6ff", dahlia: "#ff7a70", arches: "#ffa27a", atoll: "#5cc8e8",
+                                     cabin: "#ffb070", swell: "#f58aa8", keys: "#ff9a88", paint: "#57c5c9", meadow: "#8bd06c", balloons: "#ff9079" })
     function sceneOf(p) { const m = /\/(?:live-)?mk-([a-z]+)\.(?:jpg|mp4)$/.exec(p || ""); return m && scenes[m[1]] ? m[1] : "" }
     // one tile for each wallpaper: a scene that can move is listed with the live ones only, the scenes first
     readonly property var liveFiles: videos.filter(v => sceneOf(v.path)).sort((a, b) => Object.keys(scenes).indexOf(sceneOf(a.path)) - Object.keys(scenes).indexOf(sceneOf(b.path)))
                                            .concat(videos.filter(v => !sceneOf(v.path)))
     readonly property var stillFiles: files.filter(f => !sceneOf(f) || !liveSupported || !videos.some(v => sceneOf(v.path) === sceneOf(f)))
+                                           .sort((a, b) => (sceneOf(b) !== "") - (sceneOf(a) !== "") || Object.keys(scenes).indexOf(sceneOf(a)) - Object.keys(scenes).indexOf(sceneOf(b)))
 
     // ── accent from the wallpaper (Settings › Appearance) ──────────────────
     // Any other picture is asked for its liveliest colour, made light enough for

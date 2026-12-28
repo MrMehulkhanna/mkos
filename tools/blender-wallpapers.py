@@ -1,8 +1,9 @@
-"""Ten living MKOS wallpapers, modelled and lit in Blender. No image is drawn by hand or taken from anywhere.
+"""Living MKOS wallpapers, modelled and lit in Blender: the first ten here, more in blender-wallpapers-2.py. No image is drawn by hand or taken from anywhere.
 
     blender -b -P tools/blender-wallpapers.py -- OUTDIR [--size 2880x1620] [--samples 160] [scene …]
     … --live 300 [--only 0,75]     every frame of a loop, as OUTDIR/<scene>/0000.png … ; carries on where it stopped,
                                    waits while the laptop runs on battery (--battery: don't wait)
+    … --model                      the bare model without its light and colours, as OUTDIR/model-<scene>.jpg, and how much is in it
 
 Every scene is built from numbers here, so they can be rendered again at any size. A scene returns a function
 of the time in the loop (0…1); the end always meets the beginning. tools/wallpaper-videos.sh makes the videos.
@@ -14,6 +15,7 @@ import sys
 import time
 
 import bpy
+import mathutils
 import numpy as np
 
 argv = sys.argv[sys.argv.index("--") + 1:]
@@ -32,6 +34,8 @@ W, H = map(int, opt("--size", "2880x1620").split("x"))
 LIVE = int(opt("--live", "0"))
 ONLY = [int(x) for x in opt("--only", "").split(",") if x]
 BATTERY = "--battery" in argv and not argv.remove("--battery")
+MODEL = "--model" in argv and not argv.remove("--model")
+CPU = "--cpu" in argv and not argv.remove("--cpu")                   # leave the graphics card alone
 SAMPLES = int(opt("--samples", "160"))
 OUT = pathlib.Path(argv.pop(0))
 rng = np.random.default_rng(277)
@@ -124,7 +128,7 @@ def reset(bg="#101216", strength=1.0, engine="CYCLES"):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = bpy.context.scene
     p = bpy.context.preferences.addons["cycles"].preferences
-    for kind in ("OPTIX", "CUDA"):
+    for kind in () if CPU else ("OPTIX", "CUDA"):
         try:
             p.compute_device_type = kind
             p.get_devices()
@@ -135,7 +139,7 @@ def reset(bg="#101216", strength=1.0, engine="CYCLES"):
         except TypeError:
             continue
     s.cycles.samples, s.cycles.use_denoising, s.cycles.max_bounces = SAMPLES, True, 10
-    s.cycles.denoiser, s.cycles.denoising_use_gpu = "OPENIMAGEDENOISE", True
+    s.cycles.denoiser, s.cycles.denoising_use_gpu = "OPENIMAGEDENOISE", not CPU
     s.cycles.adaptive_threshold, s.cycles.seed, s.cycles.use_animated_seed = .015, 7, False      # grain that stands still doesn't flicker
     s.render.use_persistent_data = True
     s.render.engine = engine
@@ -684,7 +688,69 @@ def monolith():
 
 
 SCENES = {f.__name__: f for f in (terraces, dunes, pins, ribbons, silk, glass, city, beads, moon, monolith)}
+more = pathlib.Path(__file__).with_name("blender-wallpapers-2.py")
+exec(compile(more.read_text(), str(more), "exec"))
 
+
+
+def bare():
+    """Take the light and the colours away: what is left is the model in grey, with the edges of its faces drawn on it."""
+    s = bpy.context.scene
+    for o in s.objects:
+        nodes = [n for m in o.material_slots if m.material and m.material.node_tree for n in m.material.node_tree.nodes if n.type == "OUTPUT_MATERIAL"]
+        if o.type == "LIGHT" or nodes and all(n.inputs["Volume"].is_linked and not n.inputs["Surface"].is_linked for n in nodes):
+            o.hide_render = True                            # a box of fog would stand in front of everything
+    m = bpy.data.materials.new("bare")
+    m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    n.clear()
+    out, clay, mix, wire = (n.new("ShaderNode" + k) for k in ("OutputMaterial", "BsdfDiffuse", "Mix", "Wireframe"))
+    wire.use_pixel_size, wire.inputs[0].default_value = True, 1.1 * H / 1238
+    mix.data_type = "RGBA"
+    mix.inputs[6].default_value, mix.inputs[7].default_value = (.20, .20, .20, 1), (.72, .72, .72, 1)
+    l.new(wire.outputs[0], mix.inputs[0]), l.new(mix.outputs[2], clay.inputs[0]), l.new(clay.outputs[0], out.inputs["Surface"])
+    s.view_layers[0].material_override = m
+    # one soft sun over the camera's left shoulder, and a little light from everywhere that the camera itself doesn't see
+    lamp = bpy.data.objects.new("over the shoulder", bpy.data.lights.new("over the shoulder", "SUN"))
+    lamp.data.energy, lamp.data.angle = 3.4, .12
+    lamp.matrix_world = s.camera.matrix_world @ mathutils.Matrix.Rotation(-.72, 4, "X") @ mathutils.Matrix.Rotation(-.62, 4, "Y")
+    s.collection.objects.link(lamp)
+    w = s.world = bpy.data.worlds.new("bare")
+    w.use_nodes = True
+    n, l = w.node_tree.nodes, w.node_tree.links
+    n.clear()
+    out, bg, col, lp = (n.new("ShaderNode" + k) for k in ("OutputWorld", "Background", "Mix", "LightPath"))
+    col.data_type = "RGBA"
+    col.inputs[6].default_value, col.inputs[7].default_value = (.42, .42, .42, 1), (.008, .008, .009, 1)
+    l.new(lp.outputs["Is Camera Ray"], col.inputs[0]), l.new(col.outputs[2], bg.inputs[0]), l.new(bg.outputs[0], out.inputs[0])
+    s.view_settings.view_transform, s.view_settings.look = "Standard", "None"
+    s.camera.data.dof.use_dof, s.cycles.max_bounces = False, 1
+
+
+def expose(tmp):
+    """A small dim picture first: it says how bright the model is, so none ends up white or black."""
+    s = bpy.context.scene
+    r, v, c = s.render, s.view_settings, s.cycles
+    r.resolution_percentage, v.exposure, r.filepath, c.samples = 15, -3, str(tmp), 8
+    bpy.ops.render.render(write_still=True)
+    im = bpy.data.images.load(str(tmp))
+    px = np.array(im.pixels[:]).reshape(-1, 4)[:, 0]
+    tmp.unlink()
+    px = np.where(px <= .04045, px / 12.92, ((px + .055) / 1.055) ** 2.4) * 8
+    model = px[px > .02]                                    # the rest is the dark behind it
+    r.resolution_percentage, c.samples = 100, SAMPLES
+    v.exposure = min(1.2, max(-2, math.log2(.30 / float(np.median(model))))) if len(model) else 0
+
+
+def contents():
+    """How many faces and how many things the picture is made of, copies counted."""
+    faces = things = 0
+    for i in bpy.context.evaluated_depsgraph_get().object_instances:
+        if i.object.type == "MESH" and not i.object.hide_render:
+            faces, things = faces + len(i.object.data.polygons), things + 1
+        elif i.object.type in ("CURVE", "CURVES", "FONT", "SURFACE", "META"):
+            things += 1
+    return faces, things
 
 
 def plugged_in():
@@ -695,7 +761,7 @@ def plugged_in():
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for name in argv or SCENES:
-        todo = [(k, OUT / name / f"{k:04d}.png") for k in ONLY or range(LIVE)] if LIVE else [(0, OUT / f"mk-{name}.jpg")]
+        todo = [(k, OUT / name / f"{k:04d}.png") for k in ONLY or range(LIVE)] if LIVE else [(0, OUT / f"{'model' if MODEL else 'mk'}-{name}.jpg")]
         todo = [(k, p) for k, p in todo if not LIVE or not p.exists()]
         if not todo:
             continue
@@ -706,6 +772,10 @@ if __name__ == "__main__":
                 time.sleep(20)
             t = time.time()
             at(k / LIVE if LIVE else 0)
+            if MODEL:
+                print("HOLDS", name, *contents(), flush=True)
+                bare()
+                expose(p.with_name("dim-" + p.name))
             half = p.with_name("half-" + p.name)            # a file with its real name is always a whole one
             scene.render.filepath = str(half)
             bpy.ops.render.render(write_still=True)
