@@ -90,7 +90,7 @@ def registry(is_online: bool | None = None) -> list[dict]:
     return out
 
 def selected_model() -> str:
-    m = db.kv_get("selected_model", DEFAULT_MODEL)
+    m = db.kv_get("selected_model", "auto")
     if m == "auto" or "/" in m:
         return m
     if m in PROFILES and any(x["id"] == m and x["available"] for x in list_models()):

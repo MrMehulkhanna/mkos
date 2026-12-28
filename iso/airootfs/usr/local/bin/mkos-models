@@ -1065,10 +1065,10 @@ def role_of(m: dict) -> tuple[str, int]:
         role = "Vision"
     elif not m["censored"]:
         role = "Unfiltered"
-    elif "coding" in tags and "chat" not in tags:
+    elif "coding" in tags and "chat" not in tags or m["id"] == "qwen3.6-35b-a3b":      # it chats too, but the 9B does that as well and starts sooner
         role = "Code"
     else:
-        role = "Quality" if "quality" in tags else "Daily" if m["id"] in ("qwen3-1.7b", "qwen3-4b") else "Custom"
+        role = "Quality" if "quality" in tags else "Daily" if m["id"] in ("qwen3-1.7b", "qwen3-4b", "qwen3.5-4b") else "Custom"
     size = m["size_gb"]
     return role, 5 if size >= 8.5 else 4 if size >= 4.5 else 3 if size >= 2.4 else 2
 

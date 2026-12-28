@@ -227,8 +227,9 @@ def test_downloading_by_kind_takes_the_edition_asked_for(mm, monkeypatch):
 
 
 @pytest.mark.parametrize("chat,code,vl", [
-    ("qwen3-1.7b", "qwen3-1.7b", "qwen3-vl-2b"), ("qwen3-4b", "qwen3-4b", "qwen3-vl-4b"), ("qwen3-8b", "qwen3-8b", "qwen3-vl-8b"),
-    ("qwen3-14b", "qwen3-14b", "qwen3-vl-8b"), ("qwen3-30b-a3b", "qwen3-coder-30b", "qwen3-vl-30b-a3b")])
+    ("qwen3-1.7b", "qwen3-1.7b", "qwen3-vl-2b"), ("qwen3.5-4b", "qwen3.5-4b", "qwen3.5-4b"), ("qwen3.5-9b", "qwen3.5-9b", "qwen3.5-9b"),
+    ("qwen3.5-9b", "qwen3.6-35b-a3b", "qwen3.5-9b"), ("qwen3.8-27b", "qwen3.8-27b", "qwen3.8-27b"), ("qwen3.8-27b", "qwen3-coder-30b", "qwen3.8-27b"),
+    ("qwen3-8b", "qwen3-8b", "qwen3-vl-8b")])                                     # what earlier versions recommended still works
 def test_the_uncensored_ones_do_every_job_and_the_standard_ones_go_first(mm, tmp_path, monkeypatch, chat, code, vl):
     from adapters.local import llama
     from core import router
@@ -404,3 +405,19 @@ def test_the_other_edition_needs_its_picture_reader_only_once(mm):
     with open(d / alt["file"], "wb") as f:
         f.truncate(int((alt["size_gb"] - alt["reader_gb"]) * 1e9))
     assert mm.is_installed(alt) and not mm.is_installed(alt, see=True) and mm.to_get(alt) == 0
+
+
+def test_what_settings_recommends_is_what_the_assistant_then_uses(mm, tmp_path, monkeypatch):
+    """Whatever the PC: with its picks on the disk, and older models beside them, each job goes to the model that was offered for it."""
+    from adapters.local import llama
+    from core import router
+    monkeypatch.setattr(llama, "HOME", tmp_path)
+    seen = set()
+    for hw in (pc(4, 7), pc(5.7, 7), pc(5.7, 15), pc(15.9, 31), pc(23.9, 62)):
+        picks = {p["kind"]: p["id"] for p in mm.recommendation(hw)["picks"]}
+        for mid in set(picks.values()) - seen:
+            on_disk(mm, mid); seen.add(mid)
+        here = set(picks.values()) | {"qwen3-4b"}
+        models = [m for m in llama.list_models() if m["id"].removeprefix("local-") in here]
+        go = lambda task, **kw: router.choose(task, models, None, "ZERO_COST", False, **kw)["model"].removeprefix("local-")
+        assert (go("general"), go("code"), go("general", needs_vision=True)) == (picks["chat"], picks["code"], picks["videos"]), hw

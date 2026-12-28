@@ -142,3 +142,20 @@ def test_stop_ends_the_program(tmp_path, monkeypatch):
 def test_a_photo_can_be_changed(said, photos, kind):
     got = maker.wants(said, ["/x/a.jpg", "/x/b.jpg"][:photos])
     assert (got and got["kind"]) == kind
+
+
+def test_a_crash_while_closing_loses_nothing_but_half_a_file_is_never_kept(tmp_path):
+    """Seen on an RTX 4050: "1/1 images saved", then a crash inside the graphics driver, and the finished picture was thrown away."""
+    import importlib.machinery, importlib.util, io
+    from PIL import Image
+    loader = importlib.machinery.SourceFileLoader("mkos_make_whole", str(LIB.parents[2] / "bin/mkos-make"))
+    make = importlib.util.module_from_spec(importlib.util.spec_from_loader("mkos_make_whole", loader)); loader.exec_module(make)
+    b = io.BytesIO(); Image.effect_noise((80, 60), 50).save(b, "PNG")
+    full, half, clip = tmp_path / "full.png", tmp_path / "half.png", tmp_path / "clip.avi"
+    full.write_bytes(b.getvalue()); half.write_bytes(b.getvalue()[:-20]); clip.write_bytes(b"RIFF" + (4000).to_bytes(4, "little") + b"AVI " + bytes(3996))
+    said = "[I] 1/1 images saved"
+    assert make.whole(full, 0, "") and make.whole(full, -11, said) and make.whole(full, -6, said)
+    assert not make.whole(full, -11, "step 4") and not make.whole(full, 1, said) and not make.whole(full, -11, "0/1 images saved")
+    assert not make.whole(half, -11, said) and not make.whole(half, 0, said) and not make.whole(tmp_path / "none.png", 0, said)
+    assert make.whole(clip, -6, "save result video to 'x'") and not make.whole(clip, -6, "Failed to save result video to 'x'")
+    clip.write_bytes(clip.read_bytes()[:3000]); assert not make.whole(clip, 0, "save result video to 'x'")

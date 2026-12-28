@@ -40,7 +40,7 @@ _PREF = {
     "debug":     ["Code", "Quality", "Daily"],
     "sysadmin":  ["Quality", "Daily", "Code"],
     "reasoning": ["Quality", "Daily", "Code"],
-    "general":   ["Daily", "Quality", "Code"],
+    "general":   ["Quality", "Daily", "Code"],     # one model for everything beats a quicker one that has to make way for each task
 }
 
 def choose(task: str, models: list[dict], loaded: str | None, budget_mode: str,
@@ -69,13 +69,16 @@ def choose(task: str, models: list[dict], loaded: str | None, budget_mode: str,
         return {"model": None, "provider": None, "mode": "NONE", "reason": "no local model downloaded"}
     prefs = _PREF.get(task, _PREF["general"])
     at = lambda role: prefs.index(role) if role in prefs else 9
-    # an uncensored model has the job of its standard edition once that is what somebody chose
-    role = lambda m: m.get("suits") or m["role"] if free and m["role"] == "Unfiltered" else m["role"]
+    # an uncensored model has the job of its standard edition once that is what somebody chose, or when nothing else here can do it
+    standard = any(at(m["role"]) < 9 for m in local)
+    role = lambda m: m.get("suits") or m["role"] if (free or not standard) and m["role"] == "Unfiltered" else m["role"]
     other = lambda m: free and m["role"] != "Unfiltered"
     # among equals, "suits" knows that an uncensored coder is still a coder
-    ranked = sorted(local, key=lambda m: (at(role(m)), other(m), -m.get("quality", 0), at(m.get("suits"))))
+    ranked = sorted(local, key=lambda m: (at(role(m)), other(m), -m.get("quality", 0), at(m.get("suits")), not m.get("vision")))
     if needs_vision:                                    # who sees best counts, not who chats best; the giants only when picked by hand
-        ranked = sorted(local, key=lambda m: (m["role"] == "Custom", other(m), -m.get("quality", 0), m["id"] != loaded))
+        # and the big coder looks three times slower without seeing more
+        ranked = sorted(local, key=lambda m: (m["role"] == "Custom", other(m), not free and m["role"] == "Unfiltered", "Code" in (m["role"], m.get("suits")),
+                                              -m.get("quality", 0), m["id"] != loaded))
         return {"model": ranked[0]["id"], "provider": "local", "mode": "LOCAL", "reason": "a model that can see"}
     best = ranked[0]
     # long inputs need context room

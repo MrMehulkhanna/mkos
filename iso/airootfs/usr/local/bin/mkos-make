@@ -11,7 +11,7 @@ Options: --shape wide|tall|square, --seed N (the same number gives the same resu
 Pictures go to Pictures/Made, videos to Videos/Made. The models come with
 "mkos-models download make-pictures" and "mkos-models download make-videos".
 """
-import argparse, fcntl, os, pathlib, random, re, shutil, subprocess, sys, tempfile, time, urllib.request
+import argparse, fcntl, os, pathlib, random, re, resource, shutil, subprocess, sys, tempfile, time, urllib.request
 
 LIB = next((p for p in (pathlib.Path(__file__).resolve().parents[1] / "lib/mkos", pathlib.Path("/usr/local/lib/mkos")) if (p / "making.py").is_file()), None)
 if not LIB:
@@ -28,7 +28,7 @@ def free_the_card():
     """The chat model leaves the graphics card; it comes back by itself with the next question."""
     try:
         token = next((p.read_text().strip() for p in (making.HOME / "config/aios.token", pathlib.Path("/etc/mkos/aios.token")) if p.is_file()), "")
-        urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8778/api/unload", method="POST", headers={"Authorization": f"Bearer {token}"}), timeout=15).read()
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{os.environ.get('AIOS_PORT', '8778')}/api/unload", method="POST", headers={"Authorization": f"Bearer {token}"}), timeout=15).read()
     except OSError:
         pass                                                # no assistant running: nothing to free
 
@@ -37,7 +37,8 @@ def run(cmd: list[str], steps: int, on: str = "cpu") -> tuple[int, str]:
     """Run the program, print how far it is, keep its last words in case it fails."""
     # without a graphics card it takes every core for minutes: the desktop goes first. With one it
     # needs the processor only now and then, and waiting its turn there made a picture take three times as long.
-    p = subprocess.Popen([*(["nice", "-n", "10"] if on == "cpu" else []), *cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=making.env())
+    p = subprocess.Popen([*(["nice", "-n", "10"] if on == "cpu" else []), *cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=making.env(),
+                         preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_CORE, (0, 0)))         # a crash would leave 360 MB behind
     tail, buf, said = [], b"", ""
     try:
         while chunk := p.stdout.read1(4096):
@@ -57,6 +58,19 @@ def run(cmd: list[str], steps: int, on: str = "cpu") -> tuple[int, str]:
     finally:
         if p.poll() is None:
             p.terminate()
+
+
+def whole(raw: pathlib.Path, rc: int, tail: str) -> bool:
+    """Is the picture or clip there? About one time in three the program crashes while it closes, because
+    the graphics driver is still busy: by then everything is written, so that alone loses nothing."""
+    if not raw.is_file() or raw.stat().st_size < 1000 or rc > 0 or (rc and not re.search(r"\b(\d+)/\1 images saved|(?<!to )save result video", tail)):
+        return False
+    with open(raw, "rb") as f:
+        head = f.read(12)
+        if raw.suffix == ".png":
+            f.seek(-12, os.SEEK_END)
+            return head.startswith(b"\x89PNG") and f.read() == b"\0\0\0\0IEND\xaeB`\x82"
+        return head[:4] == b"RIFF" and int.from_bytes(head[4:8], "little") + 8 <= raw.stat().st_size
 
 
 def main():
@@ -115,7 +129,7 @@ def main():
         rc, tail = run(cmd, 4 if o.kind == "picture" else 3, on)
         if o.verbose:
             print(tail, file=sys.stderr)
-        if rc or not raw.is_file() or raw.stat().st_size < 1000:
+        if not whole(raw, rc, tail):
             why = "There was not enough free memory. Close some apps and try again." if re.search(r"out of memory|OutOfDeviceMemory|alloc\w* .*fail|bad_alloc", tail, re.I) or rc in (-9, 137) else tail.splitlines()[-1] if tail else f"it stopped with code {rc}"
             die(f"That did not work. {why}")
         if o.kind == "video":
