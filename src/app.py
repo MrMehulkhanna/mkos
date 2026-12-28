@@ -458,7 +458,7 @@ async def _err_stream(msg: str):
 # What was looked at last. "And what is he wearing?" is about the same clip, so it is shown again.
 _shown: dict = {}
 _LOOK = ("\n\nWith this message come pictures, or a video as pictures with the second each was taken at and the words spoken in it. "
-         "Answer from what can be seen and heard there, and say so when something can't be made out. "
+         "Answer from what can be seen and heard there, and say so when something can't be made out. Start with the answer itself, not with how you got to see it or with what you can't do. "
          "Of a video, tell what happens in order and name the times; don't go through the pictures one by one.")
 
 def _again(req: ChatRequest) -> list:

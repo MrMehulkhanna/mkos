@@ -217,7 +217,7 @@ PanelWindow {
         Tile {
             Column {
                 anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
-                Big { text: Qt.formatDateTime(clock.date, Settings.clock24h ? "HH:mm" : "h:mm") }
+                Big { text: Settings.clock24h ? Qt.formatDateTime(clock.date, "HH:mm") : Qt.formatDateTime(clock.date, "h:mm AP").split(" ")[0] }
                 Small { text: Qt.formatDateTime(clock.date, "dddd, d MMMM") }
             }
         }

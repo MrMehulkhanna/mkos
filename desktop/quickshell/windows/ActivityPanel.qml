@@ -311,7 +311,7 @@ OverlayWindow {
                 }
             }
             header: Item { width: list.width; height: win.events.count ? 0 : 60
-                Text { anchors.centerIn: parent; visible: win.events.count === 0; text: "Waiting for activity — ask the AI something."; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontSm } }
+                Text { anchors.centerIn: parent; visible: win.events.count === 0; text: "What the assistant does shows up here, step by step."; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontSm } }
         }
 
         // ── task manager view ──
@@ -413,9 +413,9 @@ OverlayWindow {
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 14 }
             height: 30
             spacing: 6
-            IconButton { icon: "sparkle"; label: (Aios.loadedInfo ? Aios.loadedInfo.label + " in VRAM" : "no model loaded"); onClicked: Shell.open("ai") }
-            IconButton { visible: Aios.loadedModel !== ""; icon: "gpu"; label: "Free VRAM"; onClicked: Aios.unload() }
-            IconButton { icon: "terminal"; label: "ai logs -f"; onClicked: { Shell.run("kitty -e bash -lc 'ai logs -f'"); Shell.closeAll() } }
+            IconButton { icon: "sparkle"; label: (Aios.loadedInfo ? Aios.loadedInfo.label + " is loaded" : "No model loaded"); onClicked: Shell.open("ai") }
+            IconButton { visible: Aios.loadedModel !== ""; icon: "gpu"; label: "Free the graphics card"; onClicked: Aios.unload() }
+            IconButton { icon: "terminal"; label: "Full log"; onClicked: { Shell.run("kitty -e bash -lc 'ai logs -f'"); Shell.closeAll() } }
         }
     }
 }

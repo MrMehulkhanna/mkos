@@ -48,6 +48,7 @@ Singleton {
     property alias padSpeed:              s.padSpeed              // 0.5 to 2.0
     property alias padCorner:             s.padCorner             // hold the top right corner: the control pad
     property alias focusFollowsMouse:     s.focusFollowsMouse     // false = focus on click (default)
+    property alias appUse:                s.appUse
     property alias winButtons:            s.winButtons            // "left" (before the title) | "right" (bar end)
 
     property alias edgeSnap:              s.edgeSnap              // drag a window to a screen edge to snap it (read by mkos-snap.lua)
@@ -92,6 +93,7 @@ Singleton {
             property string barStats: "auto"           // auto | on | off
             property string wallpaper: ""
             property bool   focusFollowsMouse: false
+            property var    appUse: ({})               // app: [how often it was opened, when last]; only for the order in the launcher
             property string winButtons: "left"
             property bool   edgeSnap: true
             property var    hyprOptions: ({})          // e.g. {"general:gaps_in": 5}; empty = as shipped

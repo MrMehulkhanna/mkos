@@ -11,6 +11,7 @@ OverlayWindow {
     id: win
     name: "ai"
     scrim: false
+    readonly property bool stays: Aios.budgetMode === "ZERO_COST" || Aios.budgetMode === "LOCAL_ONLY"
     onOpened: { Aios.refreshWanted++; Aios.refresh(); input.forceActiveFocus() }
     onOpenChanged: if (!open) { Aios.refreshWanted = Math.max(0, Aios.refreshWanted - 1); picker.shown = false }
 
@@ -108,9 +109,9 @@ OverlayWindow {
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    Text { text: "MKOS"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.Bold }
+                    Text { text: "Assistant"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.Bold }
                     Text {
-                        text: !Aios.online ? (Modes.aiOn ? "backend offline" : Modes.game ? "off for Game mode" : "AI is off") : Aios.streaming ? "thinking…" : Aios.loadedModel ? "ready · model loaded" : "ready · loads on first message"
+                        text: !Aios.online ? (Modes.aiOn ? "Starting…" : Modes.game ? "Off while Game mode is on" : "Off") : Aios.streaming ? "Thinking…" : Aios.loadedModel ? "Ready" : "Ready"
                         color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
                     }
                 }
@@ -177,14 +178,13 @@ OverlayWindow {
                 }
                 MouseArea { id: cma; anchors.fill: parent; hoverEnabled: true; enabled: parent.clickable; onClicked: parent.clicked() }
             }
-            Chip { visible: !!Aios.lastRoute.model; icon: (Aios.lastRoute.mode === "CLOUD") ? "cloud" : "chip"; text: (Aios.lastRoute.mode || "LOCAL") + " · " + ((Aios.models.find(m => m.id === Aios.lastRoute.model) || {}).label || Aios.lastRoute.model || "") + (Aios.lastRoute.task ? " · " + Aios.lastRoute.task : ""); on: true }
+            Chip { visible: Aios.lastRoute.mode === "CLOUD"; icon: (Aios.lastRoute.mode === "CLOUD") ? "cloud" : "chip"; text: "Answered by " + ((Aios.models.find(m => m.id === Aios.lastRoute.model) || {}).label || Aios.lastRoute.model || "") + (Aios.lastRoute.mode === "CLOUD" ? ", online" : ""); on: Aios.lastRoute.mode === "CLOUD" }
             Chip { visible: !Modes.aiOn; icon: "power"; text: Modes.game ? "Game mode is on · end it" : "AI is off · turn on"; on: true; clickable: true; onClicked: Modes.game ? Modes.toggleGame() : Modes.toggleAi() }
-            Chip { icon: "layers"; text: Aios.memoryObjects + " memories" }
-            Chip { visible: !Aios.netOnline; icon: "wifi-off"; text: "offline · local only" }
-            Chip { icon: Aios.budgetMode === "UNRESTRICTED" ? "cloud" : "lock"; text: Aios.budgetMode === "ZERO_COST" ? "₹0 · local only" : Aios.budgetMode; on: Aios.budgetMode !== "ZERO_COST" }
-            Chip { visible: !!Aios.lastMeta.context_tokens; icon: "info"; text: (Aios.lastMeta.context_tokens || 0) + " ctx tok · " + (Aios.lastMeta.retrieved || 0) + " recalled" }
-            Chip { icon: "brain"; text: "Deep thinking"; on: Aios.thinking; clickable: true; onClicked: Aios.setThinking(!Aios.thinking) }
-            Chip { visible: Aios.loadedModel !== ""; icon: "gpu"; text: "free VRAM"; clickable: true; onClicked: Aios.unload() }
+            Chip { visible: Aios.memoryObjects > 0; icon: "brain"; text: Aios.memoryObjects + (Aios.memoryObjects === 1 ? " thing remembered" : " things remembered") }
+            Chip { visible: !Aios.netOnline; icon: "wifi-off"; text: "No internet, and none needed" }
+            Chip { icon: win.stays ? "lock" : "cloud"; text: win.stays ? "Stays on this PC" : Aios.budgetMode === "FREE_ONLINE" ? "May use free online models" : Aios.budgetMode === "APPROVAL" ? "Asks before going online" : "May use online models"; clickable: true; onClicked: { Shell.settingsSection = "AI"; Shell.open("settings") } }
+            Chip { icon: "pulse"; text: "Deep thinking"; on: Aios.thinking; clickable: true; onClicked: Aios.setThinking(!Aios.thinking) }
+            Chip { visible: Aios.loadedModel !== ""; icon: "gpu"; text: "Free the graphics card"; clickable: true; onClicked: Aios.unload() }
         }
 
         // ── messages ──
@@ -197,15 +197,45 @@ OverlayWindow {
             onCountChanged: positionViewAtEnd()
             Connections { target: Aios; function onStreamingChanged() { list.positionViewAtEnd() } }
             header: Item {
-                width: list.width; height: Aios.messages.count ? 0 : 140
+                width: list.width; height: Aios.messages.count ? 0 : hello.height + 40
                 visible: Aios.messages.count === 0
                 Column {
-                    anchors.centerIn: parent; spacing: 6
-                    Icon { name: "sparkle"; size: 28; color: Theme.alpha(Theme.accent, 0.5); anchors.horizontalCenter: parent.horizontalCenter }
-                    Text { text: "Ask anything, or control the PC"; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontMd; anchors.horizontalCenter: parent.horizontalCenter }
-                    Text { text: "Start with  !  to run a command  —  e.g.  ! open firefox"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; anchors.horizontalCenter: parent.horizontalCenter }
-                    Text { text: "Attach files or a screenshot, or paste and drop them in"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; anchors.horizontalCenter: parent.horizontalCenter }
-                    Text { text: "Nothing leaves this machine in ₹0 mode."; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; anchors.horizontalCenter: parent.horizontalCenter }
+                    id: hello
+                    y: 26; width: parent.width; spacing: 8
+                    Text { text: "What can I do for you?"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontTitle; font.weight: Font.Bold; font.letterSpacing: -0.3 }
+                    Text {
+                        width: parent.width; bottomPadding: 10; wrapMode: Text.Wrap; lineHeight: 1.25
+                        text: win.stays ? "It runs on this PC and works offline. Pick an example, or drop in a picture, a video or a document." : "Pick an example, or drop in a picture, a video or a document."
+                        color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontMd
+                    }
+                    Repeater {
+                        // a click writes it into the field, so nothing starts by accident
+                        model: [
+                            { icon: "pulse",  t: "Why is my PC slow right now?",              what: "Checks the PC, then answers" },
+                            { icon: "bolt",   t: "! make a folder called Trips on the desktop", what: "Does it, and asks before anything risky" },
+                            { icon: "image",  t: "Make a picture of a red fox in the snow",   what: "Drawn on this PC" },
+                            { icon: "edit",   t: "Write a short email asking for a day off",  what: "Writes a draft" },
+                        ]
+                        Rectangle {
+                            id: ex
+                            required property var modelData
+                            width: hello.width; height: 58; radius: 16
+                            color: Theme.alpha(Theme.text, exMa.containsMouse ? 0.09 : 0.045)
+                            Behavior on color { ColorAnimation { duration: Theme.fast } }
+                            Rectangle {
+                                x: 12; anchors.verticalCenter: parent.verticalCenter
+                                width: 34; height: 34; radius: 10; color: Theme.alpha(Theme.accent, 0.14)
+                                Icon { anchors.centerIn: parent; name: ex.modelData.icon; size: 17; color: Theme.accent }
+                            }
+                            Column {
+                                anchors { left: parent.left; leftMargin: 59; right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                                spacing: 1
+                                Text { width: parent.width; elide: Text.ElideRight; text: ex.modelData.t.replace(/^! m/, "M"); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontMd; font.weight: Font.Medium }
+                                Text { width: parent.width; elide: Text.ElideRight; text: ex.modelData.what; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs }
+                            }
+                            MouseArea { id: exMa; anchors.fill: parent; hoverEnabled: true; onClicked: { input.text = ex.modelData.t; input.cursorPosition = input.length; input.forceActiveFocus() } }
+                        }
+                    }
                 }
             }
             delegate: Item {
@@ -320,7 +350,7 @@ OverlayWindow {
                     anchors.right: isUser ? parent.right : undefined
                     anchors.left: isUser ? undefined : parent.left
                     text: model.meta || ""
-                    color: Theme.muted; font.family: Theme.fontMono; font.pixelSize: 10
+                    color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
                     elide: Text.ElideMiddle; width: Math.min(implicitWidth, list.width * 0.86)
                 }
             }
@@ -467,7 +497,7 @@ OverlayWindow {
                     onCursorRectangleChanged: inputFlick.follow(cursorRectangle)
                     Text {
                         visible: !input.text
-                        text: card.reading ? "Reading attachments…" : card.attachments.length ? "Ask about the attachment…" : "Message  ·  ! to control PC"
+                        text: card.reading ? "Reading…" : card.attachments.length ? "Ask about it" : "Ask, or say what to do"
                         color: Theme.muted; font: input.font
                     }
                     function submit() {

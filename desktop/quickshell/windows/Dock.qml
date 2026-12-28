@@ -171,30 +171,19 @@ PanelWindow {
                     readonly property bool isActive: modelData.running.some(t => t.activated)
                     width: dock.iconSize; height: dock.iconSize
 
-                    Image {
+                    AppIcon {
                         id: img
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
-                        width: slot.hov ? dock.iconSize * 1.28 : dock.iconSize
-                        height: width
+                        size: slot.hov ? Math.round(dock.iconSize * 1.22) : dock.iconSize
+                        fill: 0.8
                         anchors.bottomMargin: slot.hov ? 6 : 0
-                        source: slot.modelData.entry && slot.modelData.entry.icon ? Quickshell.iconPath(slot.modelData.entry.icon, true)
-                              : Quickshell.iconPath(slot.modelData.appId, true)
-                        sourceSize: Qt.size(128, 128)
-                        smooth: true; mipmap: true
-                        opacity: slot.isRunning || slot.modelData.pinned ? 1 : 0.9
+                        icon: slot.modelData.entry && slot.modelData.entry.icon ? slot.modelData.entry.icon : slot.modelData.appId
+                        name: slot.modelData.entry ? slot.modelData.entry.name : slot.modelData.appId
                         scale: ma.pressed ? 0.9 : 1
-                        Behavior on width { NumberAnimation { duration: Theme.normal; easing.type: Theme.easePop; easing.overshoot: Theme.popOvershoot } }
+                        Behavior on size { NumberAnimation { duration: Theme.normal; easing.type: Theme.easePop; easing.overshoot: Theme.popOvershoot } }
                         Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.normal; easing.type: Theme.easePop; easing.overshoot: Theme.popOvershoot } }
                         Behavior on scale { NumberAnimation { duration: Theme.fast } }
-                    }
-
-                    // placeholder when no icon exists
-                    Rectangle {
-                        visible: img.source == "" || img.status === Image.Error
-                        anchors.fill: img; radius: width * 0.24
-                        color: Theme.surface3; border.width: 1; border.color: Theme.borderStrong
-                        Text { anchors.centerIn: parent; text: (slot.modelData.entry ? slot.modelData.entry.name : slot.modelData.appId).slice(0, 1).toUpperCase(); color: Theme.text; font.family: Theme.font; font.pixelSize: parent.width * 0.42; font.weight: Font.Bold }
                     }
 
                     // running indicator
@@ -260,12 +249,11 @@ PanelWindow {
                 width: dock.iconSize; height: dock.iconSize
                 Rectangle {
                     anchors.centerIn: parent
-                    width: dock.iconSize * (lma.containsMouse ? 1.05 : 0.9); height: width; radius: width * 0.28
-                    color: Shell.overlay === "launcher" ? Theme.accent : Theme.alpha(Theme.text, 0.08)
-                    border.width: 1; border.color: Theme.border
+                    width: dock.iconSize * (lma.containsMouse ? 1.08 : 1); height: width; radius: width * 0.3
+                    color: Shell.overlay === "launcher" ? Theme.accent : Theme.alpha(Theme.text, 0.07)
                     Behavior on width { NumberAnimation { duration: Theme.fast } }
                     Behavior on color { ColorAnimation { duration: Theme.fast } }
-                    Icon { anchors.centerIn: parent; name: "grid"; size: parent.width * 0.5; color: Shell.overlay === "launcher" ? Theme.onAccent : Theme.text }
+                    Icon { anchors.centerIn: parent; name: "grid"; size: Math.round(dock.iconSize * 0.46); color: Shell.overlay === "launcher" ? Theme.onAccent : Theme.text }
                 }
                 MouseArea { id: lma; anchors.fill: parent; hoverEnabled: true; onClicked: Shell.toggle("launcher") }
             }

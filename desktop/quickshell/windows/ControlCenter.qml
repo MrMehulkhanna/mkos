@@ -51,9 +51,9 @@ OverlayWindow {
             signal more()
             width: (col.width - 10) / 2; height: 68
             radius: Theme.radiusLg
-            color: on ? Theme.accent : Theme.alpha(Theme.text, 0.06)
-            border.width: 1; border.color: on ? "transparent" : Theme.border
+            color: on ? Theme.accent : tileHover.hovered ? Theme.alpha(Theme.text, 0.1) : Theme.alpha(Theme.text, 0.06)
             Behavior on color { ColorAnimation { duration: Theme.normal } }
+            HoverHandler { id: tileHover }
             Row {
                 anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                 spacing: 10
@@ -67,7 +67,7 @@ OverlayWindow {
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
-                    Text { text: parent.parent.parent.title; color: parent.parent.parent.on ? Theme.onAccent : Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
+                    Text { text: parent.parent.parent.title; color: parent.parent.parent.on ? Theme.onAccent : Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold }
                     Text { text: parent.parent.parent.subtitle; color: parent.parent.parent.on ? Theme.alpha(Theme.onAccent, 0.75) : Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; elide: Text.ElideRight; width: 110 }
                 }
             }
@@ -79,22 +79,26 @@ OverlayWindow {
             MouseArea { anchors.fill: parent; z: -1; onClicked: parent.more() }
         }
 
-        component Pill: Rectangle {
+        // one switch of the grid: they all have the same size, and the ones that are on carry the accent
+        component Switch: Rectangle {
+            id: sw
             property string icon: "moon"
             property string label: ""
             property bool on: false
-            property color onColor: Theme.accent
             signal clicked()
-            height: 34; width: pr.width + 22; radius: 17
-            color: on ? onColor : pma.containsMouse ? Theme.hover : Theme.alpha(Theme.text, 0.06)
-            border.width: 1; border.color: on ? "transparent" : Theme.border
+            width: (col.width - 16) / 3; height: 66; radius: Theme.radiusLg
+            color: on ? Theme.alpha(Theme.accent, swMa.containsMouse ? 0.3 : 0.22) : Theme.alpha(Theme.text, swMa.containsMouse ? 0.1 : 0.05)
+            scale: swMa.pressed ? 0.97 : 1
             Behavior on color { ColorAnimation { duration: Theme.fast } }
-            Row {
-                id: pr; anchors.centerIn: parent; spacing: 6
-                Icon { name: parent.parent.icon; size: 14; color: parent.parent.on ? Theme.onAccent : Theme.text2; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: parent.parent.label; color: parent.parent.on ? Theme.onAccent : Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+            Behavior on scale { NumberAnimation { duration: Theme.fast } }
+            Icon { x: 13; y: 12; name: sw.icon; size: 18; color: sw.on ? Theme.accent : Theme.text2 }
+            Rectangle { anchors { right: parent.right; top: parent.top; margins: 14 } width: 7; height: 7; radius: 3.5; color: Theme.accent; visible: sw.on }
+            Text {
+                anchors { left: parent.left; leftMargin: 13; right: parent.right; rightMargin: 6; bottom: parent.bottom; bottomMargin: 10 }
+                text: sw.label; elide: Text.ElideRight
+                color: sw.on ? Theme.text : Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
             }
-            MouseArea { id: pma; anchors.fill: parent; hoverEnabled: true; onClicked: parent.clicked() }
+            MouseArea { id: swMa; anchors.fill: parent; hoverEnabled: true; onClicked: sw.clicked() }
         }
 
         Column {
@@ -119,32 +123,40 @@ OverlayWindow {
                 }
             }
 
-            // ── quick pills ──
-            Flow {
-                width: parent.width; spacing: 8
-                Pill { icon: Notifs.dnd ? "bell-off" : "moon"; label: "Do Not Disturb"; on: Notifs.dnd; onClicked: Notifs.toggleDnd() }
-                Pill {
-                    icon: Power.profile === "performance" ? "bolt" : Power.profile === "power-saver" ? "leaf" : "gauge"
-                    label: Power.profile === "performance" ? "Performance" : Power.profile === "power-saver" ? "Power saver" : "Balanced"
-                    on: Power.profile === "performance"; onColor: Theme.purple
-                    onClicked: Power.setProfile(Power.profiles[(Power.profiles.indexOf(Power.profile) + 1) % Power.profiles.length])
+            // ── switches ──
+            Grid {
+                columns: 3; spacing: 8
+                Switch { icon: Notifs.dnd ? "bell-off" : "bell"; label: "Do Not Disturb"; on: Notifs.dnd; onClicked: Notifs.toggleDnd() }
+                Switch { icon: "eye"; label: "Eye Comfort"; on: EyeComfort.enabled; onClicked: EyeComfort.toggle() }
+                Switch { icon: "leaf"; label: "Battery saver"; on: Modes.saver; onClicked: Modes.toggleSaver() }
+                Switch { icon: "gamepad"; label: "Game mode"; on: Modes.game; onClicked: Modes.toggleGame() }
+                Switch { icon: "sparkle"; label: "Assistant"; on: Modes.aiOn; onClicked: Modes.toggleAi() }
+                Switch { visible: Pad.here; icon: "touchpad"; label: "Control pad"; on: Pad.on; onClicked: { Shell.closeAll(); Pad.toggle() } }
+                Switch { visible: !Pad.here; icon: "lock"; label: "Lock"; onClicked: { Power.lock(); Shell.closeAll() } }
+            }
+            Rectangle {                                                   // how hard the PC works
+                width: parent.width; height: 38; radius: 19; color: Theme.alpha(Theme.text, 0.05)
+                Row {
+                    anchors { fill: parent; margins: 4 }
+                    Repeater {
+                        model: [["power-saver", "Quiet"], ["balanced", "Balanced"], ["performance", "Performance"]]
+                        Rectangle {
+                            required property var modelData
+                            readonly property bool on: Power.profile === modelData[0]
+                            width: parent.width / 3; height: 30; radius: 15
+                            color: on ? Theme.alpha(Theme.text, 0.14) : prMa.containsMouse ? Theme.hover : "transparent"
+                            Behavior on color { ColorAnimation { duration: Theme.fast } }
+                            Text { anchors.centerIn: parent; text: modelData[1]; color: parent.on ? Theme.text : Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: parent.on ? Font.DemiBold : Font.Medium }
+                            MouseArea { id: prMa; anchors.fill: parent; hoverEnabled: true; onClicked: Power.setProfile(modelData[0]) }
+                        }
+                    }
                 }
-                Pill {
-                    icon: "layers"; label: Settings.profile; on: Settings.profile !== "Normal"; onColor: Theme.accent
-                    onClicked: { const p = ["Normal", "Development", "Cyber Lab", "Presentation"]; Settings.profile = p[(p.indexOf(Settings.profile) + 1) % p.length] }
-                }
-                Pill { icon: EyeComfort.enabled ? "eye-off" : "eye"; label: "Eye Comfort"; on: EyeComfort.enabled; onClicked: EyeComfort.toggle() }
-                Pill { icon: "sparkle"; label: Modes.aiOn ? "AI on" : "AI off"; on: Modes.aiOn; onClicked: Modes.toggleAi() }
-                Pill { icon: "gamepad"; label: "Game mode"; on: Modes.game; onColor: Theme.purple; onClicked: Modes.toggleGame() }
-                Pill { icon: "leaf"; label: "Battery saver"; on: Modes.saver; onColor: Theme.green; onClicked: Modes.toggleSaver() }
-                Pill { visible: Pad.here; icon: "touchpad"; label: "Control pad"; on: Pad.on; onClicked: { Shell.closeAll(); Pad.toggle() } }
-                Pill { icon: "lock"; label: "Lock"; onClicked: { Power.lock(); Shell.closeAll() } }
             }
 
             // ── sliders ──
             Rectangle {
                 width: parent.width; height: sl.implicitHeight + 20; radius: Theme.radiusLg
-                color: Theme.alpha(Theme.text, 0.05); border.width: 1; border.color: Theme.border
+                color: Theme.alpha(Theme.text, 0.05)
                 Column {
                     id: sl
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
@@ -166,19 +178,21 @@ OverlayWindow {
                     Slider {
                         width: parent.width; icon: "mic"
                         value: Audio.micMuted ? 0 : Audio.micVolume
-                        fillColor: Audio.micMuted ? Theme.muted : Theme.green
+                        fillColor: Audio.micMuted ? Theme.muted : Theme.accent
                         onMoved: v => Audio.setMicVolume(v)
                         onIconClicked: Audio.toggleMicMute()
                     }
                     Slider {
-                        width: parent.width; icon: EyeComfort.enabled ? "eye-off" : "eye"
+                        visible: EyeComfort.enabled                         // how warm; only of use while it is on
+                        width: parent.width; icon: "eye"; valueText: "warm"
                         value: EyeComfort.intensity
-                        fillColor: EyeComfort.enabled ? Theme.yellow : Theme.muted
+                        fillColor: Theme.yellow
                         onMoved: v => EyeComfort.intensity = v
                         onIconClicked: EyeComfort.toggle()
                     }
                     Text {
-                        text: Audio.sinkName
+                        visible: text !== ""
+                        text: Audio.sinkName ? "Sound plays on " + Audio.sinkName : ""
                         color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
                         elide: Text.ElideRight; width: parent.width; leftPadding: 28
                     }
@@ -189,7 +203,7 @@ OverlayWindow {
             Rectangle {
                 visible: !!win.player
                 width: parent.width; height: 74; radius: Theme.radiusLg
-                color: Theme.alpha(Theme.text, 0.05); border.width: 1; border.color: Theme.border
+                color: Theme.alpha(Theme.text, 0.05)
                 Row {
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
                     spacing: 12
@@ -226,7 +240,7 @@ OverlayWindow {
                 Rectangle {
                     visible: win.bat && win.bat.isLaptopBattery
                     width: (col.width - 10) / 2; height: 56; radius: Theme.radiusLg
-                    color: Theme.alpha(Theme.text, 0.05); border.width: 1; border.color: Theme.border
+                    color: Theme.alpha(Theme.text, 0.05)
                     Row {
                         anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                         spacing: 10
@@ -243,7 +257,7 @@ OverlayWindow {
                 }
                 Rectangle {
                     width: (col.width - 10) / 2; height: 56; radius: Theme.radiusLg
-                    color: aiMa.containsMouse ? Theme.hover : Theme.alpha(Theme.text, 0.05); border.width: 1; border.color: Theme.border
+                    color: aiMa.containsMouse ? Theme.alpha(Theme.text, 0.09) : Theme.alpha(Theme.text, 0.05)
                     Behavior on color { ColorAnimation { duration: Theme.fast } }
                     Row {
                         anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
@@ -252,47 +266,47 @@ OverlayWindow {
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
                             Text { text: Aios.selectedInfo ? Aios.selectedInfo.label : "Assistant"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
-                            Text { text: !Aios.online ? "offline" : Aios.loadedModel ? "loaded · " + Aios.budgetMode : "idle · " + Aios.budgetMode; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs }
+                            Text { text: !Modes.aiOn ? "Off" : !Aios.online ? "Starting…" : Aios.loadedModel ? "In use now" : "Ready when you ask"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs }
                         }
                     }
                     MouseArea { id: aiMa; anchors.fill: parent; hoverEnabled: true; onClicked: Shell.open("ai") }
                 }
             }
 
-            // ── power row ──
-            Row {
-                width: parent.width
-                spacing: 6
-                Repeater {
-                    model: [
-                        { id: "suspend",  icon: "moon",    label: "Sleep",   fn: () => Power.suspend() },
-                        { id: "logout",   icon: "user",    label: "Log out", fn: () => Power.logout() },
-                        { id: "reboot",   icon: "refresh", label: "Restart", fn: () => Power.reboot() },
-                        { id: "poweroff", icon: "power",   label: "Off",     fn: () => Power.poweroff() },
-                    ]
-                    Rectangle {
-                        required property var modelData
-                        readonly property bool arming: win.confirmAction === modelData.id
-                        width: (col.width - 18) / 4; height: 40; radius: Theme.radiusMd
-                        color: arming ? Theme.red : pwMa.containsMouse ? Theme.hover : Theme.alpha(Theme.text, 0.05)
-                        border.width: 1; border.color: arming ? "transparent" : Theme.border
-                        Behavior on color { ColorAnimation { duration: Theme.fast } }
-                        Row {
-                            anchors.centerIn: parent; spacing: 6
-                            Icon { name: modelData.icon; size: 14; color: arming ? Theme.bg : Theme.text2; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: arming ? "Sure?" : modelData.label; color: arming ? Theme.bg : Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+            // ── the end of the day: quiet until pointed at, and a second click to be sure ──
+            Item {
+                width: parent.width; height: 34
+                Row {
+                    spacing: 2
+                    Repeater {
+                        model: [
+                            { id: "suspend",  icon: "moon",    label: "Sleep",   fn: () => Power.suspend() },
+                            { id: "logout",   icon: "user",    label: "Log out", fn: () => Power.logout() },
+                            { id: "reboot",   icon: "refresh", label: "Restart", fn: () => Power.reboot() },
+                            { id: "poweroff", icon: "power",   label: "Off",     fn: () => Power.poweroff() },
+                        ]
+                        Rectangle {
+                            required property var modelData
+                            readonly property bool arming: win.confirmAction === modelData.id
+                            width: pwRow.width + 18; height: 34; radius: 12
+                            color: arming ? Theme.red : pwMa.containsMouse ? Theme.hover : "transparent"
+                            Behavior on color { ColorAnimation { duration: Theme.fast } }
+                            Row {
+                                id: pwRow
+                                anchors.centerIn: parent; spacing: 6
+                                Icon { name: modelData.icon; size: 14; color: arming ? Theme.bg : Theme.text2; anchors.verticalCenter: parent.verticalCenter }
+                                Text { text: arming ? "Sure?" : modelData.label; color: arming ? Theme.bg : Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
+                            }
+                            MouseArea { id: pwMa; anchors.fill: parent; hoverEnabled: true; onClicked: win.power(modelData.id, modelData.fn) }
                         }
-                        MouseArea { id: pwMa; anchors.fill: parent; hoverEnabled: true; onClicked: win.power(modelData.id, modelData.fn) }
                     }
                 }
-            }
-
-            // ── footer ──
-            Row {
-                width: parent.width
-                Text { text: "Settings"; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontXs; anchors.verticalCenter: parent.verticalCenter; visible: false }
-                Item { width: parent.width - gearBtn.width; height: 1 }
-                IconButton { id: gearBtn; icon: "gear"; label: "Settings"; onClicked: { Shell.closeAll(); Shell.open("settings") } }
+                Row {
+                    anchors.right: parent.right; spacing: 2
+                    IconButton { visible: Settings.profile !== "Normal"; implicitHeight: 34; icon: "layers"; iconSize: 16; onClicked: { Shell.settingsSection = "Profiles"; Shell.open("settings") } }
+                    IconButton { visible: Pad.here; implicitHeight: 34; implicitWidth: 34; radius: 12; icon: "lock"; iconSize: 16; onClicked: { Power.lock(); Shell.closeAll() } }
+                    IconButton { implicitHeight: 34; implicitWidth: 34; radius: 12; icon: "gear"; iconSize: 16; onClicked: { Shell.closeAll(); Shell.open("settings") } }
+                }
             }
         }
     }

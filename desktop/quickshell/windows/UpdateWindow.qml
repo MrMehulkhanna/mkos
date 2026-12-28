@@ -21,13 +21,14 @@ OverlayWindow {
     Glass {
         anchors.centerIn: parent
         width: 680
-        height: Math.min(parent.height - 80, 560)
+        height: Math.min(parent.height - 80, panel.implicitHeight + 52)
         radius: Theme.radiusXl
+        color: Theme.glassStrong
         elevation: 3
 
         Column {
-            anchors.fill: parent
-            anchors.margins: 26
+            id: panel
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 26 }
             spacing: Theme.spaceMd
 
             // ── header ─────────────────────────────────────────────────
@@ -37,15 +38,15 @@ OverlayWindow {
                     anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
                     Text {
-                        text: "System update"
+                        text: "Update"
                         color: Theme.text
-                        font.family: Theme.font; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold
+                        font.family: Theme.font; font.pixelSize: Theme.fontTitle; font.weight: Font.Bold
                     }
                     Text {
                         text: Updates.running ? Updates.phase
-                            : Updates.failed ? "something went wrong — the log is below"
-                            : Updates.finished ? "up to date"
-                            : "Pulls the desktop, tools and system packages from the repository."
+                            : Updates.failed ? "Something went wrong. The steps below say what"
+                            : Updates.finished ? "Everything is up to date"
+                            : "The desktop, its tools and the system, in one go."
                         color: Updates.failed ? Theme.red : (Updates.running ? Theme.accent : Theme.muted)
                         font.family: Theme.font; font.pixelSize: Theme.fontSm
                         elide: Text.ElideRight
@@ -92,12 +93,12 @@ OverlayWindow {
                             anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                             spacing: Theme.spaceSm
                             Text {
-                                text: "Repository"
+                                text: "MKOS"
                                 color: Theme.text
                                 font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold
                             }
                             Text {
-                                text: Updates.currentCommit ? ("commit " + Updates.currentCommit) : ""
+                                text: Updates.currentCommit ? ("version " + Updates.currentCommit) : ""
                                 color: Theme.muted
                                 font.family: Theme.fontMono; font.pixelSize: Theme.fontXs
                                 anchors.verticalCenter: parent.verticalCenter
@@ -105,8 +106,8 @@ OverlayWindow {
                         }
                         Text {
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                            text: Updates.checking ? "Checking repository…"
-                                : (Updates.upToDate ? "✓ Up to date" : ("⟳ " + Updates.incomingCommits.length + " new commit(s) available (" + Updates.latestCommit + ")"))
+                            text: Updates.checking ? "Looking for updates…"
+                                : (Updates.upToDate ? "Up to date" : (Updates.incomingCommits.length + (Updates.incomingCommits.length === 1 ? " change is ready" : " changes are ready")))
                             color: Updates.upToDate ? Theme.green : Theme.accent
                             font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
                         }
@@ -175,7 +176,7 @@ OverlayWindow {
             // ── log ────────────────────────────────────────────────────
             Rectangle {
                 width: parent.width
-                height: 210
+                height: 230
                 radius: Theme.radiusLg
                 color: Theme.alpha(Theme.bg, 0.65)
                 border.width: 1; border.color: Theme.border
@@ -204,7 +205,7 @@ OverlayWindow {
                 Text {
                     anchors.centerIn: parent
                     visible: Updates.lines.length === 0
-                    text: Updates.running ? "starting…" : "nothing yet"
+                    text: Updates.running ? "Starting…" : "Each step of an update appears here"
                     color: Theme.muted
                     font.family: Theme.font; font.pixelSize: Theme.fontSm
                 }
@@ -238,7 +239,7 @@ OverlayWindow {
                 }
                 Text {
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    text: "no password needed · runs mkos-update"
+                    text: "No password needed, and never a forced restart"
                     color: Theme.muted
                     font.family: Theme.font; font.pixelSize: Theme.fontXs
                 }

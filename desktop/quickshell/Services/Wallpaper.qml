@@ -55,6 +55,8 @@ Singleton {
     // dark text on it. A grey one has none: then the profile's colour is used.
     readonly property bool wantsAccent: Settings.ready && Settings.accent === "wallpaper"
     readonly property string face: !isLive ? current : sceneOf(live) ? live : ((videos.find(v => v.path === live) || {}).thumb || "")
+    // a still picture of whatever is on the screen now
+    readonly property string picture: !isLive ? current : ((videos.find(v => v.path === live) || {}).thumb || "")
     ColorQuantizer {
         id: quant
         depth: 4; rescaleSize: 64

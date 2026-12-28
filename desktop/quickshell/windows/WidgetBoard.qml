@@ -93,7 +93,7 @@ OverlayWindow {
                 spacing: 2
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: Qt.formatDateTime(clock.date, Settings.clock24h ? "HH:mm" : "h:mm")
+                    text: Settings.clock24h ? Qt.formatDateTime(clock.date, "HH:mm") : Qt.formatDateTime(clock.date, "h:mm AP").split(" ")[0]    // "h" alone counts to 24
                     color: Theme.text
                     font.family: Theme.font; font.pixelSize: 104; font.weight: Font.Bold
                     font.features: { "tnum": 1 }
@@ -418,7 +418,7 @@ OverlayWindow {
                     Text {
                         width: parent.width
                         elide: Text.ElideRight
-                        text: win.player ? (win.player.trackArtist || "") : "Start something in any MPRIS player"
+                        text: win.player ? (win.player.trackArtist || "") : "Play something, and its buttons appear here"
                         color: Theme.muted
                         font.family: Theme.font; font.pixelSize: Theme.fontSm
                     }
@@ -481,7 +481,7 @@ OverlayWindow {
                 Text {
                     width: parent.width
                     elide: Text.ElideRight
-                    text: win.kernel ? "Linux " + win.kernel : ""
+                    text: win.kernel ? "Linux " + win.kernel.replace(/-.*/, "") : ""
                     color: Theme.muted
                     font.family: Theme.fontMono; font.pixelSize: 10
                 }

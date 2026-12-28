@@ -11,7 +11,9 @@ import "root:/components"
 OverlayWindow {
     id: win
     name: "launcher"
-    onOpened: { input.text = Shell.launcherPrefill; Shell.launcherPrefill = ""; list.currentIndex = 0; input.forceActiveFocus() }
+    // Apps are found one by one while the desktop starts. Filling the tiles each time took 150 MB.
+    property bool wanted: false
+    onOpened: { wanted = true; input.text = Shell.launcherPrefill; Shell.launcherPrefill = ""; list.currentIndex = 0; input.forceActiveFocus() }
 
     readonly property var actions: [
         { name: "Settings",     hint: "Open shell settings",  icon: "gear",  run: () => Shell.open("settings") },
@@ -21,7 +23,7 @@ OverlayWindow {
         { name: "Touchpad tutorial", hint: "Volume, brightness and music on the touchpad", icon: "touchpad", run: () => Shell.open("padguide") },
         { name: "Game mode",    hint: Modes.game ? "On now, switch it off" : "No effects, no notifications", icon: "gamepad", run: () => Modes.toggleGame() },
         { name: "Battery saver", hint: Modes.saver ? "On now, switch it off" : "60 Hz, a still wallpaper, less power", icon: "leaf", run: () => Modes.toggleSaver() },
-        { name: "Lock screen",  hint: "hyprlock",             icon: "lock",  run: () => Power.lock() },
+        { name: "Lock screen",  hint: "Asks for your password",             icon: "lock",  run: () => Power.lock() },
         { name: "Suspend",      hint: "Sleep now",            icon: "moon",  run: () => Power.suspend(), confirm: true },
         { name: "Reboot",       hint: "Restart the computer", icon: "refresh", run: () => Power.reboot(), confirm: true },
         { name: "Power off",    hint: "Shut down",            icon: "power", run: () => Power.poweroff(), confirm: true },
@@ -119,17 +121,33 @@ OverlayWindow {
         }
     }
 
-    readonly property int room: Math.max(6, Math.floor((height * 0.8 - 80) / 44))      // rows that fit on the screen
+    readonly property int across: 6
+    readonly property bool tiles: mode === "search" && !query
+    readonly property int apps: results.filter(r => r.kind === "app").length
+    function step(dx, dy) {                 // over the tiles: apps in rows, the four places below them
+        let i = list.currentIndex
+        if (dx) i += dx
+        else if (dy > 0) i = i >= apps ? i : i + across < apps ? i + across : apps + Math.min(3, Math.floor(i % across / across * 4))
+        else i = i >= apps ? Math.max(0, apps - across + Math.round((i - apps) / 4 * across)) : i >= across ? i - across : i
+        list.currentIndex = Math.max(0, Math.min(results.length - 1, i))
+    }
+    readonly property int room: Math.max(6, Math.floor((height * 0.8 - 160) / 48))      // rows that fit on the screen
     readonly property string query: input.text.trim()
     readonly property string mode: query.startsWith(">") ? "control" : query.startsWith("?") ? "ask" : "search"
     readonly property var results: {
         const _rev = win._appRevision
-        if (mode !== "search") return []
+        if (mode !== "search" || !wanted) return []
         const q = query.toLowerCase()
         const apps = DesktopEntries.applications.values.filter(e => !e.noDisplay && e.name)
         let rows = []
         if (!q) {
-            rows = apps.slice().sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8).map(e => ({ kind: "app", entry: e, name: e.name, hint: e.genericName || e.comment || "" }))
+            // nothing typed: what you use, then what is in the dock, then MKOS's own apps, then the alphabet
+            const pins = Settings.dockFavorites.map(f => norm(f).replace(/\.desktop$/, ""))
+            const worth = e => { const id = norm(e.id).replace(/\.desktop$/, ""); return Shell.useOf(String(e.id).replace(/\.desktop$/, "")) * 1000 + (pins.includes(id) ? 100 - pins.indexOf(id) : 0) + (own.includes(id) ? 20 - own.indexOf(id) : 0) - (/settings|system/.test(norm(e.categories)) ? 1 : 0) }
+            const places = ["Control Center", "Overview", "Widgets", "Settings"], own = ["mkos-assistant", "mkos-wallpapers", "mkos-tasks", "mkos-update", "mkos-share"]
+            return apps.filter(e => Home.picking || !places.includes(e.name)).map(e => ({ w: worth(e), e })).sort((a, b) => b.w - a.w || a.e.name.localeCompare(b.e.name)).slice(0, across * 2)
+                .map(x => ({ kind: "app", entry: x.e, name: x.e.name, hint: "" }))
+                .concat(Home.picking ? [] : places.map(n => { const a = actions.find(x => x.name === n); return { kind: "action", action: a, name: a.name, hint: a.hint } }))
         } else {
             const scored = apps.map(e => ({ s: score(e, q), e })).filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.e.name.localeCompare(b.e.name))
             const hits = scored.slice(0, 7).map(x => ({ s: x.s, row: { kind: "app", entry: x.e, name: x.e.name, hint: x.e.genericName || x.e.comment || "" } }))
@@ -139,12 +157,16 @@ OverlayWindow {
             if (filesFor === query)
                 for (const f of files.slice(0, Math.max(0, Math.min(none ? 6 : 3, room - 4 - rows.length))))
                     rows.push({ kind: "file", path: f.path, dir: f.dir, name: f.path.split("/").pop(), hint: f.path.replace(/\/[^/]*$/, "").replace(Quickshell.env("HOME"), "~") })
-            rows.push({ kind: "web", name: "Search Google: " + query, hint: "Open in browser" })
+            rows.push({ kind: "web", name: "Search the web: " + query, hint: "Google, in your browser" })
             // nothing by that name: it may be a command
-            if (none) rows.push({ kind: "run", name: "Run: " + query, hint: "Execute in terminal / background", cmd: query })
-            rows.push({ kind: "ask", name: "Ask AI: " + query, hint: "Send to " + (Aios.selectedInfo ? Aios.selectedInfo.label : "the assistant") })
-            rows.push({ kind: "control", name: "Control PC: " + query, hint: "Run through the permission gate" })
+            if (none) rows.push({ kind: "run", name: "Run: " + query, hint: "As a command", cmd: query })
+            rows.push({ kind: "ask", name: "Ask: " + query, hint: "Send to " + (Aios.selectedInfo ? Aios.selectedInfo.label : "the assistant") })
+            rows.push({ kind: "control", name: "Do it: " + query, hint: "The assistant does it on this PC, and asks before anything risky" })
         }
+        // by kind, the best match and its kind first
+        const kind = r => r.kind === "app" ? "Apps" : r.kind === "file" ? "Files" : r.kind === "action" ? (r.hint === "Settings" ? "Settings" : /wallpaper/i.test(r.hint) ? "Wallpapers" : "Actions") : "More"
+        const order = [...new Set(rows.map(kind))]
+        rows = order.reduce((all, k) => all.concat(rows.filter(r => kind(r) === k).map((r, i) => Object.assign(r, { head: i ? "" : k }))), [])
         return rows
     }
 
@@ -194,9 +216,9 @@ OverlayWindow {
         elevation: 3
         id: card
         anchors.horizontalCenter: parent.horizontalCenter
-        y: parent.height * 0.18
+        y: parent.height * 0.16
         width: Math.min(640, parent.width - 80)
-        height: 64 + (list.count ? list.contentHeight + 16 : (win.mode !== "search" ? 56 : 0))
+        height: 64 + (win.tiles ? board.height + 28 : list.count ? list.contentHeight + 17 : win.mode !== "search" ? 64 : 0)
         radius: Theme.radiusXl
         color: Theme.glassStrong
         opacity: win.open ? 1 : 0
@@ -228,11 +250,13 @@ OverlayWindow {
                 Text {
                     anchors.fill: parent; verticalAlignment: Text.AlignVCenter
                     visible: !input.text
-                    text: Home.picking ? "Which app goes on the home screen?" : "Search anything  ·  > control PC  ·  ? ask AI"
+                    text: Home.picking ? "Which app goes on the home screen?" : "Search apps, files and settings"
                     color: Theme.muted; font: input.font
                 }
-                Keys.onDownPressed: list.currentIndex = Math.min(list.count - 1, list.currentIndex + 1)
-                Keys.onUpPressed: list.currentIndex = Math.max(0, list.currentIndex - 1)
+                Keys.onRightPressed: e => { if (win.tiles) win.step(1, 0); else e.accepted = false }
+                Keys.onLeftPressed: e => { if (win.tiles) win.step(-1, 0); else e.accepted = false }
+                Keys.onDownPressed: if (win.tiles) win.step(0, 1); else list.currentIndex = Math.min(list.count - 1, list.currentIndex + 1)
+                Keys.onUpPressed: if (win.tiles) win.step(0, -1); else list.currentIndex = Math.max(0, list.currentIndex - 1)
                 Keys.onReturnPressed: win.activate(list.currentIndex)
                 Keys.onEnterPressed: win.activate(list.currentIndex)
                 Keys.onTabPressed: list.currentIndex = (list.currentIndex + 1) % Math.max(1, list.count)
@@ -241,7 +265,7 @@ OverlayWindow {
             Text {
                 id: hintTxt
                 anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
-                text: win.mode === "control" ? "Enter ↵ run" : win.mode === "ask" ? "Enter ↵ ask" : ""
+                text: Home.picking ? "" : win.mode === "control" ? "Enter to do it" : win.mode === "ask" ? "Enter to ask" : win.query ? "" : ">  do     ?  ask"
                 color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs
             }
         }
@@ -260,10 +284,70 @@ OverlayWindow {
                 Icon { name: win.mode === "control" ? "terminal" : "sparkle"; size: 16; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
                 Text {
                     text: win.mode === "control"
-                        ? "The AI turns this into one command. Safe commands run; anything else asks you first."
-                        : "Sent to " + (Aios.selectedInfo ? Aios.selectedInfo.label : "the selected model") + " with relevant memory only."
+                        ? "The assistant does it on this PC, and asks before anything risky."
+                        : "Sent to " + (Aios.selectedInfo ? Aios.selectedInfo.label : "the selected model") + ", on this PC unless you chose an online one."
                     color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm
                     anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+        }
+
+        // ── nothing typed yet: your apps, and four places to go ──
+        Column {
+            id: board
+            visible: win.tiles
+            anchors { top: field.bottom; topMargin: 15; left: parent.left; leftMargin: 14; right: parent.right; rightMargin: 14 }
+            spacing: 14
+            Grid {
+                columns: win.across
+                Repeater {
+                    model: win.tiles ? win.results.slice(0, win.apps) : []
+                    Rectangle {
+                        id: tile
+                        required property var modelData
+                        required property int index
+                        readonly property bool on: index === list.currentIndex
+                        width: board.width / win.across; height: 100; radius: 18
+                        color: on ? Theme.alpha(Theme.accent, 0.16) : "transparent"
+                        AppIcon {
+                            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 11 }
+                            size: 52; name: tile.modelData.name; icon: tile.modelData.entry ? tile.modelData.entry.icon : ""
+                            scale: tileMa.pressed ? 0.93 : 1
+                            Behavior on scale { NumberAnimation { duration: Theme.fast } }
+                        }
+                        Text {
+                            anchors { left: parent.left; right: parent.right; margins: 7; bottom: parent.bottom; bottomMargin: 11 }
+                            text: tile.modelData.name; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
+                            color: tile.on ? Theme.text : Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
+                        }
+                        MouseArea {
+                            id: tileMa
+                            anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            onPositionChanged: list.currentIndex = tile.index       // not onEntered: the panel opening under a resting pointer chooses nothing
+                            onClicked: m => { if (m.button === Qt.LeftButton) win.activate(tile.index); else { Home.add("app", tile.modelData.entry.id); Shell.closeAll() } }
+                        }
+                    }
+                }
+            }
+            Row {
+                visible: !Home.picking
+                spacing: 8
+                Repeater {
+                    model: win.tiles ? win.results.slice(win.apps) : []
+                    Rectangle {
+                        id: place
+                        required property var modelData
+                        required property int index
+                        readonly property bool on: index + win.apps === list.currentIndex
+                        width: (board.width - 24) / 4; height: 42; radius: 14
+                        color: on ? Theme.alpha(Theme.accent, 0.2) : Theme.alpha(Theme.text, 0.05)
+                        Row {
+                            anchors.centerIn: parent; spacing: 9
+                            Icon { name: place.modelData.action ? place.modelData.action.icon : "grid"; size: 16; color: place.on ? Theme.accent : Theme.text2; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: place.modelData.name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                        MouseArea { anchors.fill: parent; hoverEnabled: true; onPositionChanged: list.currentIndex = place.index + win.apps; onClicked: win.activate(place.index + win.apps) }
+                    }
                 }
             }
         }
@@ -274,36 +358,41 @@ OverlayWindow {
             height: contentHeight
             model: win.results
             interactive: false
+            visible: !win.tiles
             clip: true
             highlightMoveDuration: Theme.fast
             delegate: Rectangle {
                 required property var modelData
                 required property int index
-                width: list.width; height: 44
-                radius: Theme.radiusMd
-                color: index === list.currentIndex ? Theme.alpha(Theme.accent, 0.18) : rowMa.containsMouse ? Theme.hover : "transparent"
-                Behavior on color { ColorAnimation { duration: Theme.fast } }
+                id: line
+                readonly property string head: modelData.head || ""
+                width: list.width; height: 48 + (head ? 26 : 0)
+                color: "transparent"
+                Text {
+                    visible: line.head !== ""
+                    x: 14; y: index ? 9 : 5
+                    text: line.head; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold
+                }
+                Rectangle {
+                    anchors.fill: hit; radius: 14
+                    color: index === list.currentIndex ? Theme.alpha(Theme.accent, 0.18) : rowMa.containsMouse ? Theme.hover : "transparent"
+                    Behavior on color { ColorAnimation { duration: Theme.fast } }
+                }
+                Item { id: hit; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 48 }
                 Row {
-                    anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                    spacing: 12
+                    anchors { left: parent.left; leftMargin: 10; verticalCenter: hit.verticalCenter }
+                    spacing: 13
                     Item {
-                        width: 26; height: 26; anchors.verticalCenter: parent.verticalCenter
-                        Image {
-                            anchors.fill: parent
-                            visible: modelData.kind === "app"
-                            source: modelData.kind === "app" ? Quickshell.iconPath(modelData.entry.icon, true) : ""
-                            sourceSize: Qt.size(64, 64); smooth: true
-                        }
+                        width: 34; height: 34; anchors.verticalCenter: parent.verticalCenter
+                        AppIcon { visible: modelData.kind === "app"; size: 34; name: modelData.name; icon: modelData.kind === "app" ? modelData.entry.icon : "" }
                         Rectangle {
-                            visible: modelData.kind === "app" && (parent.children[0].source == "" || parent.children[0].status === Image.Error)
-                            anchors.fill: parent; radius: 7; color: Theme.surface3; border.width: 1; border.color: Theme.borderStrong
-                            Text { anchors.centerIn: parent; text: modelData.name.slice(0, 1).toUpperCase(); color: Theme.text; font.family: Theme.font; font.pixelSize: 13; font.weight: Font.Bold }
-                        }
-                        Icon {
-                            anchors.centerIn: parent
                             visible: modelData.kind !== "app"
-                            name: modelData.kind === "ask" ? "sparkle" : modelData.kind === "control" ? "terminal" : modelData.kind === "web" ? "search" : modelData.kind === "file" ? (modelData.dir ? "folder" : "file") : modelData.kind === "run" ? "terminal" : (modelData.action ? modelData.action.icon : "grid")
-                            size: 18; color: modelData.kind === "app" ? Theme.text : Theme.accent
+                            anchors.fill: parent; radius: 10; color: Theme.alpha(Theme.accent, 0.14)
+                            Icon {
+                                anchors.centerIn: parent
+                                name: modelData.kind === "ask" ? "sparkle" : modelData.kind === "control" ? "bolt" : modelData.kind === "web" ? "search" : modelData.kind === "file" ? (modelData.dir ? "folder" : "file") : modelData.kind === "run" ? "terminal" : (modelData.action ? modelData.action.icon : "grid")
+                                size: 17; color: Theme.accent
+                            }
                         }
                     }
                     Column {
@@ -311,7 +400,7 @@ OverlayWindow {
                         spacing: 1
                         Text {
                             text: modelData.name
-                            color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.Medium
+                            color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontBody; font.weight: Font.Medium
                             elide: Text.ElideRight; width: list.width - 140
                         }
                         Text {
@@ -323,14 +412,14 @@ OverlayWindow {
                     }
                 }
                 Text {
-                    anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                    anchors { right: parent.right; rightMargin: 14; verticalCenter: hit.verticalCenter }
                     text: win.confirmIndex === index ? "Enter again to confirm" : rowMa.containsMouse && modelData.kind === "app" && !Home.picking ? "right-click: home screen" : index === list.currentIndex ? "↵" : ""
                     color: win.confirmIndex === index ? Theme.yellow : Theme.muted
                     font.family: Theme.font; font.pixelSize: Theme.fontXs
                 }
                 MouseArea {
                     id: rowMa
-                    anchors.fill: parent; hoverEnabled: true
+                    anchors.fill: hit; hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                     onEntered: list.currentIndex = index
                     onClicked: m => {

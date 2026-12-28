@@ -96,8 +96,22 @@ Singleton {
         "mkos-update": () => open("update"),
         "mkos-widgets": () => open("widgets"),
     })
+    // What you open most, and lately, comes first in the launcher. It stays in this PC's settings file.
+    function used(id) {
+        const all = Object.assign({}, Settings.appUse), now = Math.floor(Date.now() / 1000)
+        all[id] = [Math.min(500, (all[id] ? all[id][0] : 0) + 1), now]
+        const ids = Object.keys(all)
+        if (ids.length > 60) delete all[ids.reduce((a, b) => all[a][1] < all[b][1] ? a : b)]
+        Settings.appUse = all
+    }
+    function useOf(id) {                 // a week without it halves it
+        const u = Settings.appUse[id]
+        return u ? u[0] * Math.pow(0.5, (Date.now() / 1000 - u[1]) / 604800) : 0
+    }
     function start(entry) {
-        const own = ownApps[String(entry.id).replace(/\.desktop$/, "")]
+        const id = String(entry.id).replace(/\.desktop$/, "")
+        used(id)
+        const own = ownApps[id]
         if (own) own(); else entry.execute()
     }
     function launch(entry) {

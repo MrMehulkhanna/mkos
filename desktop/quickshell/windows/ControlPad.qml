@@ -116,12 +116,17 @@ PanelWindow {
             Behavior on border.color { ColorAnimation { duration: Theme.fast } }
             Item {
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 4 }
-                height: (parent.height - 8) * strip.level
+                height: (parent.height - 8) * strip.level; z: 1
                 clip: true
                 Behavior on height { enabled: !strip.held; NumberAnimation { duration: Theme.normal; easing.type: Theme.easeMove } }
                 Rectangle {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                     height: well.height - 8; radius: 18
+                    Text {                       // the same number once more, dark, where the colour has reached it
+                        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 12 }
+                        text: Math.round(strip.level * 100); color: Theme.onAccent
+                        font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.Bold; font.features: { "tnum": 1 }
+                    }
                     gradient: Gradient {
                         GradientStop { position: 0; color: Qt.lighter(Theme.accent, 1.2) }
                         GradientStop { position: 1; color: Theme.accent }
@@ -130,11 +135,11 @@ PanelWindow {
                     Behavior on opacity { NumberAnimation { duration: Theme.fast } }
                 }
             }
-            Icon { anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 20 } name: strip.icon; size: 22; color: strip.level > 0.16 ? Theme.onAccent : Theme.text }
+            Icon { z: 2; anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 20 } name: strip.icon; size: 22; color: strip.level > 0.16 ? Theme.onAccent : Theme.text }
             Text {
                 anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 16 }
                 text: Math.round(strip.level * 100)
-                color: strip.level > 0.91 ? Theme.onAccent : Theme.text
+                color: Theme.text
                 font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.Bold; font.features: { "tnum": 1 }
             }
         }

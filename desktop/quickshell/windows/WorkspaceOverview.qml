@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Widgets
 import Quickshell.Hyprland
 import "root:/Config"
 import "root:/Services"
@@ -130,6 +131,18 @@ OverlayWindow {
                         Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
                         Behavior on border.color { ColorAnimation { duration: Theme.fast } }
                         HoverHandler { id: tileHover }
+
+                        // your wallpaper, as on the screen itself, a little darker so the windows stand out
+                        ClippingRectangle {
+                            visible: !slot.modelData.fresh && Wallpaper.picture !== ""
+                            anchors { fill: parent; margins: parent.border.width }
+                            radius: parent.radius - 1; color: Theme.bg
+                            Image {
+                                anchors.fill: parent; opacity: 0.8
+                                source: Wallpaper.picture ? "file://" + Wallpaper.picture : ""
+                                fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize: Qt.size(480, 270)
+                            }
+                        }
 
                         // empty space: switch to this workspace
                         MouseArea {

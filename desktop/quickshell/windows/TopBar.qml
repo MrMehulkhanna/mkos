@@ -421,7 +421,7 @@ PanelWindow {
                         onRotationChanged: if (!aiChip.busy && rotation !== 0) rotation = 0
                     }
                     Text {
-                        text: !Aios.online ? "offline" : (Aios.loadedInfo ? Aios.loadedInfo.label : Aios.selectedLabel)
+                        text: !Modes.aiOn ? "Off" : !Aios.online ? "Starting" : (Aios.loadedInfo ? Aios.loadedInfo.label : Aios.selectedLabel)
                         color: Shell.overlay === "ai" ? Theme.onAccent : Theme.text
                         font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold
                         elide: Text.ElideRight
@@ -429,11 +429,11 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
-                        visible: Aios.online
+                        visible: Aios.online && (aiChip.cloud || Aios.loadedModel !== "")
                         height: 14; width: bt.width + 8; radius: 7
                         color: aiChip.cloud ? Theme.alpha(Theme.purple, 0.25) : Theme.alpha(Theme.green, 0.2)
                         anchors.verticalCenter: parent.verticalCenter
-                        Text { id: bt; anchors.centerIn: parent; text: aiChip.cloud ? "CLOUD" : Aios.loadedModel ? "LOCAL" : "IDLE"; color: aiChip.cloud ? Theme.purple : Aios.loadedModel ? Theme.green : Theme.muted; font.family: Theme.fontMono; font.pixelSize: 9; font.weight: Font.Bold }
+                        Text { id: bt; anchors.centerIn: parent; text: aiChip.cloud ? "online" : "on"; color: aiChip.cloud ? Theme.purple : Theme.green; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.Bold }
                     }
                 }
                 MouseArea {
