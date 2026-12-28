@@ -429,7 +429,7 @@ PanelWindow {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Rectangle {
-                        visible: Aios.online && (aiChip.cloud || Aios.loadedModel !== "")
+                        visible: Aios.online && Shell.overlay !== "ai" && (aiChip.cloud || Aios.loadedModel !== "")
                         height: 14; width: bt.width + 8; radius: 7
                         color: aiChip.cloud ? Theme.alpha(Theme.purple, 0.25) : Theme.alpha(Theme.green, 0.2)
                         anchors.verticalCenter: parent.verticalCenter
