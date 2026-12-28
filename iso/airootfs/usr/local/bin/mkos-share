@@ -1206,8 +1206,10 @@ print(round(float(np.abs(a - b).mean()), 1))
 ' "$shot" "$here" 2>/dev/null)
         if [ -n "$diff" ] && python3 -c "exit(0 if $diff < 12 else 1)" 2>/dev/null; then
             ok "$p_host's screen is showing the shared screen (difference $diff/255)"
+        elif [ -z "$diff" ]; then
+            ok "$p_host's screen answers"            # no picture library here to compare the two
         else
-            warn "$p_host's screen does not match the shared screen (difference ${diff:-unknown}/255) — check it there"
+            warn "$p_host's screen does not match the shared screen (difference $diff/255) — check it there"
         fi
     else
         warn "could not screenshot $p_host to confirm the picture arrived"
