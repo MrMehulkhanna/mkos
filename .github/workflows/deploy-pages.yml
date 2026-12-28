@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - "website/**"
+      - "desktop/wallpapers/**"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -36,6 +37,14 @@ jobs:
       - name: Copy website/ onto gh-pages
         run: |
           rsync -a --delete --exclude .git main/website/ site/
+          # the gallery offers the full-size files; they stay in one place in the repository
+          mkdir -p site/wallpapers/full
+          for t in site/assets/walls/*-s.webp; do
+            k=$(basename "$t" -s.webp)
+            for f in "main/desktop/wallpapers/mk-$k.jpg" "main/desktop/wallpapers/live/live-mk-$k.mp4"; do
+              [ ! -f "$f" ] || cp "$f" site/wallpapers/full/
+            done
+          done
           cd site
           git config user.name "MrMehulkhanna"
           git config user.email "mehulkhanna277@gmail.com"

@@ -29,12 +29,13 @@
 <header class="bar">
   <a class="logo" href="#top" aria-label="MKOS, top of the page"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M46 14A20 20 0 1 0 50 44M15 42V22L24 32L33 22V42M33 33L45 22M33 33L45 44"/><circle cx="48" cy="29" r="3.4"/></svg></a>
   <nav class="spaces" aria-label="Sections">
-    <a href="#top" data-t="Desktop">1</a><a href="#yours" data-t="Wallpapers">2</a><a href="#private" data-t="Private">3</a><a href="#battery" data-t="Battery">4</a><a href="#two" data-t="Two PCs">5</a><a href="#assistant" data-t="Assistant">6</a><a href="#install" data-t="Install">7</a>
+    <a href="#top" data-t="Desktop">1</a><a href="#yours" data-t="Wallpapers">2</a><a href="#private" data-t="Private">3</a><a href="#battery" data-t="Battery">4</a><a href="#two" data-t="Two PCs">5</a><a href="#touch" data-t="Touchpad">6</a><a href="#assistant" data-t="Assistant">7</a><a href="#install" data-t="Install">8</a>
   </nav>
   <span class="where" aria-hidden="true">Desktop</span>
   <span class="sp"></span>
   <button class="calm" type="button" aria-pressed="false" title="Less motion, lighter page">Calm</button>
   <a class="lnk" href="features/">Features</a>
+  <a class="lnk" href="wallpapers/">Wallpapers</a>
   <a class="lnk" href="try/">Try it</a>
   <a class="go" href="#get">Get MKOS</a>
 </header>
@@ -62,7 +63,7 @@
 
 <!-- 2 -->
 <section class="yours" id="yours">
-  <div class="yh"><h2>Pick a wallpaper. <em>The page follows.</em></h2><p>Ten of them are new, modelled and lit in 3D. Click any of them.</p></div>
+  <div class="yh"><h2>Pick a wallpaper. <em>The page follows.</em></h2><p>Every one is modelled and lit in 3D. Click any of them, or see all thirty full size and take them with you.</p><a class="btn alt" href="wallpapers/">Open the gallery</a></div>
   <div class="wall3d"><div class="plane"></div></div>
 </section>
 
@@ -76,7 +77,7 @@
   <div class="three">
     <p><b>The firewall is on from the start.</b> Nothing on café or campus Wi-Fi can reach in.</p>
     <p><b>SSH takes keys, never passwords.</b> Nobody can guess their way in.</p>
-    <p><b>It goes online when you do.</b> Updates, the weather, the clock and your browser. None of it reports to us.</p>
+    <p><b>It goes online for five things.</b> Updates, model downloads, the weather, the clock and your browser. None of it reports to us.</p>
   </div>
 </section>
 
@@ -107,11 +108,33 @@
 </section>
 
 <!-- 6 -->
+<section class="touch" id="touch">
+  <div class="uh"><h2>Your touchpad <em>does more than point.</em></h2><p>Slide along its left edge for volume, the right edge for brightness, the top to move through a song. Rest a finger in the corner and all of it turns into this.</p></div>
+  <div class="slab"><div class="keys2" aria-hidden="true"></div><div class="tp"><div id="tpad"></div></div></div>
+  <p class="tn">This one is wired to the page. Press play, then slide the sides.</p>
+</section>
+
+<!-- 7 -->
 <section class="assistant" id="assistant">
   <div class="ah"><h2>An assistant, if you want one. <em>It lives on your PC and works offline.</em></h2>
     <p>Give it a short task and it makes a plan, works through your apps and checks each step. Before it sends, buys or deletes anything, it asks. It's still learning, so look at the result. One tap in Control Center turns it off completely.</p>
     <p class="note">Settings looks at your graphics card and offers the model that fits it. One button downloads it.</p></div>
   <div class="frame"><div class="os-host" id="os-ai"></div></div>
+</section>
+
+<section class="fit" id="fit">
+  <div class="uh"><h2>What could yours run? <em>Set your PC and see.</em></h2><p>A model for each job, matched to your graphics card and memory. The table comes from the same rules MKOS uses.</p></div>
+  <div class="fitg"><form class="knobs" aria-label="Your PC"></form><div class="fita" aria-live="polite"><ol class="jobs"></ol><p class="huge"></p></div></div>
+  <dl class="facts"><div><dt>A 35-billion model, larger than the graphics card</dt><dd>30 <small>tokens a second</small></dd></div><div><dt>One picture, 1280 × 720</dt><dd>20 <small>seconds</small></dd></div><div><dt>Five seconds of video from a photo</dt><dd>2 <small>minutes</small></dd></div></dl>
+  <p class="fn">Measured on a laptop with a 6 GB card and 16 GB of memory, with nothing sent online.</p>
+</section>
+
+<section class="made2" id="made">
+  <div class="pin">
+    <div class="reel"><img src="assets/made/fox.webp" alt="A red fox standing in a snowy pine forest at dusk" loading="lazy" width="1280" height="720"><div class="lay n2"><img src="assets/made/fox-night.webp" alt="The same fox at night, with northern lights" loading="lazy" width="1280" height="720"></div><div class="lay n3"><video src="assets/made/fox-walk.mp4" poster="assets/made/fox-walk.webp" muted loop playsinline preload="none"></video></div></div>
+    <ol class="said"><li>A red fox standing in a snowy pine forest at dusk, soft warm light, photograph</li><li>Make it night, with green northern lights in the sky and stars</li><li>The fox turns its head and walks slowly towards the camera, snow falling</li></ol>
+    <p class="mn">Three sentences, typed on one laptop. Nothing went online.</p>
+  </div>
 </section>
 
 <!-- your turn -->
@@ -124,18 +147,18 @@
   <h2>And the rest. <em>All of it is built in.</em></h2>
   <div class="cols">
     <div><h3>Windows</h3>
-      <p><b>Snap.</b> Halves, thirds and full, each one shortcut away.</p><p><b>Layouts.</b> Tiles, master and columns, one shortcut apart.</p><p><b>Workspaces.</b> Nine of them, with a scratchpad for the window you keep needing.</p><p><b>Gestures.</b> Three fingers sideways, up for the overview, down for the launcher.</p><p><b>Window buttons.</b> In the bar, on the side you like.</p></div>
+      <p><b>Snap.</b> Halves, thirds and full, each one shortcut away.</p><p><b>Layouts.</b> Tiles, master and columns, one shortcut apart.</p><p><b>Workspaces.</b> Ten of them, with a scratchpad for the window you keep needing.</p><p><b>Gestures.</b> Three fingers sideways, up for the overview, down for the bare desktop.</p><p><b>Split from the bar.</b> Pull the small picture of your windows and the line between them moves with you.</p></div>
     <div><h3>Screens and sound</h3>
-      <p><b>Display changes without fear.</b> Anything you don't confirm in 15 seconds undoes itself.</p><p><b>Project.</b> <kbd>Super</kbd> <kbd>P</kbd> switches between PC only, duplicate, extend and second screen.</p><p><b>Eye Comfort.</b> Warmer colours in the evening.</p><p><b>Speakers in sync.</b> Play on several at once.</p><p><b>Headphones take over</b> as soon as they connect.</p></div>
+      <p><b>Display changes without fear.</b> Anything you don't confirm in 15 seconds undoes itself.</p><p><b>Project.</b> <kbd>Super</kbd> <kbd>P</kbd> opens the screens: PC only, duplicate, extend or second screen.</p><p><b>Touchpad controls.</b> Volume, brightness and the song, along its edges.</p><p><b>Eye Comfort.</b> Warmer colours in the evening.</p><p><b>Speakers in sync.</b> Play on several at once.</p><p><b>Headphones take over</b> as soon as they connect.</p></div>
     <div><h3>Everyday tools</h3>
-      <p><b>Voice typing.</b> Speak into any text box. It is transcribed on your PC.</p><p><b>Copy text off the screen.</b> From a video, a PDF or an error.</p><p><b>Clipboard history,</b> emoji picker, colour picker and quick notes.</p><p><b>Screen recording</b> and screenshots of any area.</p><p><b>Hotspot.</b> Share your Wi-Fi and stay on it yourself.</p></div>
+      <p><b>Voice typing.</b> Speak into any text box. It is transcribed on your PC.</p><p><b>Copy text off the screen.</b> From a video, a PDF or an error.</p><p><b>Clipboard history,</b> emoji picker, colour picker and quick notes.</p><p><b>Screen recording</b> and screenshots of any area.</p><p><b>Pictures and videos</b> from a sentence, made on your own graphics card.</p><p><b>Hotspot.</b> Share your Wi-Fi and stay on it yourself.</p></div>
     <div><h3>Staying healthy</h3>
       <p><b>Freeze shield.</b> A runaway program is stopped before the desktop locks up.</p><p><b>Task manager.</b> CPU and GPU for every process.</p><p><b>mkos doctor.</b> Says what needs fixing, and how.</p><p><b>Updates you start.</b> No forced restarts, and every boot image is checked first.</p><p><b>Drivers chosen for you.</b> Intel, AMD, NVIDIA and laptops with two GPUs.</p></div>
   </div>
   <a class="btn alt" href="features/">See each one working</a>
 </section>
 
-<!-- 7 -->
+<!-- 8 -->
 <section class="install" id="install">
   <h2>Windows keeps every file. <em>MKOS moves in next door.</em></h2>
   <div class="disk" aria-hidden="true"><div class="win-p"><b>Windows</b><span>your files, untouched</span></div><div class="mk-p"><b>MKOS</b><span>from 30 GB, you choose</span></div></div>
@@ -145,16 +168,16 @@
 <section class="get" id="get">
   <h2>Boot it today.</h2>
   <p>Free and open source. Write it to a USB stick and try the whole desktop before you install anything.</p>
-  <div class="cta"><a class="btn" href="https://github.com/MrMehulkhanna/mkos/releases/latest">Download the ISO, 1.7 GB</a><a class="btn alt" href="https://github.com/MrMehulkhanna/mkos">Source on GitHub</a></div>
-  <div class="needs"><p><b>You need</b> a 64-bit Intel or AMD PC with UEFI, Secure Boot off, and an empty USB stick. The checksum is on the download page.</p>
+  <div class="cta"><a class="btn" href="https://github.com/MrMehulkhanna/mkos/releases/latest">Download the ISO, 1.8 GB</a><a class="btn alt" href="https://github.com/MrMehulkhanna/mkos">Source on GitHub</a></div>
+  <div class="needs"><p><b>You need</b> a 64-bit Intel or AMD PC with UEFI, Secure Boot off, and an empty USB stick. The checksum is on the download page. Touchpad controls, the split line in the bar and picture making are newer than this file and arrive with the first update.</p>
     <details><summary>Build it yourself</summary><p>On a PC that already runs MKOS:</p><pre class="mono"><code>git clone https://github.com/MrMehulkhanna/mkos
 cd mkos
 bash iso/build.sh</code></pre><button class="copy" type="button">Copy</button></details></div>
-  <footer><span>MKOS, by Mehul Khanna. MIT licence.</span><span><a href="features/">Features</a><a href="https://github.com/MrMehulkhanna/mkos/issues">Report a problem</a><a href="mailto:mehulkhanna277@gmail.com">Contact</a></span></footer>
+  <footer><span>MKOS, by Mehul Khanna. MIT licence.</span><span><a href="features/">Features</a><a href="wallpapers/">Wallpapers</a><a href="https://github.com/MrMehulkhanna/mkos/issues">Report a problem</a><a href="mailto:mehulkhanna277@gmail.com">Contact</a></span></footer>
 </section>
 </main>
 
 <script src="js/vendor/gsap.min.js" defer></script><script src="js/vendor/ScrollTrigger.min.js" defer></script><script src="js/vendor/lenis.min.js" defer></script>
-<script src="js/os.js" defer></script><script src="js/site.js" defer></script>
+<script src="js/os.js" defer></script><script src="js/walls.js" defer></script><script src="js/tune.js" defer></script><script src="js/site.js" defer></script>
 </body>
 </html>

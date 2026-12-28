@@ -16,9 +16,9 @@
     all.forEach(o => { if (o.s.wall !== id) o.wall(id); });
   };
   const pick = (id, k) => `<button type="button" data-pick="${id}" aria-label="${MKOS.WALLS[id][0]} wallpaper" ${k ? `style="background-image:url(assets/walls/${id}-s.webp)"` : ''}>${k ? '' : `<img src="assets/walls/${id}-s.webp" alt="" width="480" height="270" loading="lazy"><span>${MKOS.WALLS[id][0]}</span>`}</button>`;
-  const ids = Object.keys(MKOS.WALLS);
+  const ids = Object.keys(MKOS.WALLS).slice(0, 10), every = MKOS.ORDER || ids;
   $('.dots').innerHTML = (small ? ids.slice(0, 7) : ids).map(i => pick(i, 1)).join('');
-  $('.plane').innerHTML = [...ids, ...ids.slice(3, 5)].map(i => pick(i)).join('');
+  $('.plane').innerHTML = every.map(i => pick(i)).join('');
   document.addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) paint(b.dataset.pick); });
   os.addEventListener('wall', e => paint(e.detail.id)); paint('terraces');
 
@@ -29,6 +29,42 @@
   add('#os-ai', o => { o.reset([], { panel: 'ai' }); let ran; seen(o.el, v => { if (v && !ran) { ran = 1; o.at = 0; o.scene('task'); } }); });
   add('#os-try', o => { o.scene('home'); window.osTry = o; });
   $$('.battery video').forEach(v => { if (!calm) seen(v, on => { v.dataset.on = on ? 1 : ''; on && !v.dataset.off ? v.play().catch(() => {}) : v.pause(); }, '100px'); });
+
+  // ── the touchpad: this page's brightness, warmth and song hang on it ──
+  let wake = () => {};
+  {
+    const v = { vol: 60, bright: 100, song: 0, playing: false, mute: false, mic: false, eye: false, dnd: false }, dim = document.body.appendChild(document.createElement('div')), warm = document.body.appendChild(document.createElement('div')), tune = window.Tune && new Tune();
+    dim.className = 'pg-dim'; warm.className = 'pg-warm'; let seek = 0, demo = [];
+    const loud = () => tune?.volume(v.mute ? 0 : v.vol), show = () => { dim.style.opacity = (100 - v.bright) * .0072; warm.style.opacity = v.eye ? .42 : 0; };
+    const said = (k, x) => {
+      if (x !== undefined) { v[k] = x; if (k === 'vol') { v.mute = false; loud(); } if (k === 'song' && tune) { clearTimeout(seek); seek = setTimeout(() => tune.seek(x / 100 * tune.long), 160); } return show(); }
+      ({ play: () => { v.playing = !v.playing; loud(); tune?.[v.playing ? 'play' : 'pause'](); }, prev: () => { v.song = 0; tune?.seek(0); }, next: () => { v.song = 0; tune?.seek(0); }, mute: () => { v.mute = !v.mute; loud(); }, mic: () => { v.mic = !v.mic; }, eye: () => { v.eye = !v.eye; }, dnd: () => { v.dnd = !v.dnd; },
+        done: () => { v.bright = 100; v.eye = false; v.playing = false; tune?.pause(); } })[k](); show();
+    };
+    const stop = () => { demo.forEach(clearTimeout); demo = []; pad.up('demo', true); };
+    const pad = new MKOS.Pad($('#tpad'), () => v, said, { art: 'assets/walls/city-s.webp', by: 'Played by this page', long: tune?.long, hand: stop });
+    $('.keys2').innerHTML = '<i class="f"></i>'.repeat(10) + '<i class="f x"></i>'.repeat(4) + ('<i></i>'.repeat(10) + '<i class="x"></i>'.repeat(4)).repeat(3) + '<i class="w3"></i><i></i><i class="w3"></i><i class="sp"></i><i class="w3 x"></i><i class="w3 x"></i><i class="x"></i><i></i>';
+    setInterval(() => { if (v.playing && tune && pad.held !== 'song' && !document.hidden) { v.song = tune.now / tune.long * 100; pad.sync(); } }, 500);
+    // the first time it comes by, a finger shows what it does
+    let shown = calm; wake = () => { if (shown) return; shown = true; const at = (ms, f) => demo.push(setTimeout(f, ms)); pad.glide(at, 500, 1100, [.915, .24], [.915, .74]); pad.glide(at, 1750, 1000, [.915, .74], [.915, .24]); };
+    seen($('.tp'), on => { if (on) wake(); else { stop(); if (v.bright < 100 && !v.playing) { v.bright = 100; show(); pad.sync(); } } }, '-20% 0px');
+  }
+
+  // ── what could it run: mkos-models worked the table out beforehand ──
+  near($('#fit'), async () => {
+    const d = await (await fetch('js/models.json')).json(), s = { vram: 6, ram: 16, ed: 0 }, list = $('.jobs'), was = [];
+    const seg = (k, t, o) => `<fieldset><legend>${t}</legend><div class="seg">${o.map(([v, n]) => `<label><input type="radio" name="${k}" value="${v}" ${s[k] === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>`;
+    $('.knobs').innerHTML = seg('vram', 'Graphics memory', [[0, 'None'], ...[4, 6, 8, 12, 16, 24].map(v => [v, v + ' GB'])]) + seg('ram', 'Memory', [8, 16, 32, 64].map(v => [v, v + ' GB'])) + seg('ed', 'Edition', [[0, 'Standard'], [1, 'Uncensored']]);
+    const LV = { fast: 'fast', well: 'runs on the card', shared: 'shares the work with normal memory', cpu: 'on the processor, slower', heavy: 'needs a stronger card' };
+    const draw = () => {
+      const pc = d.pcs[`${s.vram}-${s.ram}`], name = id => { const m = d.models[id]; return s.ed && m[2] ? [m[2], m[3]] : [m[0], m[1]]; };
+      const rows = [...pc.jobs.map(([id, l]) => [...name(id), l]), ...d.makers.map(([, n, gb, two], i) => [s.ed && two ? n + ' Uncensored' : n, gb, pc.make[i] === 'fast' ? 'well' : 'heavy'])];
+      if (!list.children.length) list.innerHTML = rows.map((r, i) => `<li><span class="jb">${d.jobs[i][0]}</span><span class="sz"></span><b></b><span class="lv"></span></li>`).join('');
+      rows.forEach((r, i) => { const li = list.children[i], k = r.join(); if (was[i] === k) return; li.classList.remove('ch'); if (was[i]) { void li.offsetWidth; li.classList.add('ch'); } was[i] = k; li.dataset.l = r[2]; li.querySelector('b').textContent = r[0]; li.querySelector('.sz').textContent = `${r[1].toFixed(1)} GB`; li.querySelector('.lv').textContent = LV[r[2]]; });
+      const b = pc.big, m = b && name(b[0]); $('.huge').innerHTML = b ? `The biggest it can still carry is <b>${m[0]}</b>, ${m[1].toFixed(1)} GB${b[1] === 'shared' ? ', shared between the card and normal memory.'.replace('the card and', s.vram ? 'the card and' : 'the processor and') : '.'}` : 'With 8 GB of memory and no graphics card the assistant is slow. Everything else in MKOS runs well, and you can leave it out.';
+    };
+    $('.knobs').addEventListener('change', e => { s[e.target.name] = +e.target.value; draw(); }); draw(); window.ScrollTrigger?.refresh();
+  });
 
   // ── this page's own requests ──
   const count = () => {
@@ -47,7 +83,7 @@
 
   $('.copy').onclick = async e => { try { await navigator.clipboard.writeText($('.needs code').textContent); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Select and copy'; } setTimeout(() => { e.target.textContent = 'Copy'; }, 1600); };
 
-  if (calm || !window.gsap) { root.classList.add('calm-on'); $$('.reads div').forEach(d => d.classList.add('off')); $('.hz b').textContent = 60; return; }
+  if (calm || !window.gsap) { root.classList.add('calm-on'); $$('.reads div').forEach(d => d.classList.add('off')); $('.hz b').textContent = 60; $$('.made2 video').forEach(v => { v.controls = true; }); return; }
 
   // ── motion ──
   gsap.registerPlugin(ScrollTrigger);
@@ -93,6 +129,15 @@
     onUpdate: s => { const p = s.progress; rd.forEach((r, i) => r.classList.toggle('off', p > .34 + i * .07)); const off = p > .34; hz.textContent = off ? 60 : 120; if (off !== !!lid.dataset.off) { lid.dataset.off = off ? 1 : ''; off ? lid.pause() : lid.play().catch(() => {}); } } });
   // a window walks to the other laptop
   ScrollTrigger.create({ trigger: '.pcs', start: 'top top', end: 'bottom bottom', scrub: .4, animation: gsap.timeline().from('.link', { scaleX: 0, duration: .2 }, 0).to('.mover', { left: small ? '61%' : '65%', duration: .6, ease: 'power1.inOut' }, .22).to('.mover', { y: -26, scale: 1.07, duration: .3, yoyo: true, repeat: 1, ease: 'sine.inOut' }, .22).to({}, { duration: .15 }) });
+  // the laptop lies down in front of you
+  gsap.from('.slab', { rotationX: 48, scale: .82, y: 90, transformPerspective: 1500, transformOrigin: '50% 100%', ease: 'none', scrollTrigger: { trigger: '.slab', start: 'top 100%', end: 'top 34%', scrub: .5 } });
+  // three sentences: a picture, the picture changed, the picture moving
+  {
+    const li = $$('.said li'), v = $('.reel video'); gsap.set(li.slice(1), { opacity: 0, y: 26 });
+    const t = gsap.timeline({ defaults: { ease: 'none' } }), turn = (l, i, at) => t.to(l, { clipPath: 'inset(0 0 0 0%)', duration: 1 }, at).from(l.firstElementChild, { xPercent: 14, scale: 1.12, duration: 1 }, at).to(li[i - 1], { opacity: 0, y: -26, duration: .3 }, at + .05).to(li[i], { opacity: 1, y: 0, duration: .3 }, at + .4);
+    t.from('.reel', { scale: .86, duration: .5 }, 0); turn($('.n2'), 1, .8); turn($('.n3'), 2, 2.4); t.to({}, { duration: .7 });
+    ScrollTrigger.create({ trigger: '.made2', start: 'top top', end: 'bottom bottom', scrub: .5, animation: t, onUpdate: s => { const on = s.progress > .55; if (on !== !v.paused) on ? v.play().catch(() => {}) : v.pause(); }, onToggle: s => { if (!s.isActive) v.pause(); } });
+  }
   // the disk makes room
   if (!small) gsap.from('.mk-p', { width: '0%', paddingLeft: 0, paddingRight: 0, ease: 'none', scrollTrigger: { trigger: '.disk', start: 'top 88%', end: 'top 32%', scrub: .5 } });
   gsap.from('.frame.wide', { scale: .8, rotationX: 24, transformPerspective: 1500, transformOrigin: '50% 0', ease: 'none', scrollTrigger: { trigger: '.frame.wide', start: 'top 96%', end: 'top 26%', scrub: .5 } });

@@ -1,0 +1,19 @@
+{
+  "tiling": {"date": "2026-12-28", "how": "three windows opened in a private desktop with the real rules: none covers another"},
+  "halves": {"date": "2026-12-28", "how": "Super with the arrows pressed: window sizes 710, 710 and 1428 of 1440"},
+  "thirds": {"date": "2026-12-28", "how": "Super Alt 1, 2, 3 pressed: 472, 473 and 472 wide, side by side"},
+  "layouts": {"date": "2026-12-28", "how": "Super Alt M pressed twice: three different arrangements"},
+  "workspaces": {"date": "2026-12-28", "how": "Super 7 and Super 0 pressed: workspaces 7 and 10"},
+  "scratchpad": {"date": "2026-12-28", "how": "a window put there with Super Alt S, hidden and shown with Super S"},
+  "launcher": {"date": "2026-12-28", "how": "opened, typed into and moved through with the keys in a private desktop"},
+  "overview": {"date": "2026-12-28", "how": "opened in a private desktop: every workspace with its windows, live"},
+  "control center": {"date": "2026-12-28", "how": "opened in a private desktop: every switch and slider named here is there"},
+  "widgets": {"date": "2026-12-28", "how": "opened in a private desktop: time, calendar, battery, system, weather and music"},
+  "touchpad": {"date": "2026-12-28", "how": "a pretend finger on all three edges and in the corner, all five steps of the tutorial"},
+  "split bar": {"date": "2026-12-27", "how": "the picture in the bar pulled in a private desktop: the line between the windows moved"},
+  "picture": {"date": "2026-12-28", "how": "RTX 4050 6 GB, 1280 x 720: 20 s from a cold start on 27 December, 12 to 15 s on 28 December"},
+  "video": {"date": "2026-12-27", "how": "RTX 4050 6 GB, five seconds from a photo: 117 s; three seconds from a sentence: 69 s"},
+  "35b": {"date": "2026-12-28", "how": "Qwen3.6 35B, 10.8 GB, on a 6 GB card with 16 GB of memory: 32 tokens a second"},
+  "tasks": {"date": "2026-12-28", "how": "84 tasks done for real: 82 right after learning, 32 of 60 at the first try on unseen ones, none wrongly called done"},
+  "looks": {"date": "2026-12-28", "how": "questions about pictures: 24 of 30 right; a clip with speech heard and seen correctly"}
+}

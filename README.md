@@ -77,9 +77,9 @@ panel. Each fix became part of the system.
 | **Control Center** | `Super+O`: Wi-Fi, Bluetooth, sound, brightness, night light, power profile, focus modes, media. |
 | **Widget board** | `Super+B`: a calm, glanceable board. |
 | **Open any file** | MKOS Opener, one small app for ZIP and other archives, pictures, PDF, Word, Excel, slides, text, video and sound. Change cells in an Excel file and the totals follow. |
-| **Wallpapers** | 16 live ones that move and 19 stills, many of them drawn from the MK mark. Live ones pause on battery. |
+| **Wallpapers** | 47 pictures, 30 of them our own 3D scenes, and 16 that move. Live ones pause on battery. All 30 scenes are free to download in the [gallery](https://mrmehulkhanna.github.io/mkos/wallpapers/). |
 | **Window buttons** | Minimise, maximise and close in the bar — after the title or at the right end, your choice. Focus follows your click. |
-| **Touchpad controls** | Slide a finger along the left edge for volume, the right edge for brightness, the top edge to move through the song. Rest a finger in the top right corner, or press `Super+Shift+P`, and the whole pad becomes a control pad. |
+| **Touchpad controls** | Slide a finger along the left edge for volume, the right edge for brightness, the top edge to move through the song. Rest a finger in the top right corner, or press `Super+Shift+P`, and the whole pad becomes a control pad. Settings → Touchpad & Mouse has a short tutorial you do with your own finger. |
 | **Task manager** | `Ctrl+Shift+Esc`: CPU *and* GPU use per process, with a stop button. |
 
 **Windows and workspaces**
@@ -117,8 +117,9 @@ panel. Each fix became part of the system.
 | | |
 |---|---|
 | **Assistant** | `Super+I` or the `ai` command. A local model on your own GPU; for system questions it reads real diagnostics first. One tap in Control Center turns it off completely. |
-| **The right model for your PC** | Settings → AI looks at your graphics card and memory and offers one model for each job: chat and tasks, code, understanding pictures, making pictures and making videos. Each comes in a standard and an uncensored edition, with one button to download it. A longer list goes up to 35 billion parameters and says how each will run on your PC. |
+| **The right model for your PC** | Settings → AI looks at your graphics card and memory and offers one model for each job: chat and tasks, code, image analysis, video analysis, image generation and video generation. Most come in a standard and an uncensored edition, with one button to download each. A longer list goes up to 35 billion parameters and says how each will run on your PC. |
 | **Pictures and videos, made here** | `mkos-make picture "a fox in the snow"`. On a laptop with 6 GB of graphics memory a 1280×720 picture takes about 20 seconds and a short clip one to two minutes. |
+| **Ask about a picture or a video** | Attach a photo or a clip in the assistant. It says what happens, when, and what is said, without uploading anything. |
 | **Voice typing** | `Super+H`, speak, `Super+H`. Transcribed locally into whatever has focus. |
 | **Say it, and it is done** | `Super+T`, then "open a browser and search for train times". It plans the steps, does them, checks the result, and asks before anything risky. `Super+X` stops it. This is early: in our own exams the 8B model finished 32 of 60 tasks it had never seen, so keep jobs short and look at the result. |
 | **Copy text off the screen** | `Super+Shift+O` on a video, a PDF or an error dialog. |
@@ -130,7 +131,7 @@ panel. Each fix became part of the system.
 ## Install
 
 **1. Get the ISO.** Download it from [Releases](https://github.com/MrMehulkhanna/mkos/releases/latest)
-(1.7 GB, with a SHA-256 checksum), or build it on an Arch-based machine:
+(1.8 GB, with a SHA-256 checksum), or build it on an Arch-based machine:
 
 ```bash
 bash iso/build.sh                     # writes mkos-YYYY.MM.DD-x86_64.iso
@@ -284,7 +285,7 @@ An issue with `mkos doctor` output attached is the fastest way to a fix.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 634 unit tests, 210 ISO checks
+.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 669 unit tests, 213 ISO checks
 bash iso/build.sh                                               # the ISO
 sudo iso/test-install.sh alongside-btrfs wipe-ext4              # real installs, booted in QEMU
 ```
