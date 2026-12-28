@@ -146,13 +146,14 @@ def test_a_photo_can_be_changed(said, photos, kind):
 
 def test_a_crash_while_closing_loses_nothing_but_half_a_file_is_never_kept(tmp_path):
     """Seen on an RTX 4050: "1/1 images saved", then a crash inside the graphics driver, and the finished picture was thrown away."""
-    import importlib.machinery, importlib.util, io
-    from PIL import Image
+    import importlib.machinery, importlib.util, os, struct, zlib
     loader = importlib.machinery.SourceFileLoader("mkos_make_whole", str(LIB.parents[2] / "bin/mkos-make"))
     make = importlib.util.module_from_spec(importlib.util.spec_from_loader("mkos_make_whole", loader)); loader.exec_module(make)
-    b = io.BytesIO(); Image.effect_noise((80, 60), 50).save(b, "PNG")
+    def part(k, d): return struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
+    png = (b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", 80, 60, 8, 0, 0, 0, 0))
+           + part(b"IDAT", zlib.compress(b"".join(b"\0" + os.urandom(80) for _ in range(60)))) + part(b"IEND", b""))
     full, half, clip = tmp_path / "full.png", tmp_path / "half.png", tmp_path / "clip.avi"
-    full.write_bytes(b.getvalue()); half.write_bytes(b.getvalue()[:-20]); clip.write_bytes(b"RIFF" + (4000).to_bytes(4, "little") + b"AVI " + bytes(3996))
+    full.write_bytes(png); half.write_bytes(png[:-20]); clip.write_bytes(b"RIFF" + (4000).to_bytes(4, "little") + b"AVI " + bytes(3996))
     said = "[I] 1/1 images saved"
     assert make.whole(full, 0, "") and make.whole(full, -11, said) and make.whole(full, -6, said)
     assert not make.whole(full, -11, "step 4") and not make.whole(full, 1, said) and not make.whole(full, -11, "0/1 images saved")
