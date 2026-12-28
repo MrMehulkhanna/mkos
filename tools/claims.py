@@ -3,7 +3,8 @@
 
 Reads the home and the features page, takes them apart into sentences and holds
 each one against a proof: the code or setting that does it, a test of ours, or
-something measured or tried for real, with its date (claims-seen.json). What
+something measured or tried for real, with its date (claims-seen.json). "In the
+code" only means the part that does it is there, not that it was tried. What
 cannot be proved here is called "not tested", never "true". A sentence nobody
 has thought about fails: a new claim needs a proof before it goes online.
 
@@ -36,7 +37,7 @@ def code(file: str, *words: str):
         for w in words:
             if not re.search(w, text, re.I | re.M):
                 raise AssertionError(f"{file} has no “{w}”")
-        return "in the code", file
+        return "in the code", f"{file}: {words[0]}"
     return look
 
 
@@ -105,7 +106,7 @@ CLAIMS = [
     ("boot menu", r"^You choose at every start|^Windows or MKOS, from one", [tested("iso_checks.sh", "installer refuses a boot menu without root=")]),
     ("30 GB", r"^MKOS from 30 GB", [tested("iso_checks.sh", "< 30 GiB free is ignored")]),
     ("try before installing", r"^Write it to a USB stick", [tested("iso_checks.sh", "live user setup only on live media")]),
-    ("needs", r"^You need a 64-bit|^The checksum is|^Touchpad controls, the split line in the bar", [tested("iso_checks.sh", "requires UEFI")]),
+    ("needs", r"^You need a 64-bit|^The checksum is|^Touchpad controls, the split line in the bar, picture making", [tested("iso_checks.sh", "requires UEFI")]),
     ("size of the ISO", r"^Download the ISO, 1\.8 GB", [lambda: ("tried for real", "2026-12-28: the released file has 1,816,592,384 bytes")]),
     ("build it yourself", r"^git clone|^On a PC that already runs|^Build it yourself", [code("iso/build.sh", "mkarchiso|build_root")]),
     ("launcher", r"^Apps, files, settings and actions|^One box for apps|^Start with >|^Tap Super, type", [code(HYPR + "hyprland.lua", r"SUPER \+ SUPER_L"), seen("launcher")]),
@@ -128,8 +129,8 @@ CLAIMS = [
     ("battery saver", r"^Battery saver turns itself|^Pull the plug|^Turns itself on when", [code(SHELL + "Services/Modes.qml", r"onOnBatteryChanged\(\) \{ root\.autoSaver"), code(SHELL + "Config/Settings.qml", r"bool +autoSaver: true"), code(BIN + "mkos-mode", "60 Hz, still wallpaper", "idle AI model unloaded")]),
     ("game mode", r"^Super G stops|^Or give it all|^No effects and no|^The whole GPU goes", [code(HYPR + "hyprland.lua", r'" \+ G".*mkos-mode game toggle'), code(BIN + "mkos-mode", "Game mode: AI off, performance profile")]),
     ("two laptops", r"^Connect a second MKOS|^Two laptops", [code(BIN + "mkos-share", "headless"), not_here("needs two laptops and a cable")]),
-    ("touchpad", r"touchpad does more|^Slide (along )?its left|^Rest a finger|^Touchpad controls\.|^Volume, brightness and the song", [code(SHELL + "Services/Pad.qml", r'"left"\) !== Settings\.padSwap \? "volume" : "light"'), seen("touchpad")]),
-    ("assistant is optional and local", r"^An assistant, if|^It lives on your PC|^The model runs on your own", [tested("test_command_exec_security.py", "def test_"), code(SHELL + "Services/Modes.qml", "toggleAi")]),
+    ("touchpad", r"touchpad does more|^Slide (along )?its left|^Rest a finger|^Touchpad controls\.|^Volume, brightness and the song", [code(BIN + "mkos-install-engine", "useradd.*,input,"), code(SHELL + "Services/Pad.qml", r'"left"\) !== Settings\.padSwap \? "volume" : "light"'), seen("touchpad")]),
+    ("assistant is optional and local", r"^An assistant, if|^It lives on your PC|^The model runs on your own", [code("src/core/router.py", "offline-safe", "LOCAL_ONLY"), code(SHELL + "Services/Modes.qml", "toggleAi")]),
     ("does short tasks", r"^Give it a short task|^It plans, works through|^It's still learning|^Short jobs go best", [seen("tasks")]),
     ("asks first", r"^Before it sends|asks before sending", [tested("test_pilot.py", "asks_before_anything_others_see_or_that_cannot_be_undone")]),
     ("off switch", r"^One tap in Control Center", [tested("iso_checks.sh", "an update makes it hold after the next login")]),
@@ -138,13 +139,13 @@ CLAIMS = [
     ("a big model on a small card", r"^A 35-billion model|^30 tokens a second", [seen("35b")]),
     ("pictures", r"^One picture, 1280|^Describe it, and your own|a picture took 20|^Pictures and videos from a sentence|^A red fox standing|^Make it night", [seen("picture")]),
     ("video", r"^Five seconds of video|^The fox turns|^Measured on a laptop|^Three sentences, typed|^Nothing went online", [seen("video")]),
-    ("asks the PC itself", r"^It takes real readings", [code("src/core/audit.py", "async def findings", "_doctor"), tested("test_audit.py", "def test_")]),
+    ("asks the PC itself", r"^It takes real readings", [code("src/core/audit.py", "async def findings", "_doctor"), tested("test_audit.py", "test_report_puts_problems_first_and_invents_nothing")]),
     ("15 seconds", r"^Display changes without|^Anything you don't confirm|^If a new resolution", [code(SHELL + "Services/Display.qml", "goes back by itself after 15 s")]),
     ("project", r"^Project\.|^Super P opens", [code(HYPR + "hyprland.lua", r'" \+ P".*settings Display'), code(SHELL + "windows/SettingsWindow.qml", "PC screen only", "Duplicate", "Extend", "Second screen only")]),
     ("eye comfort", r"^Eye Comfort\.|^Warmer colours", [code(SHELL + "Services/EyeComfort.qml", "intensity")]),
     ("speakers together", r"^Speakers in sync|^Play on several", [code(BIN + "mkos-audio", "combine.latency-compensate = true"), not_here("how close they sound needs two speakers and an ear")]),
     ("headphones", r"^Headphones take over", [code(SHELL + "Services/Audio.qml", "bluez"), not_here("needs headphones")]),
-    ("voice typing", r"^Voice typing|^Speak into any|^It is transcribed on|^Your words are turned", [code(BIN + "mkos-dictate", "faster_whisper", "wtype"), tested("test_dictate.py", "def test_")]),
+    ("voice typing", r"^Voice typing|^Speak into any|^It is transcribed on|^Your words are turned", [code(BIN + "mkos-dictate", "faster_whisper", "wtype"), tested("test_dictate.py", "test_silence_phrases_are_ignored")]),
     ("text off the screen", r"^Copy text off|^From a video, a PDF|^Draw a box", [code(BIN + "mkos-ocr", "slurp", "tesseract", "wl-copy")]),
     ("small tools", r"^Clipboard history|^Screen recording", [code(HYPR + "hyprland.lua", "mkos-clipboard", "mkos-emoji", "mkos-colorpick", "mkos-quicknote", "mkos-record", "areaShot")]),
     ("hotspot", r"^Hotspot\.|^Share your Wi-Fi", [code(BIN + "mkos-hotspot", "hostapd", "AP=mkosap0"), not_here("needs a second device on it")]),
@@ -180,7 +181,7 @@ def check() -> list[tuple[str, str, str, list[str]]]:
             found = [p() for p in proofs]
             states = [s for s, _ in found]
             rows.append(("not tested" if "not tested" in states else "tried for real" if "tried for real" in states else states[0], name, "; ".join(w for _, w in found), mine))
-        except (AssertionError, OSError, KeyError) as e:
+        except (AssertionError, OSError, KeyError, TypeError) as e:
             rows.append(("wrong", name, str(e), mine))
     open_ = [s for s in said if s not in covered and not PLAIN.search(s)]
     return rows + [("wrong", "no proof", s, [s]) for s in open_]
