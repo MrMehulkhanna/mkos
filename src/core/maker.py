@@ -58,6 +58,27 @@ def wants(text: str, images: list[str], conversation: str = "") -> dict | None:
     return None
 
 
+def chosen(text: str, images: list[str], conversation: str, make: str) -> dict:
+    """The picture or video model was picked in the list, so every message is a wish for it. What the words say themselves still counts."""
+    job = wants(text, images[:1], conversation)
+    if job and (job.get("photo") or making.wants(text)):
+        return job
+    return {"prompt": text.strip()[:900], "shape": "wide", "seconds": 3, "photo": images[0] if images else "", **(job or {}), "kind": make}
+
+
+# A chat model can't make anything, yet a small one sometimes says that it did.
+_BOAST = re.compile(r"\b(?:picture|image|photo|drawing|video|clip|animation)\b[^.!?\n]{0,80}\b(?:has been|have been|was|is now) (?:successfully )?(?:made|created|generated|drawn)\b|"
+                    r"\b(?:i have|i've|i) (?:just |now |successfully )?(?:made|created|generated|drawn|drew)\b[^.!?\n]{0,40}\b(?:picture|image|photo|drawing|video|clip|animation)\b", re.I)
+_WISH = re.compile(r"\b(?:make|create|generate|draw|paint|render|animate)\b", re.I)
+
+
+def boast(asked: str, answer: str) -> str:
+    """What to add when the answer claims a picture that nobody made; else nothing."""
+    if len(answer) > 400 or not _WISH.search(asked) or not _BOAST.search(answer):
+        return ""
+    return "\n\nCorrection: nothing was made, this was only text. Write it like “make a picture of a cat in the snow”, or pick the picture model in the list at the top."
+
+
 def uncensored() -> bool:
     """The edition chosen in Settings > AI, for the choice of a chat model too."""
     return bool(making) and making.uncensored()
@@ -65,7 +86,7 @@ def uncensored() -> bool:
 
 def ready(job: dict) -> str:
     """Nothing, or why it can't start."""
-    which = making.KIND[job["kind"]]
+    which = making.best(job["kind"])
     lack = making.missing(which)
     return "" if not lack else (f"I need a model for that first: “{making.SETS[which]['title']}” in Settings › AI, {making.size_gb(which, lack)} GB. "
                                 "After that it works without internet.")

@@ -428,3 +428,30 @@ def test_readable_names_and_the_picker_finds_the_recommended_one():
     assert llama._name("qwen3.5-9b-abliterated") == "Qwen3.5 9B Uncensored" and llama._name("gemma-4-e4b") == "Gemma 4 E4B" and llama._name("mymodel") == "mymodel"
     qml = (pathlib.Path(__file__).parent.parent / "desktop/quickshell/windows/AiPanel.qml").read_text()
     assert '"local-" + best.id' in qml and "local-qwen3-4b" in llama.PROFILES      # both sides must agree on the name
+
+
+@pytest.mark.parametrize("vram", [0, 4, 6, 8, 12, 15.6, 24])
+@pytest.mark.parametrize("ram", [7, 15, 31, 63])
+def test_every_pc_is_told_a_standard_and_an_uncensored_model_for_every_job(mm, vram, ram):
+    rec = mm.recommendation({**pc(vram), "ram_gb": ram, "disk_free_gb": 500})
+    jobs = rec["picks"] + rec["makers"]
+    assert [p["title"] for p in jobs] == ["Chat and tasks", "Code", "Image analysis", "Video analysis", "Image generation", "Video generation"]
+    for p in jobs:
+        assert p["label"] and p["alt"] and p["alt"]["label"] and (p["alt"].get("same") or p["alt"]["label"].endswith(("Uncensored", "Abliterated"))), p["title"]
+    video = rec["makers"][1]
+    assert (video["id"], video["good"]) == ("make-videos-ltx" if vram > 15 and ram > 30 else "make-videos", vram >= 5.5)
+
+
+def test_a_full_disk_gets_the_smaller_video_model(mm):
+    assert mm.recommendation({**pc(24), "ram_gb": 63, "disk_free_gb": 15})["makers"][1]["id"] == "make-videos"
+
+
+def test_the_first_analysis_is_told_once_per_pc(mm, monkeypatch, tmp_path):
+    said = []
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state")); monkeypatch.setattr(mm.making, "FOUND", tmp_path / "found.json")
+    monkeypatch.setattr(mm, "detect_hardware", lambda: {**pc(5.7), "disk_free_gb": 500})
+    monkeypatch.setattr(mm.subprocess, "run", lambda cmd, **k: (said.append(cmd), mm.subprocess.CompletedProcess(cmd, 0, "", ""))[1])
+    for card in ("RTX 4050", "RTX 4050", "RTX 5080"):
+        mm.cmd_welcome({**pc(5.7), "gpu_name": card})
+    told = [c for c in said if c[0] == "notify-send"]
+    assert len(told) == 2 and "Video generation: FastWan 2.2 5B (never refuses)" in told[0][-1] and mm.making.FOUND.is_file()

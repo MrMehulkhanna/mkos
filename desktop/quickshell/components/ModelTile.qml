@@ -13,7 +13,7 @@ Rectangle {
     property bool   chosen: false                // the edition that answers
     signal used()
 
-    readonly property bool same: !!m.same                                      // nothing to remove: both editions are one model
+    readonly property bool same: !!m.same                                      // it never refused anything: one download is both editions
     readonly property var  dl: Aios.downloads[m.id] || null
     readonly property bool busy: !m.installed && !!dl && (dl.state === "loading" || dl.state === "checking")
     readonly property bool failed: !m.installed && !busy && !!dl && dl.state === "failed"
@@ -46,15 +46,14 @@ Rectangle {
         }
         Text {
             width: parent.width; elide: Text.ElideRight
-            text: root.same ? "The same model" : (root.m.label || "").replace(/ (Uncensored|Abliterated)$/, "")
+            text: (root.m.label || "").replace(/ (Uncensored|Abliterated)$/, "")
             color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXl; font.weight: Font.Bold; font.letterSpacing: -0.2
         }
         Text {
             width: parent.width; elide: Text.ElideRight
-            text: root.same ? "It refuses nothing to begin with"
-                : root.failed ? root.dl.why
+            text: root.failed ? root.dl.why
                 : root.busy ? (root.dl.state === "checking" ? "Checking that it arrived whole" : root.gb(root.dl.have / 1e9) + " of " + root.gb(root.dl.size / 1e9) + (root.remaining() ? "  ·  " + root.remaining() : ""))
-                : root.gb(root.m.size_gb) + (root.shared ? "  ·  the one for " + root.shared.toLowerCase() : root.edition === "Standard" ? "  ·  as its makers released it" : "  ·  answers without refusals")
+                : root.gb(root.m.size_gb) + (root.shared ? "  ·  the one for " + root.shared.toLowerCase() : root.edition === "Standard" ? "  ·  as its makers released it" : "  ·  answers without refusals") + (root.same && !root.busy && !root.failed ? ", as released" : "")
             color: root.failed ? Theme.red : Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm
         }
     }
@@ -63,7 +62,6 @@ Rectangle {
     Item {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16 }
         height: 34
-        visible: !root.same
         // how far the download is; a click pauses it
         Rectangle {
             visible: root.busy

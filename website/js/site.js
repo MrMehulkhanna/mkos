@@ -58,7 +58,7 @@
     const LV = { fast: 'fast', well: 'runs on the card', shared: 'shares the work with normal memory', cpu: 'on the processor, slower', heavy: 'needs a stronger card' };
     const draw = () => {
       const pc = d.pcs[`${s.vram}-${s.ram}`], name = id => { const m = d.models[id]; return s.ed && m[2] ? [m[2], m[3]] : [m[0], m[1]]; };
-      const rows = [...pc.jobs.map(([id, l]) => [...name(id), l]), ...d.makers.map(([, n, gb, two], i) => [s.ed && two ? n + ' Uncensored' : n, gb, pc.make[i] === 'fast' ? 'well' : 'heavy'])];
+      const rows = [...pc.jobs.map(([id, l]) => [...name(id), l]), ...pc.make.map(([id, l]) => { const [n, gb, two] = d.makers[id]; return [s.ed ? n + (two ? ' Uncensored' : ', no filter') : n, gb, l === 'fast' ? 'well' : 'heavy']; })];
       if (!list.children.length) list.innerHTML = rows.map((r, i) => `<li><span class="jb">${d.jobs[i][0]}</span><span class="sz"></span><b></b><span class="lv"></span></li>`).join('');
       rows.forEach((r, i) => { const li = list.children[i], k = r.join(); if (was[i] === k) return; li.classList.remove('ch'); if (was[i]) { void li.offsetWidth; li.classList.add('ch'); } was[i] = k; li.dataset.l = r[2]; li.querySelector('b').textContent = r[0]; li.querySelector('.sz').textContent = `${r[1].toFixed(1)} GB`; li.querySelector('.lv').textContent = LV[r[2]]; });
       const b = pc.big, m = b && name(b[0]); $('.huge').innerHTML = b ? `The biggest it can still carry is <b>${m[0]}</b>, ${m[1].toFixed(1)} GB${b[1] === 'shared' ? ', shared between the card and normal memory.'.replace('the card and', s.vram ? 'the card and' : 'the processor and') : '.'}` : 'With 8 GB of memory and no graphics card the assistant is slow. Everything else in MKOS runs well, and you can leave it out.';

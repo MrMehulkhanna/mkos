@@ -128,8 +128,8 @@ OverlayWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     Row {
                         id: mrow; anchors.centerIn: parent; spacing: 6
-                        Icon { name: Aios.autoRouting ? "layers" : Aios.selectedInfo && Aios.selectedInfo.paid ? "cloud" : "chip"; size: 13; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-                        Text { text: Aios.selectedLabel || "model"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                        Icon { name: Aios.making === "picture" ? "image" : Aios.making === "video" ? "camera" : Aios.autoRouting ? "layers" : Aios.selectedInfo && Aios.selectedInfo.paid ? "cloud" : "chip"; size: 13; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                        Text { text: (Aios.selectedLabel || "model").replace(/ (Uncensored|Abliterated)$/, ""); width: Math.min(implicitWidth, 128); elide: Text.ElideRight; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
                         Icon { name: "chevron-down"; size: 12; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
                     }
                     MouseArea { id: mbMa; anchors.fill: parent; hoverEnabled: true; onClicked: picker.shown = !picker.shown }
@@ -497,7 +497,7 @@ OverlayWindow {
                     onCursorRectangleChanged: inputFlick.follow(cursorRectangle)
                     Text {
                         visible: !input.text
-                        text: card.reading ? "Reading…" : card.attachments.length ? "Ask about it" : "Ask, or say what to do"
+                        text: card.reading ? "Reading…" : Aios.making ? (card.attachments.length ? "Say what to change" : Aios.making === "picture" ? "Describe the picture" : "Describe the video") : card.attachments.length ? "Ask about it" : "Ask, or say what to do"
                         color: Theme.muted; font: input.font
                     }
                     function submit() {
@@ -564,7 +564,8 @@ OverlayWindow {
                 // the chat model made for this PC, in the edition chosen above the list
                 readonly property var best: { const c = Aios.recommended ? Aios.recommended.picks.find(p => p.kind === "chat") : null; return c && c.id ? Aios.edition(c) : null }
                 readonly property string bestId: best ? "local-" + best.id : ""      // the service puts "local-" in front
-                readonly property var jobs: Aios.recommended ? Aios.recommended.picks.concat(Aios.recommended.makers || []).filter(p => p.kind !== "chat" && p.id !== "") : []
+                readonly property var jobs: Aios.recommended ? Aios.recommended.picks.filter(p => p.kind !== "chat" && p.id !== "") : []
+                readonly property var makers: Aios.recommended ? Aios.recommended.makers || [] : []
                 spacing: 4
                 Item {
                     width: pl.width; height: 36
@@ -574,7 +575,7 @@ OverlayWindow {
                         value: Settings.modelEdition; onSelected: v => Settings.modelEdition = v }
                 }
                 Rectangle {
-                    readonly property bool sel: Aios.autoRouting
+                    readonly property bool sel: Aios.autoRouting && !Aios.making
                     width: pl.width; height: 54; radius: Theme.radiusMd
                     color: sel ? Theme.alpha(Theme.accent, 0.18) : autoMa.containsMouse ? Theme.hover : "transparent"
                     Behavior on color { ColorAnimation { duration: Theme.fast } }
@@ -592,11 +593,42 @@ OverlayWindow {
                         text: parent.sel ? "✓" : ""; color: Theme.accent; font.pixelSize: Theme.fontXs }
                     MouseArea { id: autoMa; anchors.fill: parent; hoverEnabled: true; onClicked: { Aios.selectModel("auto"); picker.shown = false } }
                 }
+                // the models that make something: picked like the others, then every message is a wish for them
+                Text { visible: pl.makers.length > 0; text: "Make pictures and videos"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; topPadding: 8; bottomPadding: 2 }
+                Repeater {
+                    model: pl.makers
+                    Rectangle {
+                        id: mk
+                        required property var modelData
+                        readonly property var m: Aios.edition(modelData)
+                        readonly property bool here: m.installed || modelData.covered
+                        readonly property bool sel: Aios.making === modelData.make
+                        readonly property var dl: Aios.downloads[m.id] || null
+                        readonly property bool busy: !m.installed && !!dl && (dl.state === "loading" || dl.state === "checking")
+                        width: pl.width; height: 54; radius: Theme.radiusMd
+                        color: sel ? Theme.alpha(Theme.accent, 0.18) : mkMa.containsMouse ? Theme.hover : "transparent"
+                        Behavior on color { ColorAnimation { duration: Theme.fast } }
+                        Icon { id: mkIcon; anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter } name: mk.modelData.make === "picture" ? "image" : "camera"; size: 16; color: mk.sel ? Theme.accent : Theme.text2 }
+                        Column {
+                            anchors { left: mkIcon.right; leftMargin: 10; right: mkState.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            spacing: 2
+                            Text { width: parent.width; elide: Text.ElideRight; text: mk.m.label; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
+                            Text { width: parent.width; elide: Text.ElideRight; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10
+                                text: (mk.modelData.make === "picture" ? "Makes pictures" : "Makes videos") + (mk.modelData.good ? "  ·  recommended for this PC" : "  ·  very slow on this PC") + (Settings.modelEdition === "uncensored" ? "  ·  refuses nothing" : "") }
+                        }
+                        Text { id: mkState; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            text: mk.sel ? "✓" : mk.busy ? Math.floor(100 * mk.dl.have / Math.max(1, mk.dl.size)) + " %" : mk.here ? "" : mk.m.room ? "Get, " + mk.m.get_gb.toFixed(1) + " GB" : "Needs space"
+                            color: mk.m.room || mk.here ? Theme.accent : Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold }
+                        MouseArea { id: mkMa; anchors.fill: parent; hoverEnabled: true
+                            onClicked: { if (mk.here) { Aios.making = mk.modelData.make; picker.shown = false; input.forceActiveFocus() } else if (mk.busy) Aios.pauseModel(mk.m.id); else if (mk.m.room) Aios.getModel(mk.m.id) } }
+                    }
+                }
+                Text { visible: pl.makers.length > 0; text: "Chat, answer and do tasks"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; topPadding: 8; bottomPadding: 2 }
                 Repeater {
                     model: { const own = Aios.models.filter(m => m.available); return own.filter(m => m.id === pl.bestId).concat(own.filter(m => m.id !== pl.bestId)) }      // the recommended one first
                     Rectangle {
                         required property var modelData
-                        readonly property bool sel: modelData.id === Aios.selectedModel
+                        readonly property bool sel: modelData.id === Aios.selectedModel && !Aios.making
                         width: pl.width; height: 54; radius: Theme.radiusMd
                         color: sel ? Theme.alpha(Theme.accent, 0.18) : rma.containsMouse && modelData.available ? Theme.hover : "transparent"
                         opacity: modelData.available ? 1 : 0.5
@@ -632,7 +664,7 @@ OverlayWindow {
                         MouseArea { id: rma; anchors.fill: parent; hoverEnabled: true; enabled: modelData.available; onClicked: { Aios.selectModel(modelData.id); picker.shown = false } }
                     }
                 }
-                // the other jobs: which model does each, in the chosen edition
+                // the other jobs: which model does each, in the chosen edition; a click picks it
                 Text { visible: pl.jobs.length > 0; text: "Recommended for the other jobs"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; topPadding: 8; bottomPadding: 2 }
                 Repeater {
                     model: pl.jobs
@@ -641,17 +673,19 @@ OverlayWindow {
                         required property var modelData
                         readonly property var m: Aios.edition(modelData)
                         width: pl.width; height: 26
+                        Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: jobMa.containsMouse && job.m.installed ? Theme.hover : "transparent" }
+                        MouseArea { id: jobMa; anchors.fill: parent; hoverEnabled: true; enabled: job.m.installed; onClicked: { Aios.selectModel("local-" + job.m.id); picker.shown = false } }
                         Text { id: jobName; anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter } width: 112; text: job.modelData.title; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontXs; elide: Text.ElideRight }
-                        Text { anchors { left: jobName.right; leftMargin: 6; right: jobState.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: job.m.label + (Settings.modelEdition === "uncensored" && job.m.same ? " (no filter)" : ""); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                        Text { anchors { left: jobName.right; leftMargin: 6; right: jobState.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: job.m.label; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold; elide: Text.ElideRight }
                         Text { id: jobState; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } text: job.m.installed ? "Ready" : job.m.room ? "Not here yet" : "Needs space"; color: job.m.installed ? Theme.green : Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs }
                     }
                 }
                 // what suits this PC and is not here yet
                 Repeater {
                     id: offers
-                    model: Aios.recommended ? Aios.recommended.picks.concat(Aios.recommended.makers || []).filter(p => {
+                    model: Aios.recommended ? Aios.recommended.picks.filter(p => {
                         const m = Aios.edition(p)
-                        return m && !m.same && p.id !== "" && !p.same_as && !m.installed && m.room && !(p.covered && Settings.modelEdition !== "uncensored")
+                        return m && p.id !== "" && !p.same_as && !m.installed && m.room && !(p.covered && Settings.modelEdition !== "uncensored")
                     }) : []
                     Rectangle {
                         id: offer

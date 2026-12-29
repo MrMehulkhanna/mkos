@@ -16,6 +16,7 @@ mm = importlib.util.module_from_spec(spec)
 loader.exec_module(mm)
 mm.engine_version = lambda: ()                      # nothing on this PC may change the table
 mm.is_installed = mm.is_covered = lambda *a: False
+mm.making.missing = lambda which, of="": [*mm.making.SETS[which]["files"], "engine"]
 
 VRAM, RAM = [0, 4, 6, 8, 12, 16, 24], [8, 16, 32, 64]
 models, pcs = {}, {}
@@ -37,9 +38,9 @@ for v in VRAM:
         # the biggest one from “More of the best open models” that still runs here
         can = [m for m in rec["more"] if m["level"] != "heavy" and "Just fits" not in m["runs"] and "a few words" not in m["runs"]]
         big = max(can, key=lambda m: m["size_gb"], default=None)
-        pcs[f"{v}-{r}"] = {"jobs": jobs, "make": ["fast" if m["good"] else "heavy" for m in rec["makers"]], "big": [note(big["id"]), big["level"]] if big else None}
+        pcs[f"{v}-{r}"] = {"jobs": jobs, "make": [[m["id"], "fast" if m["good"] else "heavy"] for m in rec["makers"]], "big": [note(big["id"]), big["level"]] if big else None}
 out = {"models": models, "jobs": [[p["title"], p["what"]] for p in rec["picks"]] + [[m["title"], m["what"]] for m in rec["makers"]],
        # the sizes from the list itself: what is on this disk must not make a download look smaller
-       "makers": [[k, mm.making.SETS[k]["label"], mm.making.size_gb(k), k in mm.making.UNCENSORED] for k in mm.making.SETS], "pcs": pcs}
+       "makers": {k: [s["label"], mm.making.size_gb(k), k in mm.making.UNCENSORED] for k, s in mm.making.SETS.items()}, "pcs": pcs}
 (ROOT / "website/js/models.json").write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False))
 print(len(models), "models,", len(pcs), "PCs")

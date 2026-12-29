@@ -243,3 +243,47 @@ def test_a_conversation_remembers_its_own_picture_only(tmp_path):
     assert maker.wants("now make cat in snow", [], "a")["prompt"] == "cat in snow" and maker.wants("now make cat in snow", [], "b") is None
     f.unlink()
     assert maker.wants("make it night", [], "a") is None
+
+
+@pytest.mark.parametrize("said,kind,prompt", [
+    ('"make a picture of a panda in the snow', "picture", "a panda in the snow"), ("“Make a picture of a panda.”", "picture", "a panda"), ("mkae a pictre of a panda", "picture", "a panda"),
+    ("ok so could u now make one more picture of a panda", "picture", "a panda"), ("genrate a vedio of waves", "video", "waves"), ("make pic of a dog", "picture", "a dog"),
+])
+def test_strays_and_slips_of_the_fingers(mk, said, kind, prompt):
+    got = mk.wants(said)
+    assert (got["kind"], got["prompt"]) == (kind, prompt)
+
+
+@pytest.mark.parametrize("said", ["how do i make a picture of a cat", "he told me to make a picture of a cat", "make a photon of light", "create a marker of love", "make a list of images of cats", "don't make a picture of it"])
+def test_but_not_everything_with_a_picture_in_it(mk, said):
+    assert mk.wants(said) is None
+
+
+def test_a_picture_nobody_made_is_put_right():
+    """Seen with a small model: “A picture of a panda in the snow has been made.”"""
+    assert "nothing was made" in maker.boast("so make the panda", "A picture of a panda in the snow has been made.") and maker.boast("draw it", "I've created an image of a panda for you!")
+    assert not maker.boast("who painted it?", "The picture was made in 1503 by Leonardo.") and not maker.boast("make a poem", "Snow falls on the panda.")
+
+
+def test_the_model_picked_in_the_list_makes_what_is_written(tmp_path):
+    f = tmp_path / "fox.png"; f.write_bytes(b"x")
+    maker.remember("p", {k: v for k, v in FOX.items() if k != "path"}, str(f))
+    def ask(text, images=(), talk="none", make="picture"):
+        j = maker.chosen(text, list(images), talk, make); return j["kind"], j["prompt"], j["photo"]
+    assert ask("panda in snow") == ("picture", "panda in snow", "") and ask("waves", make="video") == ("video", "waves", "")
+    assert ask("make it night", talk="p") == ("picture", "make it night", str(f)) and ask("now make a cat", talk="p", make="video") == ("video", "a cat", "")
+    assert ask("make a video of waves") == ("video", "waves", "") and ask("add snow", ["/x/me.jpg"]) == ("picture", "add snow", "/x/me.jpg")
+
+
+def test_a_strong_pc_gets_the_bigger_video_model_and_uses_what_is_here(mk, monkeypatch, tmp_path):
+    monkeypatch.setattr(mk, "FOUND", tmp_path / "found.json")
+    assert mk.suits("video", 15.6, 31) == "make-videos-ltx" and mk.suits("video", 15.6, 15) == mk.suits("video", 6, 31) == mk.suits("video", 0, 7) == "make-videos"
+    assert mk.best("video") == "make-videos"
+    mk.FOUND.write_text('{"makers": {"video": "make-videos-ltx"}}')
+    assert mk.best("video") == "make-videos-ltx"                                    # nothing here yet: the one recommended
+    monkeypatch.setattr(mk, "missing", lambda which, of="": [] if which == "make-videos" else ["model"])
+    assert mk.best("video") == "make-videos"                                        # the smaller one is here: it is used, not refused
+    cmd = mk.command("video", "x", "/o.avi", "wide", "", 3, 1, "vulkan0", "uncensored", "make-videos-ltx")
+    at = lambda k: cmd[cmd.index(k) + 1]
+    assert int(at("--video-frames")) % 8 == 1 and int(at("-W")) % 32 == int(at("-H")) % 32 == 0 and "abliterated" in at("--llm") and "--audio-vae" in cmd
+    assert len(at("--sigmas").split(",")) == int(at("--steps")) + 1

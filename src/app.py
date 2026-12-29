@@ -444,6 +444,7 @@ class ChatRequest(BaseModel):
     max_tokens:      int  = 1024
     temperature:     float = 0.7
     images:          list[str] = []
+    make:            str  = ""      # picture | video: that model was picked in the list, so every message is for it
     progress: bool = False          # also send the plan's steps as data, for a client that draws them
 
 def _pick(req_model: str, text: str, images: list | None = None):
@@ -543,6 +544,9 @@ async def chat(req: ChatRequest):
             status_, err = "error", str(e)
             yield f"event: error\ndata: {json.dumps(err)}\n\n"
         full = "".join(parts)
+        if status_ == "ok" and not req.images and (true := maker.boast(msg_text, full)):
+            full += true
+            yield _sse(true)
         if full:
             aid = db.add_object("message", full, conversation_id=req.conversation_id, project_id=req.project_id, role="assistant")
             db.link(aid, uid, "answers")
@@ -718,6 +722,9 @@ async def ask(req: ChatRequest):
         return StreamingResponse(_command_stream(req.message), media_type="text/event-stream")
     if not req.images and (seen := await asyncio.to_thread(watch.named, req.message)):      # "what happens in party.mp4?"
         req.images = [seen]
+    if req.make in ("picture", "video") and req.message.strip() and maker.making:
+        job = maker.chosen(req.message, [p for p in req.images if not watch.is_video(p)], req.conversation_id, req.make)
+        return StreamingResponse(_make_stream(job, req.message, req.conversation_id), media_type="text/event-stream")
     if job := maker.wants(req.message, [p for p in req.images if not watch.is_video(p)], "" if req.images else req.conversation_id):
         return StreamingResponse(_make_stream(job, req.message, req.conversation_id), media_type="text/event-stream")
     if not req.images and pc_audit.wants(req.message):

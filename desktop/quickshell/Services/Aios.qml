@@ -59,7 +59,10 @@ Singleton {
         for (const m of models) if (m.id === selectedModel) return m
         return null
     }
-    readonly property string selectedLabel: autoRouting ? "Auto" : (selectedInfo ? selectedInfo.label : selectedModel)
+    // "picture" or "video": that model was picked in the list, so every message is a wish for it. Until another one is picked.
+    property string making: ""
+    readonly property var maker: making && recommended ? (recommended.makers || []).find(m => m.make === making) || null : null
+    readonly property string selectedLabel: maker ? edition(maker).label : autoRouting ? "Auto" : (selectedInfo ? selectedInfo.label : selectedModel)
     readonly property var loadedInfo: {
         for (const m of models) if (m.id === loadedModel) return m
         return null
@@ -111,7 +114,7 @@ Singleton {
                                 "-H", "Content-Type: application/json", "-d", JSON.stringify(obj)]
         settingsProc.running = true
     }
-    function selectModel(id)  { patch({ selected_model: id }) }
+    function selectModel(id)  { making = ""; patch({ selected_model: id }) }
     function setBudget(mode)  { patch({ budget_mode: mode }) }
     function setThinking(on)  { patch({ thinking: !!on }) }
     function setCloudFor(list) { patch({ prefer_cloud_for: list }) }
@@ -248,7 +251,7 @@ Singleton {
         const prompt = extra ? (msg || "Look at the attached file(s).") + "\n\n" + extra : msg
         chatProc.command = ["curl", "-sN", "-H", root.authHeader, "-X", "POST", root.base + "/api/ask",
                             "-H", "Content-Type: application/json",
-                            "-d", JSON.stringify({ message: prompt, conversation_id: conversationId, model: "auto", images: imgs })]
+                            "-d", JSON.stringify({ message: prompt, conversation_id: conversationId, model: "auto", images: imgs, make: making })]
         chatProc.running = true
     }
     function clearChat() {
