@@ -107,7 +107,7 @@ CLAIMS = [
     ("30 GB", r"^MKOS from 30 GB", [tested("iso_checks.sh", "< 30 GiB free is ignored")]),
     ("try before installing", r"^Write it to a USB stick", [tested("iso_checks.sh", "live user setup only on live media")]),
     ("needs", r"^You need a 64-bit|^The checksum is|^Touchpad controls, the split line in the bar, picture making", [tested("iso_checks.sh", "requires UEFI")]),
-    ("size of the ISO", r"^Download the ISO, 1\.8 GB", [lambda: ("tried for real", "2026-12-28: the released file has 1,816,592,384 bytes")]),
+    ("size of the ISO", r"^Download the ISO, 1\.9 GB", [lambda: ("tried for real", "2026-12-30: the released file has 1,861,713,920 bytes")]),
     ("build it yourself", r"^git clone|^On a PC that already runs|^Build it yourself", [code("iso/build.sh", "mkarchiso|build_root")]),
     ("launcher", r"^Apps, files, settings and actions|^One box for apps|^Start with >|^Tap Super, type", [code(HYPR + "hyprland.lua", r"SUPER \+ SUPER_L"), seen("launcher")]),
     ("tiling", r"^Open one more and the rest|^Open a window and the others|^Nothing hides|^They tile themselves|^Windows find their own", [seen("tiling")]),
