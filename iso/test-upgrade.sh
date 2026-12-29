@@ -85,9 +85,9 @@ boot() {   # boot the installed disk and wait for its guest agent
     QEMU_PID=$!
     python3 "$ISO_DIR/test/qga.py" "$W/qga.sock" --wait 300 >/dev/null
 }
-shot() {   # shot NAME — PNG of alex's screen, taken inside the VM
+shot() {   # shot NAME — PNG of alex's screen, taken inside the VM. A minute after locking the screen is off: wake it first
     guest "uid=\$(id -u alex); sig=\$(ls /run/user/\$uid/hypr 2>/dev/null | head -n1); wl=\$(cd /run/user/\$uid && ls wayland-? 2>/dev/null | head -n1);
-           runuser -u alex -- env XDG_RUNTIME_DIR=/run/user/\$uid WAYLAND_DISPLAY=\$wl HYPRLAND_INSTANCE_SIGNATURE=\$sig grim /tmp/shot.png && base64 -w0 /tmp/shot.png" \
+           runuser -u alex -- env XDG_RUNTIME_DIR=/run/user/\$uid WAYLAND_DISPLAY=\$wl HYPRLAND_INSTANCE_SIGNATURE=\$sig sh -c 'mkos-idle back; hyprctl dispatch \"hl.dsp.dpms({ action = \\\"on\\\" })\"; sleep 1; timeout 8 grim /tmp/shot.png' >/dev/null && base64 -w0 /tmp/shot.png" \
         | base64 -d >"$OUT/$1.png" 2>/dev/null
     [ -s "$OUT/$1.png" ]
 }
