@@ -10,8 +10,7 @@
 #    mkos-display revert                    go back now
 #    mkos-display status                    pending change, if any (Settings shows it)
 #    mkos-display list                      monitors and the modes they offer
-#    mkos-display color [BRIGHT] [SAT]      OLED colour: percentages, 100 = untouched.
-#                                             e.g. mkos-display color 130 115
+#    mkos-display color on                  OLED colour: wide (Display P3), 10 bits
 #    mkos-display color off                 back to plain sRGB at 8 bits
 #    mkos-display color show                what each panel is being driven at
 #
@@ -99,8 +98,11 @@ oled_outputs() {   # internal panels whose EDID names a Samsung OLED (ATNA…)
     done | sort -u
 }
 
-colour_line() {   # output bright sat  → a mkos-local.lua rule
-    local out=$1 b=$2 sat=$3 m mode scale
+# "dp3", not "wide": wide switches the panel itself into BT.2020, where it no
+# longer listens to the backlight, and sdrbrightness only counts in HDR — so
+# the brightness keys did nothing. Display P3 is what these panels show anyway.
+colour_line() {   # output on|off  → a mkos-local.lua rule
+    local out=$1 b=$2 m mode scale
     m=$(mon "$out") || return 1
     [ -n "$m" ] || return 1
     mode=$(jq -r '"\(.width)x\(.height)@\(.refreshRate * 100 | round / 100)"' <<<"$m")
@@ -109,8 +111,8 @@ colour_line() {   # output bright sat  → a mkos-local.lua rule
         printf 'hl.monitor({ output = "%s", mode = "%s", position = "auto", scale = %s })  -- mkos-display\n' \
             "$out" "$mode" "$scale"
     else
-        printf 'hl.monitor({ output = "%s", mode = "%s", position = "auto", scale = %s, cm = "wide", bitdepth = 10, sdrbrightness = %s, sdrsaturation = %s })  -- mkos-display\n' \
-            "$out" "$mode" "$scale" "$b" "$sat"
+        printf 'hl.monitor({ output = "%s", mode = "%s", position = "auto", scale = %s, cm = "dp3", bitdepth = 10 })  -- mkos-display\n' \
+            "$out" "$mode" "$scale"
     fi
 }
 
@@ -165,33 +167,27 @@ case "${1:-status}" in
         sub=${2:-show}
         if [ "$sub" = show ]; then
             hyprctl -j monitors 2>/dev/null | jq -r '.[] |
-                "  \(.name)  \(.colorManagementPreset)  \(.currentFormat)  brightness \(.sdrBrightness)  saturation \(.sdrSaturation)"'
+                "  \(.name)  \(.colorManagementPreset)  \(.currentFormat)"'
             echo
             echo "  OLED panels detected: $(oled_outputs | tr '\n' ' ')"
             exit 0
         fi
         outs=$(oled_outputs)
         [ -n "$outs" ] || die "no OLED panel found (mkos-display color show)"
-        if [ "$sub" = off ]; then
-            bright=off; sat=off
-        else
-            # percentages, because that is how the vendor tools put it
-            bright=$(awk "BEGIN{printf \"%.2f\", ${2:-130}/100}")
-            sat=$(awk "BEGIN{printf \"%.2f\", ${3:-115}/100}")
-        fi
+        [ "$sub" = off ] && bright=off || bright=on
         touch "$LOCAL"
         for out in $outs; do
-            line=$(colour_line "$out" "$bright" "$sat") || continue
+            line=$(colour_line "$out" "$bright") || continue
             # replace this panel's rule, keep every other line as it is
             grep -v "hl.monitor({ output = \"$out\"" "$LOCAL" > "$LOCAL.new" 2>/dev/null || true
             printf '%s\n' "$line" >> "$LOCAL.new"
             mv "$LOCAL.new" "$LOCAL"
             hyprctl eval "$line" >/dev/null 2>&1 || true
-            echo "  $out → $([ "$bright" = off ] && echo "sRGB, 8-bit" || echo "wide gamut, 10-bit, brightness ${2:-130}%, saturation ${3:-115}%")"
+            echo "  $out → $([ "$bright" = off ] && echo "sRGB, 8-bit" || echo "wide colour (Display P3), 10-bit")"
         done
         sleep 1
         hyprctl -j monitors 2>/dev/null | jq -r '.[] | select(.name | startswith("eDP")) |
-            "  now: \(.colorManagementPreset) \(.currentFormat) brightness \(.sdrBrightness) saturation \(.sdrSaturation)"'
+            "  now: \(.colorManagementPreset) \(.currentFormat)"'
         ;;
     list)
         hyprctl -j monitors all | jq -r '.[] | "\(.name)  \(.description)\n  now: \(.width)x\(.height)@\(.refreshRate * 100 | round / 100)  scale \(.scale)\n  modes: \(.availableModes | join(" "))"'

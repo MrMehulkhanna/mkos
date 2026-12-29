@@ -712,37 +712,16 @@ OverlayWindow {
                         Toggle { checked: Display.oledWide; onToggled: v => Display.setOledWide(v) }
                     }
                     SettingRow {
-                        visible: Display.hasOled && Display.oledWide
-                        label: "OLED brightness"
-                        description: "How bright normal content sits in that wider space. Above 100 % uses more power and more of the panel's life."
-                        Slide {
-                            // 100–200 % across the travel
-                            value: (Display.oledBrightPct - 100) / 100
-                            valueText: Math.round(100 + shown * 100) + "%"
-                            onMoved: v => Display.setOledColor(Math.round(100 + v * 100), Display.oledSatPct)
-                        }
-                    }
-                    SettingRow {
-                        visible: Display.hasOled && Display.oledWide
-                        label: "OLED colour strength"
-                        description: "Saturation of normal content. 100 % is untouched; higher is more vivid."
-                        Slide {
-                            value: (Display.oledSatPct - 100) / 100
-                            valueText: Math.round(100 + shown * 100) + "%"
-                            onMoved: v => Display.setOledColor(Display.oledBrightPct, Math.round(100 + v * 100))
-                        }
-                    }
-                    SettingRow {
                         visible: Display.hasOled
                         label: "Burn-in protection  ★ recommended"
-                        description: Display.idleText(false) + " Never blanks the panel: this protects it from burn-in and does not change colour; the rows above do."
-                        Toggle { checked: Display.hypridleOn; onToggled: v => Display.setIdle(v ? "oled" : "off") }
+                        description: (Settings.idleMode !== "off" ? Display.idleText(true) : "Off: a still picture, like the lock screen, can stay on for a long time.")
+                        Toggle { checked: Settings.idleMode !== "off"; onToggled: v => Display.setIdle(v ? "oled" : "off") }
                     }
                     SettingRow {
                         visible: !Display.hasOled
                         label: "Screen off when idle"
                         description: Display.idleText(true) + " Stays on after a restart."
-                        Toggle { checked: Display.hypridleOn; onToggled: v => Display.setIdle(v ? "screenoff" : "off") }
+                        Toggle { checked: Settings.idleMode !== "off"; onToggled: v => Display.setIdle(v ? "screenoff" : "off") }
                     }
                 }
             }

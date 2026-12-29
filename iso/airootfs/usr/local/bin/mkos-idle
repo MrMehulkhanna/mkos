@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# mkos-idle — what happens once nobody touches the PC (the desktop starts it).
+#
+#    mkos-idle run CONF       start hypridle with CONF; it comes back by itself after a crash
+#    mkos-idle stop           stop it
+#    mkos-idle watch BLANK SLEEP   (hypridle calls this after a minute without a key or pointer)
+#    mkos-idle back           somebody is there again
+#
+# Apps may ask the PC to stay awake, and while you use it that is right. On the
+# lock screen it is not: a forgotten tab kept the PC on all night. So while the
+# lock screen is up: BLANK seconds after locking the screen goes black (0 =
+# never), SLEEP seconds after locking the PC sleeps (0 = never), whatever apps
+# ask for. Only music that plays, and jobs that block sleep themselves
+# (systemd-inhibit), are waited for.
+set -uo pipefail
+RUN=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mkos
+PIDF=$RUN/idle-watch.pid
+STEP=${MKOS_IDLE_STEP:-10}
+mkdir -p "$RUN"
+
+screen() { hyprctl dispatch "hl.dsp.dpms({action = \"$1\"})" >/dev/null 2>&1; }
+locked() { pidof hyprlock >/dev/null; }
+busy() {
+    [ "$(timeout 3 playerctl -a status 2>/dev/null | grep -c Playing)" -gt 0 ] && return 0
+    systemd-inhibit --list --json=short 2>/dev/null | python3 -c '
+import json, sys
+try: rows = json.load(sys.stdin)
+except ValueError: rows = []
+sys.exit(0 if any(r.get("mode") == "block" and "sleep" in r.get("what", "").split(":") for r in rows) else 1)'
+}
+
+case "${1:-}" in
+    run)
+        conf=${2:?config file}
+        "$0" stop
+        e=(); for v in WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY XDG_CURRENT_DESKTOP PATH; do [ -n "${!v:-}" ] && e+=(--setenv="$v=${!v}"); done
+        # five crashes in a minute = the desktop itself is gone: then it stays off
+        systemd-run --user --quiet --collect --unit=mkos-idle "${e[@]}" -p Restart=always -p RestartSec=2 \
+            -p StartLimitIntervalSec=60 -p StartLimitBurst=5 hypridle -c "$conf" 2>/dev/null \
+            || { setsid hypridle -c "$conf" >/dev/null 2>&1 & }
+        ;;
+    stop)
+        systemctl --user stop mkos-idle.service 2>/dev/null
+        pkill -x hypridle 2>/dev/null
+        "$0" back; exit 0
+        ;;
+    watch)
+        blank=${2:-0}; sleep_after=${3:-0}
+        echo $$ >"$PIDF"
+        since=0; dark=0; last=$(date +%s)
+        while [ "$(cat "$PIDF" 2>/dev/null)" = $$ ]; do
+            now=$(date +%s)
+            # it slept meanwhile (lid, or our own doing): the time starts anew, or it would fall asleep again at once
+            if [ $((now - last)) -gt $((STEP + ${MKOS_IDLE_JUMP:-20})) ]; then since=$now; dark=0; fi
+            last=$now
+            if locked; then
+                [ "$since" -gt 0 ] || since=$((now - $(ps -o etimes= -p "$(pidof -s hyprlock)" 2>/dev/null || echo 0)))
+                if [ "$blank" -gt 0 ] && [ $dark = 0 ] && [ $((now - since)) -ge "$blank" ]; then screen off; dark=1; fi
+                if [ "$sleep_after" -gt 0 ] && [ $((now - since)) -ge "$sleep_after" ] && ! busy; then
+                    ${MKOS_SUSPEND:-systemctl suspend}
+                    sleep "$STEP"; since=$(date +%s); dark=0        # awake again: the time starts anew
+                fi
+            else
+                since=0
+            fi
+            sleep "$STEP"
+        done
+        ;;
+    back)
+        [ -e "$PIDF" ] || exit 0
+        p=$(cat "$PIDF" 2>/dev/null); rm -f "$PIDF"
+        [ -n "$p" ] && grep -qa "mkos-idle" "/proc/$p/cmdline" 2>/dev/null && kill "$p" 2>/dev/null
+        screen on
+        ;;
+    *)  sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

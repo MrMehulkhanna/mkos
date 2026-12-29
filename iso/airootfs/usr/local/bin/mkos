@@ -53,6 +53,7 @@ declare -A DESC=(
     [bluetooth-agent]="Shows the PIN while a Bluetooth device is being paired (the Bluetooth tools run it)"
     [pair-keyboard]="Pair a Bluetooth keyboard step by step, with the PIN to type on it"
     [audio]="Sound status, unmute, reset, or play on several speakers at once"
+    [idle]="Black screen and sleep once the PC is locked and nobody is there (the desktop runs it)"
     [display]="Resolution, refresh rate, scale and OLED colour of a monitor"
     [touchpad]="Pointer speed, scrolling and tap-to-click, also for one device only"
     [nvidia-sleep]="Let the NVIDIA card switch itself off on battery (also in Settings › Power)"

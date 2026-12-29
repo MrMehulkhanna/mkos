@@ -328,6 +328,9 @@ hl.config({
         disable_hyprland_logo    = true,
         disable_splash_rendering = true,
         background_color         = 0xff0b0d12,
+        -- a dark screen always comes back with a key or the pointer, also when nothing else is running
+        key_press_enables_dpms   = true,
+        mouse_move_enables_dpms  = true,
     },
 })
 

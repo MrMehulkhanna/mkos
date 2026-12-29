@@ -102,58 +102,27 @@ echo "PROJ|$(hyprctl -j monitors all 2>/dev/null | tr '\n' ' ')"`]
     // ── OLED colour (mkos-display color) ─────────────────────────────
     // Hyprland drives outputs through the srgb preset at 8 bits unless told
     // otherwise; on a wide-gamut OLED that is the narrowest pipeline the
-    // panel has. These are percentages because that is how the vendor tools
-    // put it, and how the user thinks about it.
-    property int  oledBrightPct: 100
-    property int  oledSatPct:    100
+    // panel has.
     property bool oledWide:      false
 
     function refreshOledColor() { if (!oledProbe.running) oledProbe.running = true }
     Process {
         id: oledProbe
         command: ["bash", "-c",
-            "hyprctl -j monitors | jq -r '[.[] | select(.name | startswith(\"eDP\"))][0] | \"\\(.sdrBrightness) \\(.sdrSaturation) \\(.colorManagementPreset)\"'"]
+            "hyprctl -j monitors | jq -r '[.[] | select(.name | startswith(\"eDP\"))][0] | \"0 0 \\(.colorManagementPreset)\"'"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const f = this.text.trim().split(/\s+/)
                 if (f.length >= 3 && f[0] !== "null") {
-                    root.oledBrightPct = Math.round(parseFloat(f[0]) * 100) || 100
-                    root.oledSatPct    = Math.round(parseFloat(f[1]) * 100) || 100
-                    root.oledWide      = f[2] === "wide"
+                    root.oledWide      = f[2] === "dp3" || f[2] === "wide"
+                    // the old preset put the panel into a mode that ignores the brightness control
+                    if (f[2] === "wide" && !colorSet.running) root.setOledWide(true)
                 }
             }
         }
     }
-    // Applying colour re-applies the whole monitor rule, which is a modeset
-    // and a config-file rewrite. A slider emits moved() continuously while
-    // it is dragged, so firing on every event meant dozens of modesets in a
-    // second — the display reconfigures faster than it can settle, and
-    // everything touching the panel (including the brightness slider) reads
-    // garbage for as long as it lasts. Coalesce: move the numbers live so
-    // the UI tracks the finger, apply once the drag has stopped.
-    property int _pendingBright: -1
-    property int _pendingSat: -1
-    function setOledColor(brightPct, satPct) {
-        root.oledBrightPct = brightPct
-        root.oledSatPct    = satPct
-        root._pendingBright = brightPct
-        root._pendingSat    = satPct
-        colorDebounce.restart()
-    }
-    Timer {
-        id: colorDebounce
-        interval: 350
-        onTriggered: {
-            if (root._pendingBright < 0 || colorSet.running) { if (colorSet.running) colorDebounce.restart(); return }
-            colorSet.command = ["mkos-display", "color",
-                                String(root._pendingBright), String(root._pendingSat)]
-            root._pendingBright = -1; root._pendingSat = -1
-            colorSet.running = true
-        }
-    }
     function setOledWide(on) {
-        colorSet.command = on ? ["mkos-display", "color", String(root.oledBrightPct), String(root.oledSatPct)]
-                              : ["mkos-display", "color", "off"]
+        colorSet.command = ["mkos-display", "color", on ? "on" : "off"]
         colorSet.running = true
         root.oledWide = on
     }
@@ -225,7 +194,7 @@ echo "PROJ|$(hyprctl -j monitors all 2>/dev/null | tr '\n' ' ')"`]
     function idleTimes() {
         const sleep = Settings.sleepTimeout > 0 ? Settings.sleepTimeout * 60 : 0
         return { sleep: sleep,
-                 dim: sleep ? Math.max(30, Math.min(240, Math.round(sleep * 0.4))) : 240,
+                 dim: Math.min(Settings.idleMode === "oled" ? 120 : 240, sleep ? Math.max(30, Math.round(sleep * 0.4)) : 240),      // an OLED dims sooner
                  lock: sleep ? Math.max(60, Math.min(600, Math.round(sleep * 0.7))) : 600,
                  off: sleep ? Math.max(90, Math.min(sleep - 30, Math.round(sleep * 0.85))) : 660 }
     }
@@ -233,17 +202,18 @@ echo "PROJ|$(hyprctl -j monitors all 2>/dev/null | tr '\n' ' ')"`]
         const t = idleTimes(), mins = s => s < 90 ? s + " s" : Math.round(s / 60) + " min"
         return "Dims after " + mins(t.dim) + ", locks after " + mins(t.lock)
              + (screenOff ? ", turns the screen off after " + mins(t.off) : "") + (t.sleep ? ", sleeps after " + mins(t.sleep) : ", never sleeps") + "."
+             + (screenOff ? " Once locked: black after 1 min" + (t.sleep ? ", asleep after " + mins(lockedSleep()) : "") + ", whatever apps ask for." : "")
     }
     function applyIdle() {
         const m = Settings.idleMode
         const sleepMins = Settings.sleepTimeout
         if (m === "off" && sleepMins <= 0) {
-            Quickshell.execDetached(["pkill", "-x", "hypridle"])
+            Quickshell.execDetached(["mkos-idle", "stop"])
             root.hypridleOn = false
             careLater.start()
             return
         }
-        const isScreenOff = m === "screenoff"
+        const blank = m !== "off"
         const { sleep: sleepSec, lock: lockSec, dim: dimSec, off: offSec } = idleTimes()
 
         let confLines = [
@@ -263,38 +233,34 @@ echo "PROJ|$(hyprctl -j monitors all 2>/dev/null | tr '\n' ' ')"`]
             "listener {",
             "    timeout = " + lockSec,
             "    on-timeout = pidof hyprlock || hyprlock",
+            "}",
+            "",
+            // on the lock screen no app may keep the PC on: mkos-idle looks after that
+            "listener {",
+            "    timeout = 60",
+            "    ignore_inhibit = true",
+            "    on-timeout = mkos-idle watch " + (blank ? 60 : 0) + " " + lockedSleep(),
+            "    on-resume = mkos-idle back",
             "}"
         ]
-        if (isScreenOff) {
-            confLines.push("")
-            confLines.push("listener {")
-            confLines.push("    timeout = " + offSec)
-            confLines.push("    on-timeout = hyprctl dispatch 'hl.dsp.dpms({action = \"off\"})'")
-            confLines.push("    on-resume  = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'")
-            confLines.push("}")
+        if (blank) {
+            confLines.push("", "listener {", "    timeout = " + offSec,
+                "    on-timeout = hyprctl dispatch 'hl.dsp.dpms({action = \"off\"})'",
+                "    on-resume  = hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'", "}")
         }
-        if (sleepSec > 0) {
-            confLines.push("")
-            confLines.push("listener {")
-            confLines.push("    timeout = " + sleepSec)
-            confLines.push("    on-timeout = systemctl suspend")
-            confLines.push("}")
-        }
-        // The config contains single quotes (hyprctl dispatch '...'), so it can
-        // never be pasted into a shell string: printf '<conf>' ends at the first
-        // one and bash dies with a syntax error. execDetached swallowed it, so
-        // Sleep-when-idle, Screen-off-when-idle and OLED care silently did
-        // nothing. base64 has no quotes, so the text never meets the parser.
-        const confText = confLines.join("\n")
-        const b64 = Qt.btoa(confText)
+        if (sleepSec > 0)
+            confLines.push("", "listener {", "    timeout = " + sleepSec, "    on-timeout = systemctl suspend", "}")
+        // The config contains single quotes, so it can never be pasted into a
+        // shell string. base64 has no quotes, so the text never meets the parser.
         const cmd = 'set -e; RUN="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mkos"; mkdir -p "$RUN"; '
-                  + 'printf %s ' + b64 + ' | base64 -d > "$RUN/hypridle.conf"; '
-                  + 'pkill -x hypridle 2>/dev/null || true; sleep 0.2; '
-                  + 'setsid hypridle -c "$RUN/hypridle.conf" >/dev/null 2>&1 &'
+                  + 'printf %s ' + Qt.btoa(confLines.join("\n")) + ' | base64 -d > "$RUN/hypridle.conf"; '
+                  + 'mkos-idle run "$RUN/hypridle.conf"'
         Quickshell.execDetached(["bash", "-c", cmd])
         root.hypridleOn = true
         careLater.start()
     }
+    // how long after locking the PC sleeps: 5 minutes, or sooner when it sleeps sooner anyway
+    function lockedSleep() { return Settings.sleepTimeout > 0 ? Math.min(300, Settings.sleepTimeout * 60) : 0 }
     function setOledCare(on) { setIdle(on ? "oled" : "off") }
     Connections {
         target: Settings

@@ -259,7 +259,7 @@ def check_power():
         if sh(["pgrep", "-x", "hypridle"])[0] != 0:
             add("hypridle", "Power", "warn", "Idle management is not running",
                 "Without hypridle the screen never dims, locks or sleeps on its own.",
-                "Start it", "hypridle & disown")
+                "Start it", "mkos-idle run \"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/mkos/hypridle.conf\" || (hypridle & disown)")
 
     bats = glob.glob("/sys/class/power_supply/BAT*")
     if not bats:
