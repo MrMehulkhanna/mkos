@@ -204,3 +204,17 @@ def test_live_without_speech_recognition_says_so(monkeypatch, tmp_path):
     monkeypatch.setattr(live.stt, "warm", broken)
     async def run(): return [e async for e in live.listen()]
     assert asyncio.run(run())[-1][0] == "error" and not live._now
+
+
+def test_the_microphone_ends_when_told(monkeypatch):
+    """A real microphone never ends by itself: the second click does it, and the next listener can begin."""
+    monkeypatch.setenv("AIOS_LISTEN_CMD", "cat /dev/zero")
+    async def ready(): pass
+    monkeypatch.setattr(live.stt, "warm", ready)
+    async def run():
+        got = []
+        async for e in live.listen():
+            got.append(e)
+            if len(got) == 3: assert live.stop()
+        return got
+    for _ in range(2): assert asyncio.run(run())[-1] == ("done", "") and not live._now

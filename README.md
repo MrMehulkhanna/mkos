@@ -286,7 +286,7 @@ An issue with `mkos doctor` output attached is the fastest way to a fix.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 831 unit tests, 214 ISO checks
+.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 832 unit tests, 214 ISO checks
 bash iso/build.sh                                               # the ISO
 sudo iso/test-install.sh alongside-btrfs wipe-ext4              # real installs, booted in QEMU
 ```

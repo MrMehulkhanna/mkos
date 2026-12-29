@@ -40,9 +40,9 @@ APPS = {
     "tasks": ("Task Manager", "What is running and what it uses", "open activity", "System;", "activity;cpu;memory;process;monitor;"),
     "share": ("Screen Share", "Use another laptop as a second screen", "open share", "Utility;", "second;extend;display;cast;"),
     "update": ("MKOS Update", "Get the newest version of MKOS", "open update", "System;", "upgrade;version;"),
-    "today": ("Today", "Your day: tasks, timetable, protein and fibre", "open day", "Office;Calendar;", "planner;calendar;tasks;todo;timetable;routine;food;"),
+    "today": ("Today", "Your day: tasks, timetable, protein and fibre", "day:open today", "Office;Calendar;", "planner;calendar;tasks;todo;timetable;routine;food;"),
     "widgets": ("Widgets", "Clock, calendar, weather and music", "open widgets", "Utility;", "weather;calendar;music;clock;"),
 }
 for name, (title, comment, call, group, words) in APPS.items():
     (OUT.parents[3] / f"applications/mkos-{name}.desktop").write_text(
-        f"[Desktop Entry]\nType=Application\nName={title}\nComment={comment}\nExec=quickshell ipc call shell {call}\nIcon=mkos-{name}\nTerminal=false\nCategories={group}\nKeywords={words}\n")
+        f"[Desktop Entry]\nType=Application\nName={title}\nComment={comment}\nExec=quickshell ipc call {call.replace(':', ' ') if ':' in call else 'shell ' + call}\nIcon=mkos-{name}\nTerminal=false\nCategories={group}\nKeywords={words}\n")

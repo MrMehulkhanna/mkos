@@ -190,7 +190,7 @@ button:hover { border-color: var(--acc); }
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3 2 4-4 5 5"/></svg>
         <input type="file" id="file-inp" accept="image/*" multiple style="display:none">
       </label>
-      <textarea id="inp" rows="1" placeholder="Ask, plan your day, or press the microphone"></textarea>
+      <textarea id="inp" rows="1" placeholder="Ask, or plan your day"></textarea>
       <button id="mic-btn" title="Speak: the words appear while you talk" aria-label="Speak" aria-pressed="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
       </button>
@@ -368,9 +368,9 @@ function addMeta(wrap, meta) {
   const ml = document.createElement('div');
   ml.className = 'meta-line';
   ml.innerHTML =
-    `<span>🧠 ${meta.context_tokens}/${meta.budget} tok (${pct}%)</span>` +
-    `<span>📎 ${meta.retrieved} retrieved</span>` +
-    `<span>⚡ ${meta.model}</span>`;
+    `<span>${meta.context_tokens}/${meta.budget} tokens (${pct}%)</span>` +
+    `<span>${meta.retrieved} notes used</span>` +
+    `<span>${meta.model}</span>`;
   const bar  = document.createElement('div'); bar.className = 'tok-bar';
   const fill = document.createElement('div'); fill.className = 'tok-fill';
   fill.style.width = Math.min(100, pct) + '%';

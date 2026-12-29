@@ -2,7 +2,7 @@
 Type=Application
 Name=Today
 Comment=Your day: tasks, timetable, protein and fibre
-Exec=quickshell ipc call shell open day
+Exec=quickshell ipc call day open today
 Icon=mkos-today
 Terminal=false
 Categories=Office;Calendar;

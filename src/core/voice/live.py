@@ -8,7 +8,7 @@ One microphone, one listener at a time. It begins only when a page asks for it
 silence. The sound stays in memory and is dropped; only the words are kept, by
 the page that asked.
 """
-import array, asyncio, os, shlex, shutil, signal, time
+import array, asyncio, os, shlex, shutil, signal, subprocess, time
 
 from core.voice import transcribe as stt
 
@@ -17,6 +17,7 @@ QUIET_END, NOTHING_END, LONGEST = 8.0, 15.0, 300.0      # seconds: after speech,
 KEEP = 12.0                                             # what is older than this and finished is not listened to again
 # what Whisper writes for silence and noise
 NOISE = {"", "you", "thank you", "thanks for watching", "bye", "blank_audio", "silence", "music"}
+MIC = "@DEFAULT_AUDIO_SOURCE@"
 _now: dict = {}
 
 
@@ -64,10 +65,12 @@ async def listen():
             await asyncio.sleep(0.1)
     me = {"stop": asyncio.Event()}
     _now.update(me)
-    proc = job = None
+    proc = job = None; muted = False
     try:
         if shutil.which("wpctl") and not os.environ.get("AIOS_LISTEN_CMD"):
-            await (await asyncio.create_subprocess_exec("wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "0", stderr=asyncio.subprocess.DEVNULL)).wait()
+            was = await asyncio.create_subprocess_exec("wpctl", "get-volume", MIC, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            muted = b"MUTED" in (await was.communicate())[0]
+            if muted: await (await asyncio.create_subprocess_exec("wpctl", "set-mute", MIC, "0", stderr=asyncio.subprocess.DEVNULL)).wait()
         proc = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
         warm = asyncio.create_task(stt.warm())
         began = time.time()
@@ -121,4 +124,5 @@ async def listen():
             try: proc.kill()
             except ProcessLookupError: pass
         if job: job[0].cancel()
+        if muted: subprocess.Popen(["wpctl", "set-mute", MIC, "1"], stderr=subprocess.DEVNULL)      # as it was; no await here: the page may be gone
         if _now.get("stop") is me["stop"]: _now.clear()

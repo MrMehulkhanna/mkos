@@ -55,7 +55,7 @@ Singleton {
     }
     function show(v) { if (v && v.items && (v.day === (day || v.today) || !view.day)) view = v }
     function refresh() { if (Aios.token) call("GET", "/api/plan" + (day ? "?day=" + day : ""), null, show) }
-    function go(d) { day = d === view.today ? "" : d; reply = ""; removed = null; refresh() }
+    function go(d) { day = d === view.today ? "" : d; reply = ""; asking = ""; removed = null; refresh() }
     function say(text) {
         busy = true; reply = ""; removed = null
         call("POST", "/api/plan/say", { text: text, day: day, asking: asking }, r => { reply = r.reply; asking = ""; show(r.view) })
@@ -67,7 +67,13 @@ Singleton {
     function carry() { busy = true; call("POST", "/api/plan/carry", null, r => { reply = r.reply; day = ""; show(r.view) }) }
     function set(what) { call("POST", "/api/plan/settings", what, () => refresh()) }
     function uneat(id) { call("DELETE", "/api/plan/food/" + id + (day ? "?day=" + day : ""), null, show) }
-    function open(d) { day = d && d !== view.today ? d : ""; reply = ""; problem = ""; removed = null; refresh(); Shell.open("day") }
+    // q: the question to answer there. It is set before the page opens, and forgotten when the page closes.
+    function open(d, q) {
+        day = d && d !== view.today ? d : ""; problem = ""; removed = null
+        asking = q ? q.key : ""; reply = q ? q.title : ""; talk = !!q
+        refresh(); Shell.open("day")
+    }
+    Connections { target: Shell; function onOverlayChanged() { if (Shell.overlay !== "day") { root.asking = ""; root.talk = false } } }
 
     // ── questions ──────────────────────────────────────────────────────
     function ask(q) {
@@ -81,7 +87,7 @@ Singleton {
         if (!q) return
         if (how === "done") call("POST", "/api/plan/say", { text: "yes", asking: q.key }, r => show(r.view))
         else if (how === "later") call("POST", "/api/plan/say", { text: "not yet", asking: q.key }, r => show(r.view))
-        else if (how === "answer") { open(""); asking = q.key; reply = q.title; talk = true }
+        else if (how === "answer") open("", q)
         else if (how === "open") open("")
     }
     IpcHandler {

@@ -10,6 +10,7 @@ OverlayWindow {
     name: "day"
     onOpened: { Day.refresh(); shownMonth = monthOf(Day.day || Day.view.today); line.forceActiveFocus(); if (Day.talk) { Day.talk = false; talkSoon.restart() } }
     Timer { id: talkSoon; interval: Theme.normal + 60; onTriggered: Listen.start(line) }
+    Connections { target: Day; function onTalkChanged() { if (Day.talk && win.open) { Day.talk = false; Listen.start(line) } } }      // answered while the page is open
     Connections { target: Day; function onViewChanged() { if (!win.shownMonth.getFullYear || isNaN(win.shownMonth)) win.shownMonth = win.monthOf(Day.view.day) } }
 
     property date shownMonth: new Date()
