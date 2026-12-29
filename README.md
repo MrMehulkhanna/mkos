@@ -75,7 +75,8 @@ panel. Each fix became part of the system.
 | **Live overview** | `Super+Tab` shows every workspace with live previews. |
 | **Launcher** | Tap `Super`: apps, files, settings and actions; `>` runs a command, `?` asks the assistant. |
 | **Control Center** | `Super+O`: Wi-Fi, Bluetooth, sound, brightness, night light, power profile, focus modes, media. |
-| **Widget board** | `Super+B`: a calm, glanceable board. |
+| **Widget board** | `Super+B`: a calm, glanceable board. Click a day in the calendar and its plan opens. |
+| **Your day** | Say or type "study 2 hours, gym at 6, important: finish the report" and it becomes a timetable: what matters most first, routines every day, protein and fibre from "I ate 2 rotis and dal". It asks how it went, out loud if you like, and one click fixes a day that went wrong. All of it stays on your PC. |
 | **Open any file** | MKOS Opener, one small app for ZIP and other archives, pictures, PDF, Word, Excel, slides, text, video and sound. Copy anything you see: part of a picture, the words in a picture or a scan, a frame of a video, text with its look. Change cells in an Excel file and the totals follow. |
 | **Wallpapers** | 47 pictures, 30 of them our own 3D scenes, and 18 that move. Live ones pause on battery. All 30 scenes are free to download in the [gallery](https://mrmehulkhanna.github.io/mkos/wallpapers/). |
 | **Window buttons** | Minimise, maximise and close in the bar — after the title or at the right end, your choice. Focus follows your click. |
@@ -120,7 +121,7 @@ panel. Each fix became part of the system.
 | **The right model for your PC** | Settings → AI looks at your graphics card and memory and offers one model for each job: chat and tasks, code, image analysis, video analysis, image generation and video generation. Most come in a standard and an uncensored edition, with one button to download each. A longer list goes up to 35 billion parameters and says how each will run on your PC. |
 | **Pictures and videos, made here** | `mkos-make picture "a fox in the snow"`. On a laptop with 6 GB of graphics memory a 1280×720 picture takes about 20 seconds and a short clip one to two minutes. |
 | **Ask about a picture or a video** | Attach a photo or a clip in the assistant. It says what happens, when, and what is said, without uploading anything. |
-| **Voice typing** | `Super+H`, speak, `Super+H`. Transcribed locally into whatever has focus. |
+| **Voice typing** | `Super+H`, speak, `Super+H`. Transcribed locally into whatever has focus. In the assistant, on its web page and in Today, press the microphone and the words appear while you talk. |
 | **Say it, and it is done** | `Super+T`, then "open a browser and search for train times". It plans the steps, does them, checks the result, and asks before anything risky. `Super+X` stops it. This is early: in our own exams the 8B model finished 32 of 60 tasks it had never seen, so keep jobs short and look at the result. |
 | **Copy text off the screen** | `Super+Shift+O` on a video, a PDF or an error dialog. |
 | **Two PCs, one desk** | `Super+D`: a second MKOS laptop as an extra screen (4:4:4 colour, ~50 ms on a cable), one mouse and keyboard, a shared clipboard. |
@@ -285,7 +286,7 @@ An issue with `mkos doctor` output attached is the fastest way to a fix.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 780 unit tests, 214 ISO checks
+.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 831 unit tests, 214 ISO checks
 bash iso/build.sh                                               # the ISO
 sudo iso/test-install.sh alongside-btrfs wipe-ext4              # real installs, booted in QEMU
 ```

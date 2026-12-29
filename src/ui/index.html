@@ -4,20 +4,22 @@
 <title>AIOS</title>
 <style>
 :root {
-  --bg:    #0d0f13;
-  --bg2:   #13161c;
-  --bg3:   #1a1d24;
-  --fg:    #dde1ec;
-  --dim:   #6b717f;
-  --acc:   #7ca4f4;
-  --green: #4ade80;
-  --red:   #f87171;
-  --yel:   #fbbf24;
+  color-scheme: dark;
+  --bg:    #0b0d12;
+  --bg2:   #0f121a;
+  --bg3:   rgba(255,255,255,.055);
+  --line:  rgba(255,255,255,.08);
+  --fg:    #e6eaf2;
+  --dim:   #8a92a3;
+  --acc:   #7aa2f7;
+  --green: #8bd5a1;
+  --red:   #ef7f8d;
+  --yel:   #e8c77b;
   box-sizing: border-box;
 }
 *, *::before, *::after { box-sizing: inherit; margin: 0; padding: 0; }
 body {
-  font: 14px/1.6 "Inter", ui-sans-serif, system-ui;
+  font: 13.5px/1.55 "Inter", "Adwaita Sans", ui-sans-serif, system-ui;
   background: var(--bg); color: var(--fg);
   display: flex; flex-direction: column; height: 100dvh;
   padding-top: env(safe-area-inset-top, 0);
@@ -28,15 +30,16 @@ body {
 #bar {
   display: flex; align-items: center; gap: 8px;
   padding: 8px 12px;
-  border-bottom: 1px solid #222530;
+  border-bottom: 1px solid var(--line);
   background: var(--bg2);
   flex-wrap: wrap;
   position: sticky; top: 0; z-index: 10;
 }
+select option { background: #151923; }
 select, button {
   background: var(--bg3); color: var(--fg);
-  border: 1px solid #2b2f3a; border-radius: 7px;
-  padding: 5px 10px; font: inherit; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 6px 12px; font: inherit; cursor: pointer;
 }
 button:hover { border-color: var(--acc); }
 #status-pill {
@@ -55,15 +58,15 @@ button:hover { border-color: var(--acc); }
 
 /* sidebar */
 #side {
-  width: 200px; min-width: 200px;
+  width: 190px; min-width: 190px;
   background: var(--bg2);
-  border-right: 1px solid #222530;
+  border-right: 1px solid var(--line);
   display: flex; flex-direction: column;
   overflow-y: auto; padding: 10px 0;
 }
 .side-label {
-  font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
-  color: var(--dim); padding: 8px 12px 4px; text-transform: uppercase;
+  font-size: 12px; font-weight: 500;
+  color: var(--dim); padding: 8px 14px 6px;
 }
 .side-item {
   padding: 6px 12px; cursor: pointer; font-size: 13px; color: var(--dim);
@@ -84,7 +87,7 @@ button:hover { border-color: var(--acc); }
   padding: 10px 14px; border-radius: 12px;
   white-space: pre-wrap; word-wrap: break-word; line-height: 1.55;
 }
-.user .bubble    { background: #1e2d52; color: var(--fg); }
+.user .bubble    { background: var(--acc); color: #0b0d12; border-radius: 16px 16px 5px 16px; font-weight: 500; }
 .assistant .bubble { background: var(--bg3); color: var(--fg); }
 
 .meta-line {
@@ -101,7 +104,7 @@ button:hover { border-color: var(--acc); }
 #runs-wrap { display: none; flex: 1; overflow-y: auto; padding: 12px; }
 #runs-wrap.visible { display: block; }
 .run-row {
-  font-size: 12px; border-bottom: 1px solid #1e212a;
+  font-size: 12px; border-bottom: 1px solid var(--line);
   padding: 6px 0; color: var(--dim); display: flex; gap: 12px; flex-wrap: wrap;
 }
 .run-row span { color: var(--fg); }
@@ -109,26 +112,33 @@ button:hover { border-color: var(--acc); }
 /* input row */
 #input-row {
   display: flex; gap: 8px; padding: 10px 12px;
-  border-top: 1px solid #222530; background: var(--bg2);
+  border-top: 1px solid var(--line); background: var(--bg2);
 }
 #inp {
   flex: 1; background: var(--bg3); color: var(--fg);
-  border: 1px solid #2b2f3a; border-radius: 9px;
-  padding: 10px 14px; font: inherit; resize: none;
-  line-height: 1.5; max-height: 140px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 14px;
+  padding: 11px 16px; font: inherit; resize: none;
+  line-height: 1.5; max-height: 140px; overflow-y: auto; scrollbar-width: none;
 }
 #inp:focus { outline: none; border-color: var(--acc); }
 #send-btn { padding: 10px 18px; }
 #attach-btn {
   display: flex; align-items: center; justify-content: center;
   background: var(--bg3); color: var(--dim);
-  border: 1px solid #2b2f3a; border-radius: 9px;
+  border: 1px solid var(--line); border-radius: 9px;
   padding: 0 12px; cursor: pointer; font-size: 16px; user-select: none;
 }
 #attach-btn:hover { border-color: var(--acc); color: var(--fg); }
+#mic-btn { position: relative; width: 44px; padding: 0; display: grid; place-items: center; border-radius: 9px; color: var(--dim); }
+#mic-btn svg { width: 18px; height: 18px; }
+#mic-btn.on { background: var(--red); border-color: var(--red); color: #fff; box-shadow: 0 0 0 calc(var(--loud, 0) * 9px) rgba(248,113,113,.28); transition: box-shadow .18s; }
+#mic-btn.ending { background: var(--bg3); color: var(--acc); border-color: var(--acc); }
+#inp.heard { border-color: var(--red); }
+.ok-row { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+.ok-row code { font: 12px "JetBrains Mono", ui-monospace, monospace; color: var(--yel); flex-basis: 100%; white-space: pre-wrap; }
 #img-preview-bar {
   display: none; gap: 8px; padding: 8px 12px;
-  background: var(--bg3); border-top: 1px solid #222530;
+  background: var(--bg2); border-top: 1px solid var(--line);
   overflow-x: auto;
 }
 #img-preview-bar.active { display: flex; }
@@ -148,7 +158,7 @@ button:hover { border-color: var(--acc); }
 .chat-img-thumb {
   max-width: 280px; max-height: 200px; border-radius: 8px;
   margin: 6px 0; display: block; cursor: pointer;
-  border: 1px solid #2b2f3a; object-fit: contain;
+  border: 1px solid var(--line); object-fit: contain;
 }
 .chat-img-thumb:hover { border-color: var(--acc); }
 .drag-over { outline: 2px dashed var(--acc) !important; outline-offset: -4px; }
@@ -157,8 +167,8 @@ button:hover { border-color: var(--acc); }
 
 <div id="bar">
   <select id="model-sel" title="Active model"></select>
-  <button id="unload-btn" title="Free VRAM now">⬡ Free VRAM</button>
-  <button id="runs-btn"   title="Show run ledger">📋 Ledger</button>
+  <button id="unload-btn" title="Free VRAM now">Free memory</button>
+  <button id="runs-btn"   title="Show run ledger">History</button>
   <div id="status-pill">
     <div class="dot" id="dot"></div>
     <span id="status-txt">connecting…</span>
@@ -177,10 +187,13 @@ button:hover { border-color: var(--acc); }
     <div id="img-preview-bar"></div>
     <div id="input-row">
       <label id="attach-btn" title="Attach image (or paste / drop anywhere)">
-        📷
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3 2 4-4 5 5"/></svg>
         <input type="file" id="file-inp" accept="image/*" multiple style="display:none">
       </label>
-      <textarea id="inp" rows="1" placeholder="Ask anything, or drop / paste images here"></textarea>
+      <textarea id="inp" rows="1" placeholder="Ask, plan your day, or press the microphone"></textarea>
+      <button id="mic-btn" title="Speak: the words appear while you talk" aria-label="Speak" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
       <button id="send-btn">Send</button>
     </div>
   </div>
@@ -366,10 +379,79 @@ function addMeta(wrap, meta) {
   wrap.appendChild(bar);
 }
 
+/* ── a command that needs your OK ── */
+function askFirst(bubble, p) {
+  const row = document.createElement('div'); row.className = 'ok-row';
+  const what = document.createElement('code'); what.textContent = p.cmd;
+  const yes = document.createElement('button'), no = document.createElement('button');
+  yes.textContent = 'Run'; no.textContent = 'Cancel';
+  const tell = async (path) => {
+    row.remove();
+    const r = await (await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: p.token }) })).json();
+    addMsg('assistant', path.endsWith('cancel') ? 'Cancelled.' : (r.executed ? '✓ Done' : '⚠ Not done') + (r.output ? '\n' + r.output : ''));
+    if (r.pending) askFirst(addMsg('assistant', 'Next step:').bubble, r.pending);
+  };
+  yes.onclick = () => tell('/api/tool/exec'); no.onclick = () => tell('/api/tool/cancel');
+  row.append(what, yes, no); bubble.appendChild(row);
+}
+
+/* ── speak: the words appear in the line while you talk ── */
+const micBtn = document.getElementById('mic-btn');
+let hearing = null;
+function put(before, words) {
+  inp.value = before + words;
+  inp.dispatchEvent(new Event('input'));
+  inp.scrollTop = inp.scrollHeight;
+}
+async function speak() {
+  if (hearing) {                                   // second click: finish the sentence
+    if (micBtn.classList.contains('ending')) return;
+    micBtn.classList.add('ending'); micBtn.style.setProperty('--loud', 0);
+    fetch('/api/voice/live/stop', { method: 'POST' });
+    return;
+  }
+  const me = hearing = new AbortController();
+  const before = inp.value.trim() ? inp.value.trim() + ' ' : '', hint = inp.placeholder;
+  let heard = false;
+  micBtn.classList.add('on'); micBtn.setAttribute('aria-pressed', 'true'); inp.classList.add('heard'); inp.placeholder = 'Listening…'; inp.focus();
+  let trouble = '';
+  try {
+    const resp = await fetch('/api/voice/live', { method: 'POST', signal: me.signal });
+    if (!resp.ok) throw new Error('the assistant did not answer');
+    const reader = resp.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const parts = buf.split('\n\n'); buf = parts.pop();
+      for (const part of parts) {
+        const ev = (part.match(/^event: (.+)$/m) || [])[1], raw = (part.match(/^data: (.*)$/m) || [])[1];
+        if (!raw) continue;
+        const v = JSON.parse(raw);
+        if (ev === 'level') { if (!micBtn.classList.contains('ending')) micBtn.style.setProperty('--loud', v); }
+        else if (ev === 'text' || (ev === 'done' && v)) { heard = true; put(before, v); }
+        else if (ev === 'note') inp.placeholder = v || 'Listening…';
+        else if (ev === 'error') trouble = v;
+      }
+    }
+    if (!heard && !trouble) trouble = 'Nothing was heard. Is the right microphone chosen?';
+  } catch (e) { if (e.name !== 'AbortError') trouble = 'Listening did not work: ' + e.message; }
+  if (hearing === me) {
+    hearing = null;
+    micBtn.classList.remove('on', 'ending'); micBtn.setAttribute('aria-pressed', 'false'); inp.classList.remove('heard');
+  }
+  inp.placeholder = trouble || hint;
+  if (trouble) setTimeout(() => { inp.placeholder = hint; }, 5000);
+}
+micBtn.onclick = speak;
+window.addEventListener('pagehide', () => hearing && hearing.abort());
+
 /* ── send ── */
 async function send() {
   const q = inp.value.trim();
   if ((!q && STAGED_IMAGES.length === 0) || streaming) return;
+  if (hearing) hearing.abort();
   const sentImgs = [...STAGED_IMAGES];
   STAGED_IMAGES = [];
   renderPreviews();
@@ -381,7 +463,7 @@ async function send() {
   textNode.textContent = '▋';
 
   try {
-    const resp = await fetch('/api/chat', {
+    const resp = await fetch('/api/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -412,7 +494,13 @@ async function send() {
         const data = JSON.parse(dataMatch[1]);
 
         if (ev === 'meta') {
-          addMeta(wrap, data);
+          if (data.budget !== undefined) addMeta(wrap, data);      // done without a model: nothing to count
+        } else if (ev === 'step') {
+          textNode.textContent = '↳ ' + data.msg + '…';
+        } else if (ev === 'pending') {
+          askFirst(bubble, data);
+        } else if (ev === 'file' || ev === 'task') {
+          continue;                                                // the text says where it was saved
         } else if (ev === 'error') {
           textNode.textContent = '⚠ ' + data;
           textNode.style.color = 'var(--red)';

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Today
+Comment=Your day: tasks, timetable, protein and fibre
+Exec=quickshell ipc call shell open day
+Icon=mkos-today
+Terminal=false
+Categories=Office;Calendar;
+Keywords=planner;calendar;tasks;todo;timetable;routine;food;

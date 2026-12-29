@@ -118,10 +118,7 @@ OverlayWindow {
             readonly property int today: clock.date.getDate()
             readonly property int firstDow: new Date(year, month, 1).getDay()
             readonly property int daysInMonth: new Date(year, month + 1, 0).getDate()
-            readonly property int daysLeftInYear: {
-                const end = new Date(year, 11, 31)
-                return Math.round((end - new Date(year, month, today)) / 86400000)
-            }
+            MouseArea { anchors.fill: parent; onClicked: Day.open("") }
 
             Row {
                 anchors.fill: parent
@@ -144,7 +141,8 @@ OverlayWindow {
                         font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold
                     }
                     Text {
-                        text: calTile.daysLeftInYear + " days left this year"
+                        width: 130; elide: Text.ElideRight
+                        text: Day.next ? Day.time(Day.next.start) + "  " + Day.next.title : Day.items.length && Day.isToday ? "All done today" : "Plan my day"
                         color: Theme.muted
                         font.family: Theme.font; font.pixelSize: Theme.fontXs
                     }
@@ -176,7 +174,10 @@ OverlayWindow {
                             required property int index
                             readonly property bool isToday: index + 1 === calTile.today
                             width: 36; height: 22; radius: 11
-                            color: isToday ? Theme.red : "transparent"
+                            color: isToday ? Theme.red : dayMa.containsMouse ? Theme.hover : "transparent"
+                            readonly property string iso: Qt.formatDate(new Date(calTile.year, calTile.month, index + 1), "yyyy-MM-dd")
+                            MouseArea { id: dayMa; anchors.fill: parent; hoverEnabled: true; onClicked: Day.open(parent.iso) }
+                            Rectangle { visible: !!(Day.view.marks || {})[parent.iso]; anchors { right: parent.right; rightMargin: 5; verticalCenter: parent.verticalCenter } width: 4; height: 4; radius: 2; color: parent.isToday ? "white" : Theme.accent }
                             Text {
                                 anchors.centerIn: parent
                                 text: parent.index + 1

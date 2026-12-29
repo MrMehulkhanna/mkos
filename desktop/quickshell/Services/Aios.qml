@@ -277,6 +277,7 @@ Singleton {
 
     Process {
         id: chatProc
+        property bool planned: false               // it changed your day
         // Quickshell 0.3.1's SplitParser drops the first line after a blank line, which
         // is exactly what SSE emits between events — so split on whole events instead.
         stdout: SplitParser {
@@ -287,6 +288,7 @@ Singleton {
                 let v; try { v = JSON.parse(ev.data) } catch (e) { return }
                 if (ev.event === "meta") {
                     root.lastMeta = v
+                    if (v.task === "plan") planned = true
                     root.currentJob = v.job || ""
                     root.lastRoute = { model: v.model, mode: v.mode, task: v.task, reason: v.reason }
                     const lbl = (root.models.find(m => m.id === v.model) || {}).label || v.model
@@ -313,6 +315,7 @@ Singleton {
             }
         }
         onExited: (code, status) => {
+            if (planned) { planned = false; Day.refresh() }
             root.streaming = false
             root.currentJob = ""
             if (root._aiIndex >= 0 && root.messages.get(root._aiIndex).text === "")

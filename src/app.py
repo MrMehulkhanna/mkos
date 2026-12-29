@@ -1,5 +1,5 @@
 """AIOS — FastAPI server. One process, everything inside."""
-import asyncio, json, os, pathlib, re, sys, time
+import asyncio, datetime, json, os, pathlib, re, sys, time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse, FileResponse, HTMLResponse, JSONResponse
@@ -13,8 +13,8 @@ from core.perms import policy
 from core import auth
 from core.tools import exec as tools
 from core import audit as pc_audit
-from core import activity, router, providers, hardware, agent, maker, pilot, rag, watch
-from core.voice import transcribe as stt
+from core import activity, router, providers, hardware, agent, maker, pilot, plan, rag, watch
+from core.voice import live, transcribe as stt
 from adapters.local.llama import LlamaAdapter, TooLong, boost_off, list_models, PROFILES, DEFAULT_MODEL
 
 UI_FILE = pathlib.Path(__file__).parent / "ui" / "index.html"
@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
     LOCAL = LlamaAdapter()
     await asyncio.to_thread(boost_off)              # a crash while answering left the power profile lifted
     providers.init(LOCAL)
-    tasks = [asyncio.create_task(LOCAL._reaper()), asyncio.create_task(stt.reaper())]
+    tasks = [asyncio.create_task(LOCAL._reaper()), asyncio.create_task(stt.reaper()), asyncio.create_task(_plan_clock())]
     activity.emit(None, "system", "AIOS backend started")
     yield
     for t in tasks: t.cancel()
@@ -269,6 +269,156 @@ async def voice_warm(think: bool = False):
     return {"warming": True}
 
 _warming: set = set()
+
+@app.post("/api/voice/live")
+async def voice_live():
+    """The words while they are spoken: events level (0..1), text (all so far), done, error. Ends when the page closes."""
+    async def said():
+        async for kind, value in live.listen():
+            yield _sse(value, kind)
+    return StreamingResponse(said(), media_type="text/event-stream")
+
+@app.post("/api/voice/live/stop")
+async def voice_live_stop():
+    return {"stopped": live.stop()}
+
+# ── the day planner ─────────────────────────────────────────────────────
+class Say(BaseModel):
+    text: str
+    day: str = ""                                   # the day on screen
+    asking: str = ""                                # the question of the planner this answers
+
+class Task(BaseModel):
+    id: str
+    done: bool | None = None
+    title: str | None = None
+    start: int | None = None
+    mins: int | None = None
+    priority: int | None = None
+    day: str | None = None
+    daily: bool | None = None
+    gone: bool | None = None
+    free: bool | None = None
+    at: str | None = None                           # a time as people write it: “7pm”, “half past six”
+
+class PlanSet(BaseModel):
+    start: int | None = None
+    end: int | None = None
+    protein: int | None = None
+    fibre: int | None = None
+    remind: bool | None = None
+    food_ask: bool | None = None
+    speak: bool | None = None
+
+def _date(s: str) -> str:
+    try:
+        return datetime.date.fromisoformat(s).isoformat() if s else ""
+    except ValueError:
+        raise HTTPException(400, "day must look like 2026-12-31")
+
+async def _plan_do(u: dict) -> str:
+    """Carry out what was understood. Only long prose needs a model, and only to find the tasks in it."""
+    drafts = None
+    if u["do"] == "plan" and u["text"]:
+        now = datetime.datetime.now()
+        drafts = plan.read(u["text"], now, u["day"])
+        if plan.is_prose(u["text"], drafts) and LOCAL and any(m["available"] for m in list_models()):
+            jid = activity.new_job("plan", "reading your day", model=_task_model(), mode="LOCAL")
+            try:
+                req = GReq(system=plan.SYSTEM, messages=[{"role": "user", "content": u["text"]}], model=_task_model(), max_tokens=1200, temperature=0.1, schema=plan.SCHEMA)
+                out = "".join([t async for t in activity.guard(jid, LOCAL.run(req))])
+                drafts = plan.checked(u["text"], json.loads(re.sub(r"<think>.*?</think>", "", out, flags=re.S)), now, u["day"]) or drafts
+                activity.end_job(jid)
+            except Exception as e:                  # the rules' reading still stands
+                activity.end_job(jid, ok=False, msg=str(e))
+    return await asyncio.to_thread(plan.act, u, None, drafts)
+
+@app.get("/api/plan")
+def plan_view(day: str = ""):
+    return plan.view(_date(day))
+
+@app.post("/api/plan/say")
+async def plan_say(s: Say):
+    day, text = _date(s.day), s.text.strip()[:3000]
+    if not text:
+        raise HTTPException(400, "nothing said")
+    reply = plan.answer(s.asking, text) if s.asking else None
+    if reply is None:                               # on this page a bare list is a list of tasks
+        u = plan.understand(text, day=day)
+        if not u and (text.endswith("?") or re.match(r"(?:what|who|why|when|where|how|which)\b", text, re.I)):
+            return {"reply": "Here I look after your day. For a question, open the assistant (Super+I).", "view": plan.view(day)}
+        reply = await _plan_do(u or {"do": "plan", "day": day or datetime.date.today().isoformat(), "text": text})
+    return {"reply": reply, "view": plan.view(day)}
+
+@app.post("/api/plan/task")
+def plan_task(t: Task):
+    new = {k: v for k, v in t.model_dump(exclude={"id"}).items() if v is not None}
+    if "day" in new: new["day"] = _date(new["day"])
+    if "at" in new:
+        new["start"] = plan.when(new.pop("at"), t.id)
+        if new["start"] is None:
+            raise HTTPException(400, "I could not read that time. Write it like 7pm or 19:00.")
+    i = plan.change(t.id, **new)
+    if not i:
+        raise HTTPException(404, "no such task")
+    return plan.view(i["day"])
+
+@app.post("/api/plan/mend")
+def plan_mend():
+    return {"reply": plan.act({"do": "mend", "late": 0}), "view": plan.view()}
+
+@app.post("/api/plan/carry")
+def plan_carry():
+    return {"reply": plan.act({"do": "carry"}), "view": plan.view()}
+
+@app.post("/api/plan/settings")
+def plan_settings(s: PlanSet):
+    plan.configure(**s.model_dump())
+    return plan.view()
+
+@app.delete("/api/plan/food/{id}")
+def plan_uneat(id: str, day: str = ""):
+    plan.uneat(id)
+    return plan.view(_date(day))
+
+@app.post("/api/plan/speak")
+async def plan_speak(s: Say):
+    """Read a question of the planner aloud. Without a voice on this PC it stays quiet."""
+    def go():
+        _phrases()                                  # puts the voice folder on the path
+        from voice_speak import speak
+        speak(s.text[:200])
+    try:
+        await asyncio.to_thread(go)
+    except Exception as e:
+        activity.emit(None, "error", f"voice: {e}")
+    return {}
+
+def _busy_screen() -> bool:
+    """Locked, recorded or shared: not the moment for a question about your day."""
+    for d in os.scandir("/proc"):
+        if d.name.isdigit():
+            try:
+                if pathlib.Path(d.path, "comm").read_text().strip() in ("hyprlock", "wf-recorder", "obs"): return True
+            except OSError: pass
+    return False
+
+async def _plan_clock():
+    """Asks at the start and the end of a task, by the clock on the wall: a PC that slept catches up with one question."""
+    while True:
+        await asyncio.sleep(30)
+        try:
+            if not await asyncio.to_thread(plan.due, None, False) or await asyncio.to_thread(_busy_screen):
+                continue
+            tools.desktop_env()
+            up = await asyncio.create_subprocess_exec("quickshell", "ipc", "show", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            if b"target day" not in (await up.communicate())[0]:
+                continue                            # no desktop to ask on: it keeps for later
+            if q := await asyncio.to_thread(plan.due):
+                q["speak"] = plan.settings()["speak"]
+                await (await asyncio.create_subprocess_exec("quickshell", "ipc", "call", "day", "ask", json.dumps(q), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)).wait()
+        except Exception as e:
+            activity.emit(None, "error", f"planner: {e}")
 
 # ── conversation history / ledgers ──────────────────────────────────────
 @app.get("/api/history/{conversation_id}")
@@ -544,7 +694,7 @@ async def chat(req: ChatRequest):
             status_, err = "error", str(e)
             yield f"event: error\ndata: {json.dumps(err)}\n\n"
         full = "".join(parts)
-        if status_ == "ok" and not req.images and (true := maker.boast(msg_text, full)):
+        if status_ == "ok" and not req.images and (true := maker.boast(msg_text, full) or plan.boast(msg_text, full)):
             full += true
             yield _sse(true)
         if full:
@@ -562,6 +712,8 @@ async def chat(req: ChatRequest):
 # ── terminal agent ──────────────────────────────────────────────────────
 @app.post("/api/agent")
 async def agent_endpoint(req: ChatRequest):
+    if not req.images and (u := plan.understand(req.message)):
+        return StreamingResponse(_plan_stream(u), media_type="text/event-stream")
     r, adapter = _pick(req.model, req.message, req.images)
     if not adapter or not r["model"]:
         return StreamingResponse(_err_stream(f"No usable model ({r.get('reason', 'none')})."), media_type="text/event-stream")
@@ -586,6 +738,14 @@ async def _command_stream(text: str):
     r = await _do_known(text)
     yield _sse({"model": "", "mode": "INSTANT", "task": "command", "reason": "no model needed"}, "meta")
     yield _sse(r["reply"])
+    yield _sse({}, "done")
+
+async def _plan_stream(u: dict):
+    yield _sse({"model": "", "mode": "INSTANT", "task": "plan", "reason": "your day, on this PC"}, "meta")
+    try:
+        yield _sse(await _plan_do(u))
+    except Exception as e:
+        yield _sse(str(e), "error")
     yield _sse({}, "done")
 
 async def _action_stream(req: ChatRequest):
@@ -720,6 +880,8 @@ async def _audit_stream(req: ChatRequest):
 async def ask(req: ChatRequest):
     if not req.images and _known_command(req.message):
         return StreamingResponse(_command_stream(req.message), media_type="text/event-stream")
+    if not req.images and not req.make and (u := plan.understand(req.message)):        # before “move …” and “make …” mean something else
+        return StreamingResponse(_plan_stream(u), media_type="text/event-stream")
     if not req.images and (seen := await asyncio.to_thread(watch.named, req.message)):      # "what happens in party.mp4?"
         req.images = [seen]
     if req.make in ("picture", "video") and req.message.strip() and maker.making:

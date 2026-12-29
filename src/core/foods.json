@@ -1,0 +1,1204 @@
+{
+"source": "USDA FoodData Central (public domain, CC0): entries with an “fdc” number are read from it, the others are its numbers as quoted elsewhere, see tools/food-table.py. Per 100 g; “one” and “cup” in grams.",
+"foods": [
+{
+"name": "roti",
+"aka": [
+"chapati",
+"chapatti",
+"chappati",
+"rotli",
+"phulka"
+],
+"protein": 7.85,
+"fibre": 9.7,
+"kcal": 299,
+"one": 52,
+"cup": null,
+"unit": "piece",
+"fdc": 2707713
+},
+{
+"name": "naan",
+"aka": [
+"nan"
+],
+"protein": 11.09,
+"fibre": 5.2,
+"kcal": 311,
+"one": 44,
+"cup": null,
+"unit": "piece",
+"fdc": 2707613
+},
+{
+"name": "paratha",
+"aka": [
+"parantha",
+"prantha",
+"parotta"
+],
+"protein": 6.36,
+"fibre": 9.6,
+"kcal": 326,
+"one": 70,
+"cup": null,
+"unit": "piece",
+"fdc": 2707715
+},
+{
+"name": "puri",
+"aka": [
+"poori"
+],
+"protein": 6.84,
+"fibre": 3.5,
+"kcal": 409,
+"one": 36,
+"cup": null,
+"unit": "piece",
+"fdc": 2707714
+},
+{
+"name": "dal",
+"aka": [
+"daal",
+"dhal",
+"dal tadka",
+"dal fry",
+"dal makhani",
+"lentil soup"
+],
+"protein": 8.6,
+"fibre": 7.5,
+"kcal": 145,
+"one": 150,
+"cup": 240,
+"unit": "bowl",
+"fdc": 2707427
+},
+{
+"name": "lentil curry",
+"aka": [
+"sambar",
+"sambhar"
+],
+"protein": 3.68,
+"fibre": 3.4,
+"kcal": 111,
+"one": 150,
+"cup": 240,
+"unit": "bowl",
+"fdc": 2707431
+},
+{
+"name": "rajma",
+"aka": [
+"kidney beans"
+],
+"protein": 8.62,
+"fibre": 7.4,
+"kcal": 126,
+"one": 180,
+"cup": 180,
+"unit": "bowl",
+"fdc": 2707381
+},
+{
+"name": "chole",
+"aka": [
+"chana",
+"channa",
+"chickpeas",
+"chhole",
+"chana masala"
+],
+"protein": 8.81,
+"fibre": 7.6,
+"kcal": 163,
+"one": 180,
+"cup": 180,
+"unit": "bowl",
+"fdc": 2707416
+},
+{
+"name": "moong",
+"aka": [
+"mung beans",
+"moong dal",
+"sprouts"
+],
+"protein": 6.52,
+"fibre": 7.1,
+"kcal": 156,
+"one": 150,
+"cup": 185,
+"unit": "bowl",
+"fdc": 2707389
+},
+{
+"name": "rice",
+"aka": [
+"chawal",
+"white rice",
+"steamed rice"
+],
+"protein": 2.67,
+"fibre": 0.4,
+"kcal": 129,
+"one": 158,
+"cup": 158,
+"unit": "bowl",
+"fdc": 2708408
+},
+{
+"name": "brown rice",
+"aka": [],
+"protein": 2.43,
+"fibre": 1,
+"kcal": 123,
+"one": 150,
+"cup": 195,
+"unit": "bowl",
+"fdc": 2708414
+},
+{
+"name": "dal rice",
+"aka": [
+"dal chawal",
+"dal and rice",
+"khichdi",
+"khichri"
+],
+"protein": 3.28,
+"fibre": 2.2,
+"kcal": 118,
+"one": 150,
+"cup": 200,
+"unit": "bowl",
+"fdc": 2707432
+},
+{
+"name": "rajma rice",
+"aka": [
+"rajma chawal"
+],
+"protein": 5.9,
+"fibre": 4.3,
+"kcal": 158,
+"one": 170,
+"cup": 170,
+"unit": "bowl",
+"fdc": 2708993
+},
+{
+"name": "chicken biryani",
+"aka": [],
+"protein": 7.15,
+"fibre": 1.1,
+"kcal": 104,
+"one": 150,
+"cup": 196,
+"unit": "bowl",
+"fdc": 2706538
+},
+{
+"name": "mutton biryani",
+"aka": [],
+"protein": 8.5,
+"fibre": 1,
+"kcal": 145,
+"one": 150,
+"cup": 196,
+"unit": "bowl",
+"fdc": 2706490
+},
+{
+"name": "biryani",
+"aka": [
+"veg biryani",
+"pulao",
+"veg pulao"
+],
+"protein": 1.93,
+"fibre": 1.2,
+"kcal": 109,
+"one": 172,
+"cup": 172,
+"unit": "bowl",
+"fdc": 2708985
+},
+{
+"name": "dosa",
+"aka": [
+"plain dosa"
+],
+"protein": 5.7,
+"fibre": 1.8,
+"kcal": 210,
+"one": 80,
+"cup": null,
+"unit": "piece",
+"fdc": 2708347
+},
+{
+"name": "masala dosa",
+"aka": [],
+"protein": 5.46,
+"fibre": 2.2,
+"kcal": 184,
+"one": 113,
+"cup": null,
+"unit": "piece",
+"fdc": 2709129
+},
+{
+"name": "idli",
+"aka": [
+"idly"
+],
+"protein": 6.36,
+"fibre": 5.8,
+"kcal": 128,
+"one": 38,
+"cup": null,
+"unit": "piece",
+"fdc": 2708346
+},
+{
+"name": "vada",
+"aka": [
+"medu vada",
+"wada"
+],
+"protein": 12.75,
+"fibre": 5.8,
+"kcal": 266,
+"one": 30,
+"cup": null,
+"unit": "piece",
+"fdc": 2709130
+},
+{
+"name": "upma",
+"aka": [],
+"protein": 1.98,
+"fibre": 1.3,
+"kcal": 87,
+"one": 170,
+"cup": 170,
+"unit": "bowl",
+"fdc": 2709128
+},
+{
+"name": "samosa",
+"aka": [],
+"protein": 5.14,
+"fibre": 1.8,
+"kcal": 310,
+"one": 100,
+"cup": null,
+"unit": "piece",
+"fdc": 2708730
+},
+{
+"name": "pakora",
+"aka": [
+"pakoda",
+"bhajiya"
+],
+"protein": 4.92,
+"fibre": 3.2,
+"kcal": 125,
+"one": 12,
+"cup": null,
+"unit": "piece",
+"fdc": 2710066
+},
+{
+"name": "paneer",
+"aka": [],
+"protein": 15.86,
+"fibre": 0,
+"kcal": 299,
+"one": 246,
+"cup": 246,
+"unit": "cup",
+"fdc": 2705740
+},
+{
+"name": "palak paneer",
+"aka": [],
+"protein": 5.42,
+"fibre": 0.9,
+"kcal": 101,
+"one": 150,
+"cup": 200,
+"unit": "bowl",
+"fdc": 2709631
+},
+{
+"name": "saag",
+"aka": [
+"chana saag",
+"sarson ka saag"
+],
+"protein": 4.1,
+"fibre": 3,
+"kcal": 89,
+"one": 150,
+"cup": 245,
+"unit": "bowl",
+"fdc": 2709632
+},
+{
+"name": "chicken curry",
+"aka": [
+"butter chicken",
+"chicken masala"
+],
+"protein": 6.48,
+"fibre": 1.4,
+"kcal": 107,
+"one": 150,
+"cup": 240,
+"unit": "bowl",
+"fdc": 2706437
+},
+{
+"name": "meat curry",
+"aka": [
+"mutton curry",
+"mutton",
+"lamb curry",
+"goat curry",
+"beef curry"
+],
+"protein": 7.57,
+"fibre": 1.4,
+"kcal": 113,
+"one": 150,
+"cup": 240,
+"unit": "bowl",
+"fdc": 2706388
+},
+{
+"name": "fish curry",
+"aka": [],
+"protein": 4.94,
+"fibre": 1.4,
+"kcal": 93,
+"one": 150,
+"cup": 240,
+"unit": "bowl",
+"fdc": 2706460
+},
+{
+"name": "egg",
+"aka": [
+"boiled egg",
+"anda",
+"ande"
+],
+"protein": 12.4,
+"fibre": 0,
+"kcal": 143,
+"one": 50,
+"cup": 135,
+"unit": "piece",
+"fdc": 2707154
+},
+{
+"name": "omelette",
+"aka": [
+"omelet",
+"scrambled egg",
+"fried egg",
+"egg bhurji",
+"bhurji"
+],
+"protein": 11.58,
+"fibre": 0,
+"kcal": 185,
+"one": 55,
+"cup": 135,
+"unit": "egg",
+"fdc": 2707198
+},
+{
+"name": "egg white",
+"aka": [],
+"protein": 10.67,
+"fibre": 0,
+"kcal": 52,
+"one": 33,
+"cup": 135,
+"unit": "piece",
+"fdc": 2707289
+},
+{
+"name": "milk",
+"aka": [
+"doodh"
+],
+"protein": 3.27,
+"fibre": 0,
+"kcal": 61,
+"one": 244,
+"cup": 244,
+"unit": "glass",
+"fdc": 2705385
+},
+{
+"name": "low fat milk",
+"aka": [
+"toned milk"
+],
+"protein": 3.36,
+"fibre": 0,
+"kcal": 50,
+"one": 244,
+"cup": 244,
+"unit": "glass",
+"fdc": 2705386
+},
+{
+"name": "curd",
+"aka": [
+"dahi",
+"yogurt",
+"yoghurt"
+],
+"protein": 3.82,
+"fibre": 0,
+"kcal": 78,
+"one": 150,
+"cup": 245,
+"unit": "bowl",
+"fdc": 2705418
+},
+{
+"name": "greek yogurt",
+"aka": [
+"greek yoghurt"
+],
+"protein": 8.78,
+"fibre": 0,
+"kcal": 94,
+"one": 150,
+"cup": 245,
+"unit": "bowl",
+"fdc": 2705422
+},
+{
+"name": "corn flakes",
+"aka": [
+"cornflakes",
+"cereal"
+],
+"protein": 6.4,
+"fibre": 3.5,
+"kcal": 365,
+"one": 30,
+"cup": 30,
+"unit": "bowl",
+"fdc": 2708453
+},
+{
+"name": "potato curry",
+"aka": [
+"aloo sabzi",
+"aloo",
+"aloo curry",
+"sabzi",
+"sabji",
+"mixed vegetables",
+"mix veg"
+],
+"protein": 1.6,
+"fibre": 1.8,
+"kcal": 86,
+"one": 150,
+"cup": 240,
+"unit": "bowl",
+"fdc": 2710067
+},
+{
+"name": "noodles",
+"aka": [
+"maggi",
+"chowmein"
+],
+"protein": 4.51,
+"fibre": 1.2,
+"kcal": 137,
+"one": 160,
+"cup": 160,
+"unit": "bowl",
+"fdc": 2708352
+},
+{
+"name": "pasta",
+"aka": [],
+"protein": 5.76,
+"fibre": 1.8,
+"kcal": 157,
+"one": 140,
+"cup": 140,
+"unit": "bowl",
+"fdc": 2708357
+},
+{
+"name": "hummus",
+"aka": [],
+"protein": 7.35,
+"fibre": 5.4,
+"kcal": 243,
+"one": 15,
+"cup": null,
+"unit": "tablespoon",
+"fdc": 2707402
+},
+{
+"name": "edamame",
+"aka": [],
+"protein": 11.54,
+"fibre": 5,
+"kcal": 140,
+"one": 160,
+"cup": 160,
+"unit": "bowl",
+"fdc": 2707436
+},
+{
+"name": "popcorn",
+"aka": [],
+"protein": 10.19,
+"fibre": 11.4,
+"kcal": 482,
+"one": 11,
+"cup": 11,
+"unit": "bowl",
+"fdc": 2708232
+},
+{
+"name": "chips",
+"aka": [
+"crisps"
+],
+"protein": 6.39,
+"fibre": 3.1,
+"kcal": 532,
+"one": 25,
+"cup": 25,
+"unit": "cup",
+"fdc": 2709422
+},
+{
+"name": "green beans",
+"aka": [],
+"protein": 2.05,
+"fibre": 3.1,
+"kcal": 42,
+"one": 140,
+"cup": 140,
+"unit": "bowl",
+"fdc": 2709852
+},
+{
+"name": "banana",
+"aka": [
+"kela"
+],
+"protein": 1.09,
+"fibre": 2.6,
+"kcal": 89,
+"one": 118,
+"cup": 150,
+"unit": "piece"
+},
+{
+"name": "apple",
+"aka": [
+"seb"
+],
+"protein": 0.26,
+"fibre": 2.4,
+"kcal": 52,
+"one": 182,
+"cup": 125,
+"unit": "piece"
+},
+{
+"name": "orange",
+"aka": [
+"santra",
+"kinnow"
+],
+"protein": 0.94,
+"fibre": 2.4,
+"kcal": 47,
+"one": 131,
+"cup": 180,
+"unit": "piece"
+},
+{
+"name": "mango",
+"aka": [
+"aam"
+],
+"protein": 0.82,
+"fibre": 1.6,
+"kcal": 60,
+"one": 200,
+"cup": 165,
+"unit": "piece"
+},
+{
+"name": "guava",
+"aka": [
+"amrood"
+],
+"protein": 2.55,
+"fibre": 5.4,
+"kcal": 68,
+"one": 55,
+"cup": 165,
+"unit": "piece"
+},
+{
+"name": "papaya",
+"aka": [
+"papita"
+],
+"protein": 0.47,
+"fibre": 1.7,
+"kcal": 43,
+"one": 145,
+"cup": 145,
+"unit": "cup"
+},
+{
+"name": "grapes",
+"aka": [
+"angoor",
+"grape"
+],
+"protein": 0.72,
+"fibre": 0.9,
+"kcal": 69,
+"one": 151,
+"cup": 151,
+"unit": "cup"
+},
+{
+"name": "watermelon",
+"aka": [
+"tarbuj"
+],
+"protein": 0.61,
+"fibre": 0.4,
+"kcal": 30,
+"one": 152,
+"cup": 152,
+"unit": "cup"
+},
+{
+"name": "pomegranate",
+"aka": [
+"anar"
+],
+"protein": 1.67,
+"fibre": 4,
+"kcal": 83,
+"one": 282,
+"cup": 174,
+"unit": "piece"
+},
+{
+"name": "pineapple",
+"aka": [
+"ananas"
+],
+"protein": 0.54,
+"fibre": 1.4,
+"kcal": 50,
+"one": 165,
+"cup": 165,
+"unit": "cup"
+},
+{
+"name": "pear",
+"aka": [
+"nashpati"
+],
+"protein": 0.36,
+"fibre": 3.1,
+"kcal": 57,
+"one": 178,
+"cup": 140,
+"unit": "piece"
+},
+{
+"name": "kiwi",
+"aka": [],
+"protein": 1.14,
+"fibre": 3,
+"kcal": 61,
+"one": 69,
+"cup": 180,
+"unit": "piece"
+},
+{
+"name": "strawberry",
+"aka": [
+"strawberries"
+],
+"protein": 0.67,
+"fibre": 2,
+"kcal": 32,
+"one": 12,
+"cup": 152,
+"unit": "piece"
+},
+{
+"name": "avocado",
+"aka": [],
+"protein": 2,
+"fibre": 6.7,
+"kcal": 160,
+"one": 150,
+"cup": 150,
+"unit": "piece"
+},
+{
+"name": "dates",
+"aka": [
+"date fruit",
+"khajoor",
+"khajur"
+],
+"protein": 2.4,
+"fibre": 8,
+"kcal": 282,
+"one": 7,
+"cup": 147,
+"unit": "date"
+},
+{
+"name": "raisins",
+"aka": [
+"kishmish"
+],
+"protein": 3.3,
+"fibre": 4.5,
+"kcal": 299,
+"one": 9,
+"cup": 145,
+"unit": "tablespoon"
+},
+{
+"name": "almonds",
+"aka": [
+"almond",
+"badam"
+],
+"protein": 21.2,
+"fibre": 12.5,
+"kcal": 579,
+"one": 1.2,
+"cup": 143,
+"unit": "almond"
+},
+{
+"name": "peanuts",
+"aka": [
+"peanut",
+"mungfali",
+"groundnuts"
+],
+"protein": 25,
+"fibre": 9,
+"kcal": 570,
+"one": 28,
+"cup": 146,
+"unit": "handful"
+},
+{
+"name": "cashews",
+"aka": [
+"cashew",
+"kaju"
+],
+"protein": 18.22,
+"fibre": 3.3,
+"kcal": 553,
+"one": 1.6,
+"cup": 137,
+"unit": "cashew"
+},
+{
+"name": "walnuts",
+"aka": [
+"walnut",
+"akhrot"
+],
+"protein": 15.23,
+"fibre": 6.7,
+"kcal": 654,
+"one": 4,
+"cup": 100,
+"unit": "walnut"
+},
+{
+"name": "peanut butter",
+"aka": [],
+"protein": 22.5,
+"fibre": 4.8,
+"kcal": 597,
+"one": 16,
+"cup": 258,
+"unit": "tablespoon"
+},
+{
+"name": "bread",
+"aka": [
+"white bread",
+"toast",
+"bread slice"
+],
+"protein": 9.4,
+"fibre": 2.3,
+"kcal": 270,
+"one": 27,
+"cup": null,
+"unit": "slice"
+},
+{
+"name": "brown bread",
+"aka": [
+"whole wheat bread",
+"wheat bread",
+"atta bread"
+],
+"protein": 12.3,
+"fibre": 6,
+"kcal": 254,
+"one": 32,
+"cup": null,
+"unit": "slice"
+},
+{
+"name": "oats",
+"aka": [
+"oatmeal",
+"porridge",
+"daliya",
+"dalia"
+],
+"protein": 2.5,
+"fibre": 1.7,
+"kcal": 71,
+"one": 234,
+"cup": 234,
+"unit": "bowl"
+},
+{
+"name": "potato",
+"aka": [
+"boiled potato"
+],
+"protein": 1.9,
+"fibre": 1.8,
+"kcal": 87,
+"one": 136,
+"cup": 156,
+"unit": "piece"
+},
+{
+"name": "sweet potato",
+"aka": [
+"shakarkandi"
+],
+"protein": 2,
+"fibre": 3.3,
+"kcal": 90,
+"one": 114,
+"cup": 200,
+"unit": "piece"
+},
+{
+"name": "cauliflower",
+"aka": [
+"gobi"
+],
+"protein": 1.9,
+"fibre": 2,
+"kcal": 25,
+"one": 107,
+"cup": 107,
+"unit": "bowl"
+},
+{
+"name": "okra",
+"aka": [
+"bhindi"
+],
+"protein": 1.9,
+"fibre": 3.3,
+"kcal": 33,
+"one": 100,
+"cup": 100,
+"unit": "bowl"
+},
+{
+"name": "spinach",
+"aka": [
+"palak"
+],
+"protein": 2.9,
+"fibre": 2.2,
+"kcal": 23,
+"one": 30,
+"cup": 30,
+"unit": "cup"
+},
+{
+"name": "broccoli",
+"aka": [],
+"protein": 2.82,
+"fibre": 2.6,
+"kcal": 34,
+"one": 91,
+"cup": 91,
+"unit": "bowl"
+},
+{
+"name": "cabbage",
+"aka": [
+"patta gobi"
+],
+"protein": 1.28,
+"fibre": 2.5,
+"kcal": 25,
+"one": 89,
+"cup": 89,
+"unit": "bowl"
+},
+{
+"name": "peas",
+"aka": [
+"matar",
+"green peas"
+],
+"protein": 5.42,
+"fibre": 5.1,
+"kcal": 81,
+"one": 145,
+"cup": 145,
+"unit": "bowl"
+},
+{
+"name": "salad",
+"aka": [
+"lettuce",
+"green salad"
+],
+"protein": 0.9,
+"fibre": 1.2,
+"kcal": 14,
+"one": 72,
+"cup": 72,
+"unit": "bowl"
+},
+{
+"name": "cucumber",
+"aka": [
+"kheera"
+],
+"protein": 0.65,
+"fibre": 0.5,
+"kcal": 15,
+"one": 104,
+"cup": 104,
+"unit": "cup"
+},
+{
+"name": "carrot",
+"aka": [
+"gajar"
+],
+"protein": 0.93,
+"fibre": 2.8,
+"kcal": 41,
+"one": 61,
+"cup": 128,
+"unit": "piece"
+},
+{
+"name": "tomato",
+"aka": [],
+"protein": 0.9,
+"fibre": 1.2,
+"kcal": 18,
+"one": 123,
+"cup": 180,
+"unit": "piece"
+},
+{
+"name": "onion",
+"aka": [
+"pyaz"
+],
+"protein": 1.1,
+"fibre": 1.7,
+"kcal": 40,
+"one": 110,
+"cup": 160,
+"unit": "piece"
+},
+{
+"name": "chicken",
+"aka": [
+"chicken breast",
+"grilled chicken",
+"tandoori chicken",
+"chicken tikka"
+],
+"protein": 31,
+"fibre": 0,
+"kcal": 165,
+"one": 86,
+"cup": 140,
+"unit": "piece"
+},
+{
+"name": "fish",
+"aka": [
+"salmon",
+"grilled fish"
+],
+"protein": 22.1,
+"fibre": 0,
+"kcal": 206,
+"one": 85,
+"cup": 135,
+"unit": "piece"
+},
+{
+"name": "tuna",
+"aka": [],
+"protein": 25.5,
+"fibre": 0,
+"kcal": 116,
+"one": 165,
+"cup": 154,
+"unit": "can"
+},
+{
+"name": "tofu",
+"aka": [],
+"protein": 8.1,
+"fibre": 0.3,
+"kcal": 76,
+"one": 85,
+"cup": 248,
+"unit": "piece"
+},
+{
+"name": "buttermilk",
+"aka": [
+"chaas",
+"chhach"
+],
+"protein": 3.2,
+"fibre": 0,
+"kcal": 62,
+"one": 245,
+"cup": 245,
+"unit": "glass"
+},
+{
+"name": "ghee",
+"aka": [],
+"protein": 0.28,
+"fibre": 0,
+"kcal": 876,
+"one": 14,
+"cup": null,
+"unit": "tablespoon"
+},
+{
+"name": "coffee",
+"aka": [
+"black coffee"
+],
+"protein": 0.1,
+"fibre": 0,
+"kcal": 1,
+"one": 240,
+"cup": 240,
+"unit": "cup"
+},
+{
+"name": "tea",
+"aka": [
+"black tea",
+"green tea"
+],
+"protein": 0,
+"fibre": 0,
+"kcal": 1,
+"one": 240,
+"cup": 240,
+"unit": "cup"
+},
+{
+"name": "chai",
+"aka": [
+"milk tea",
+"masala chai"
+],
+"protein": 1.64,
+"fibre": 0.0,
+"kcal": 30.5,
+"one": 200,
+"cup": 200,
+"unit": "cup"
+},
+{
+"name": "milk coffee",
+"aka": [
+"latte",
+"cappuccino",
+"cold coffee"
+],
+"protein": 1.96,
+"fibre": 0.0,
+"kcal": 36.6,
+"one": 240,
+"cup": 240,
+"unit": "cup"
+},
+{
+"name": "lassi",
+"aka": [],
+"protein": 2.67,
+"fibre": 0.0,
+"kcal": 54.6,
+"one": 240,
+"cup": 240,
+"unit": "glass"
+},
+{
+"name": "raita",
+"aka": [],
+"protein": 3.19,
+"fibre": 0.1,
+"kcal": 65.4,
+"one": 200,
+"cup": 200,
+"unit": "bowl"
+}
+]
+}

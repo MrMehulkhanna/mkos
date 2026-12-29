@@ -18,6 +18,7 @@ OverlayWindow {
     readonly property var actions: [
         { name: "Settings",     hint: "Open shell settings",  icon: "gear",  run: () => Shell.open("settings") },
         { name: "Overview",     hint: "Every workspace at once", icon: "layers", run: () => Shell.open("ws") },
+        { name: "Today",        hint: "Your day: tasks, timetable, protein and fibre", icon: "check", run: () => Day.open("") },
         { name: "Widgets",      hint: "Clock, calendar, weather, music", icon: "grid", run: () => Shell.open("widgets") },
         { name: "Control Center", hint: "Wi-Fi, sound, brightness", icon: "sliders", run: () => Shell.open("cc") },
         { name: "Touchpad tutorial", hint: "Volume, brightness and music on the touchpad", icon: "touchpad", run: () => Shell.open("padguide") },

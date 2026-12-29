@@ -21,6 +21,8 @@ ShellRoot {
     SettingsWindow {}
     ActivityPanel {}
     WidgetBoard {}
+    DayPlanner {}
+    DayCard {}
     ShareWindow {}
     UpdateWindow {}
     WorkspaceOverview {}
@@ -40,5 +42,5 @@ ShellRoot {
     }
 
     // singletons that must be alive from the start
-    Component.onCompleted: { Shell.overlay; Aios.online; Notifs.count; Net.icon; Audio.icon; Power.profile; Wallpaper.files; HyprOpts.blur; Modes.ai; Pad.here }
+    Component.onCompleted: { Shell.overlay; Aios.online; Notifs.count; Net.icon; Audio.icon; Power.profile; Wallpaper.files; HyprOpts.blur; Modes.ai; Pad.here; Day.view }
 }

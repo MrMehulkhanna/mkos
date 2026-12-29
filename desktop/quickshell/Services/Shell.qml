@@ -95,6 +95,7 @@ Singleton {
         "mkos-share": () => open("share"),
         "mkos-update": () => open("update"),
         "mkos-widgets": () => open("widgets"),
+        "mkos-today": () => Day.open(""),
     })
     // What you open most, and lately, comes first in the launcher. It stays in this PC's settings file.
     function used(id) {

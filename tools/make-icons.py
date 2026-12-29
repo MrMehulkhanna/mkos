@@ -17,6 +17,7 @@ ICONS = {
     "iso": ("#f472b6", "#6d28d9", f'<circle cx="56" cy="62" r="33" {W}/><circle cx="56" cy="62" r="19" fill="none" stroke="#a21caf" stroke-opacity=".28" stroke-width="4"/><circle cx="56" cy="62" r="9" fill="#9d2fb0"/><rect x="78" y="66" width="24" height="36" rx="6" fill="#2e1065"/><rect x="83" y="55" width="14" height="13" rx="2" {W}/><circle cx="90" cy="86" r="4" {W}/>'),
     "repair": ("#f87171", "#881337", f'<path d="M88 33a21 21 0 0 0-26 27L35 87a8.500 8.500 0 0 0 12 12l27-27a21 21 0 0 0 27-26L88 59 75 46Z" {W} stroke="#fff" stroke-width="3" stroke-linejoin="round"/><circle cx="42" cy="92" r="3.500" fill="#b4233f"/>'),
     "widgets": ("#22d3ee", "#155e75", f'<rect x="28" y="28" width="33" height="33" rx="9" {W}/><rect x="67" y="28" width="33" height="33" rx="9" {W} fill-opacity=".55"/><rect x="28" y="67" width="33" height="33" rx="9" {W} fill-opacity=".55"/><rect x="67" y="67" width="33" height="33" rx="9" {W}/><path d="M44.500 36.500v9l6 4" fill="none" stroke="#0e7490" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'),
+    "today": ("#f59e0b", "#b91c1c", f'<rect x="28" y="32" width="72" height="68" rx="13" {W}/><path d="M28 45a13 13 0 0 1 13-13h46a13 13 0 0 1 13 13v7H28Z" fill="#7f1d1d" fill-opacity=".55"/><path d="M46 26v12M82 26v12" {line} stroke-width="6"/><path d="M48 77l11 11 21-22" fill="none" stroke="#b91c1c" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>'),
     "wallpapers": ("#fb7185", "#4f46e5", f'<rect x="24" y="32" width="80" height="64" rx="12" {W}/><path d="M31 84l20-25 14 16 9-10 23 24v0a6 6 0 0 1-5 2H36a6 6 0 0 1-5-7Z" fill="#4f46e5"/><circle cx="81" cy="51" r="8" fill="#fb7185"/>'),
 }
 for name, (a, b, art) in ICONS.items():
@@ -39,6 +40,7 @@ APPS = {
     "tasks": ("Task Manager", "What is running and what it uses", "open activity", "System;", "activity;cpu;memory;process;monitor;"),
     "share": ("Screen Share", "Use another laptop as a second screen", "open share", "Utility;", "second;extend;display;cast;"),
     "update": ("MKOS Update", "Get the newest version of MKOS", "open update", "System;", "upgrade;version;"),
+    "today": ("Today", "Your day: tasks, timetable, protein and fibre", "open day", "Office;Calendar;", "planner;calendar;tasks;todo;timetable;routine;food;"),
     "widgets": ("Widgets", "Clock, calendar, weather and music", "open widgets", "Utility;", "weather;calendar;music;clock;"),
 }
 for name, (title, comment, call, group, words) in APPS.items():

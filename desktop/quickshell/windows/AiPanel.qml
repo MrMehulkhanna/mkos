@@ -478,7 +478,7 @@ OverlayWindow {
             }
             Flickable {
                 id: inputFlick
-                anchors { left: shotBtn.right; leftMargin: 8; right: sendBtn.left; rightMargin: 8; top: parent.top; bottom: parent.bottom; topMargin: 13; bottomMargin: 13 }
+                anchors { left: shotBtn.right; leftMargin: 8; right: micBtn.left; rightMargin: 8; top: parent.top; bottom: parent.bottom; topMargin: 13; bottomMargin: 13 }
                 contentHeight: input.contentHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
@@ -497,12 +497,13 @@ OverlayWindow {
                     onCursorRectangleChanged: inputFlick.follow(cursorRectangle)
                     Text {
                         visible: !input.text
-                        text: card.reading ? "Reading…" : Aios.making ? (card.attachments.length ? "Say what to change" : Aios.making === "picture" ? "Describe the picture" : "Describe the video") : card.attachments.length ? "Ask about it" : "Ask, or say what to do"
+                        text: micBtn.on ? Listen.hint : Listen.problem ? Listen.problem : card.reading ? "Reading…" : Aios.making ? (card.attachments.length ? "Say what to change" : Aios.making === "picture" ? "Describe the picture" : "Describe the video") : card.attachments.length ? "Ask about it" : "Ask, or say what to do"
                         color: Theme.muted; font: input.font
                     }
                     function submit() {
                         const t = text.trim()
                         if ((!t && !card.attachments.length) || card.reading || Aios.streaming) return
+                        Listen.cancel()
                         if (t.startsWith("!")) {
                             Aios.control(t.slice(1))
                         } else if (card.stagedFiles.length) {
@@ -527,6 +528,7 @@ OverlayWindow {
                     }
                 }
             }
+            MicButton { id: micBtn; field: input; size: 30; anchors { right: sendBtn.left; rightMargin: 4; bottom: parent.bottom; bottomMargin: 8 } }
             IconButton {
                 id: sendBtn
                 anchors { right: parent.right; rightMargin: 6; bottom: parent.bottom; bottomMargin: 6 }
