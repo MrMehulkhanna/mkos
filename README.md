@@ -76,7 +76,7 @@ panel. Each fix became part of the system.
 | **Launcher** | Tap `Super`: apps, files, settings and actions; `>` runs a command, `?` asks the assistant. |
 | **Control Center** | `Super+O`: Wi-Fi, Bluetooth, sound, brightness, night light, power profile, focus modes, media. |
 | **Widget board** | `Super+B`: a calm, glanceable board. |
-| **Open any file** | MKOS Opener, one small app for ZIP and other archives, pictures, PDF, Word, Excel, slides, text, video and sound. Change cells in an Excel file and the totals follow. |
+| **Open any file** | MKOS Opener, one small app for ZIP and other archives, pictures, PDF, Word, Excel, slides, text, video and sound. Copy anything you see: part of a picture, the words in a picture or a scan, a frame of a video, text with its look. Change cells in an Excel file and the totals follow. |
 | **Wallpapers** | 47 pictures, 30 of them our own 3D scenes, and 18 that move. Live ones pause on battery. All 30 scenes are free to download in the [gallery](https://mrmehulkhanna.github.io/mkos/wallpapers/). |
 | **Window buttons** | Minimise, maximise and close in the bar — after the title or at the right end, your choice. Focus follows your click. |
 | **Touchpad controls** | Slide a finger along the left edge for volume, the right edge for brightness, the top edge to move through the song. Rest a finger in the top right corner, or press `Super+Shift+P`, and the whole pad becomes a control pad. Settings → Touchpad & Mouse has a short tutorial you do with your own finger. |
@@ -285,7 +285,7 @@ An issue with `mkos doctor` output attached is the fastest way to a fix.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 765 unit tests, 214 ISO checks
+.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 780 unit tests, 214 ISO checks
 bash iso/build.sh                                               # the ISO
 sudo iso/test-install.sh alongside-btrfs wipe-ext4              # real installs, booted in QEMU
 ```

@@ -2,8 +2,10 @@
 
 Zip and other archives (look inside, open one file, extract, make a zip), pictures,
 PDF, Excel and csv, Word and OpenDocument text, slides, plain text, sound and video.
-Everything it needs is already part of MKOS. Text and csv files can be edited; office
-files are shown, never rewritten, so opening one can't harm it.
+Whatever is on screen can be copied: a picture or a part of it, the words in a picture or
+a scan, words in a PDF, text with its look, cells, a frame of a video.
+Everything it needs is already part of MKOS. Text, csv and Excel files can be edited; Word
+files and slides are shown, never rewritten, so opening one can't harm it.
 """
 import json
 import os
@@ -16,6 +18,7 @@ import threading
 from pathlib import Path
 
 import filekit as kit
+import pick
 
 import gi
 gi.require_version("Gtk", "4.0")
@@ -39,7 +42,24 @@ CSS = """
 .grid { font-size: 13px; }
 .code { font-family: monospace; font-size: 13.5px; }
 listview > row { border-radius: 10px; }
+.finder { background: #191d26; border-radius: 18px; border: 1px solid rgba(255,255,255,.09); padding: 7px 8px; box-shadow: 0 8px 22px rgba(0,0,0,.5), inset 0 1px rgba(255,255,255,.05); }
+.finder entry { background: none; box-shadow: none; outline: none; border: none; font-size: 15px; min-height: 34px; padding: 0 4px; }
+.finder .line2 { background: rgba(255,255,255,.05); border-radius: 11px; padding: 0 8px; }
+.finder button { min-width: 32px; min-height: 32px; padding: 0; border-radius: 10px; }
+.finder button.wide { padding: 0 12px; }
+.finder button.case { font-weight: 700; font-size: 13px; }
+.finder button:checked { background: alpha(var(--accent-color), .22); color: var(--accent-color); }
+.finder .count { font-size: 13px; padding: 0 8px; }
+.finder .count.none { color: #ff8f8f; }
+.finder .glass { opacity: .55; margin: 0 4px 0 8px; }
+.finder .results { background: none; margin-top: 6px; }
+.finder .results > row { border-radius: 11px; padding: 8px 12px; }
+.finder .results > row:selected { background: alpha(var(--accent-color), .16); }
+.finder .place { font-size: 12px; opacity: .55; }
+.areabar { background: #171a21; border-radius: 14px; padding: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
 """
+SIZES = (70, 80, 90, 100, 115, 130, 150, 175, 200, 250)            # text sizes, percent
+CSS += "".join(f".z{z} {{ font-size: {z}%%; }} .z{z} .code {{ font-size: {13.5 * z / 100:.1f}px; }}\n" for z in SIZES)
 
 
 def accent():
@@ -98,22 +118,104 @@ def scroller(child, **kw):
     return Gtk.ScrolledWindow(child=child, hexpand=True, vexpand=True, **kw)
 
 
+def rect(x, y, w, h):
+    return Graphene.Rect().init(x, y, w, h)
+
+
+def colour(text, alpha=1.0):
+    c = Gdk.RGBA()
+    c.parse(text)
+    c.alpha = alpha
+    return c
+
+
+def by_touch(g):
+    """A finger on the screen scrolls; only a mouse, pen or touchpad picks things."""
+    d = g.get_device()
+    return bool(d) and d.get_source() == Gdk.InputSource.TOUCHSCREEN
+
+
+def png_of(buf):
+    return buf.save_to_bufferv("png", ["compression"], ["1"])[1]
+
+
+def words_in(buf):
+    """The words in a picture. Small letters are made larger and light text on dark is turned around first: both read better."""
+    w, h = buf.get_width(), buf.get_height()
+    k = max(.1, min(3.0, 1800 / w, 4000 / h) if w < 1800 else min(1.0, 4000 / max(w, h)))
+    b = buf.composite_color_simple(w, h, GdkPixbuf.InterpType.NEAREST, 255, 64, 0xffffff, 0xffffff) if buf.get_has_alpha() else buf
+    b = b.scale_simple(max(1, int(w * k)), max(1, int(h * k)), GdkPixbuf.InterpType.HYPER) if abs(k - 1) > .05 else b
+    tiny = b.scale_simple(24, 24, GdkPixbuf.InterpType.BILINEAR).get_pixels()
+    if sum(tiny) / max(1, len(tiny)) < 110:
+        b = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(b.get_pixels().translate(bytes(range(255, -1, -1)))), GdkPixbuf.Colorspace.RGB, b.get_has_alpha(), 8, b.get_width(), b.get_height(), b.get_rowstride())
+    return pick.read_picture(png_of(b), 1 / k)
+
+
+def chosen(w):
+    """(from, to) of the letters marked in a label or a line of text, or None."""
+    b = w.get_selection_bounds()
+    return tuple(b[-2:]) if b and b[-1] > b[-2] else None
+
+
+def texture_of(buf):
+    return Gdk.Texture.new_for_pixbuf(buf)
+
+
 class View:
-    """One way of showing a file. widget fills the window, tools go into its title bar."""
+    """One way of showing a file. widget fills the window, tools go into its title bar.
+    copies are the ways to copy (the first one is the Copy button and Ctrl+C), extras go into the menu."""
     note = ""
 
     def __init__(self, win, path):
         self.win, self.path, self.tools, self.dirty = win, path, [], False
         self.widget = None
+        self.copies, self.extras, self.side = [], [], []        # side: small buttons that a narrow window leaves out
+
+    def copy(self):
+        if self.copies:
+            self.copies[0][1]()
+
+    def file_copy(self):
+        return [] if self.win.inside else [("Copy the file itself", lambda: self.win.copy_file(self.path))]
+
+    def pointed(self, x, y):
+        """The right button was pressed there, before the menu opens."""
 
     def key(self, name, ctrl):
         return False
 
-    def find(self, text, back=False):
-        return None                                 # None: this view has no search
+    # search: a view that has one gives its hits as (where, words before, the words, words after)
+    search = None
+
+    def first(self):
+        """The hit to start with: the next one from here."""
+        return 0
+
+    def goto(self, k):
+        pass
+
+    def unsearch(self):
+        pass
 
     def close(self):
         pass
+
+
+class Sized:
+    """Text that grows and shrinks with Ctrl and + or -."""
+    at_size = 3
+
+    def resize(self, step):
+        self.widget.remove_css_class(f"z{SIZES[self.at_size]}")
+        self.at_size = 3 if not step else max(0, min(len(SIZES) - 1, self.at_size + step))
+        self.widget.add_css_class(f"z{SIZES[self.at_size]}")
+
+    def sizing(self, name, ctrl):
+        step = {"plus": 1, "equal": 1, "kp_add": 1, "minus": -1, "kp_subtract": -1, "0": 0}.get(name) if ctrl else None
+        if step is None:
+            return False
+        self.resize(step)
+        return True
 
 
 # ── archives ─────────────────────────────────────────────────────────────────
@@ -149,6 +251,7 @@ class Archive(View):
         self.widget = box
         self.go = button("folder-download-symbolic", "Take everything out into a new folder", self.extract, "Extract all", ["suggested-action"])
         self.tools = [self.go]
+        self.copies = [("Copy the chosen file", self.copy_one), ("Copy the list of names", lambda: self.win.copy_text("\n".join(shown(i["name"]) for i in items if not i["dir"]), "Names copied")), *self.file_copy()]
         only = self.kids.get("", [])
         self.show(only[0]["name"] if len(only) == 1 and only[0]["dir"] else "")
 
@@ -160,7 +263,32 @@ class Archive(View):
         row.save.connect("clicked", lambda *_: self.save(li.get_item().d))
         for w in (row.icon, row.name, row.size, row.save):
             row.append(w)
+        g = Gtk.GestureClick(button=3, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        g.connect("pressed", lambda *_: self.list.get_model().set_selected(li.get_position()))
+        row.add_controller(g)
         li.set_child(row)
+
+    def search(self, text, case, done):
+        self.hits = [(i, i["name"].rpartition("/")) for i in self.items if pick.places(i["name"].rpartition("/")[2], text, case)][:2000]
+        out = []
+        for i, (folder, _, name) in self.hits:
+            a, z = pick.places(name, text, case)[0]
+            out.append((shown(folder.replace("/", " › ")) or "Folder" * i["dir"], shown(name[:a]), shown(name[a:z]), shown(name[z:])))
+        done(out)
+
+    def goto(self, k):
+        i, (folder, _, name) = self.hits[k]
+        self.show(folder)
+        n = next((n for n in range(self.store.get_n_items()) if self.store.get_item(n).d is i), 0)
+        self.list.scroll_to(n, Gtk.ListScrollFlags.SELECT, None)
+
+    def copy_one(self):
+        """The chosen file, taken out so that it can be pasted into a folder or a chat."""
+        e = self.list.get_model().get_selected_item()
+        if not e or e.d["dir"] or e.d["link"]:
+            return self.win.say("Choose a file in the list first.")
+        into = tempfile.mkdtemp(dir=self.win.app.temp())
+        self.locked(lambda pw: kit.extract_one(self.path, e.d["raw"], into, pw), lambda p: self.win.copy_file(p, f"{e.label} copied"))
 
     def bind(self, _, li):
         row, e = li.get_child(), li.get_item()
@@ -225,8 +353,11 @@ class Archive(View):
             p.kill()
 
     def key(self, name, ctrl):
-        if name == "BackSpace" and self.here:
+        if name == "backspace" and self.here:
             self.show(self.here.rpartition("/")[0])
+            return True
+        if ctrl and name == "c":
+            self.copy()
             return True
 
 
@@ -241,13 +372,48 @@ def shown(name):
 
 
 # ── pictures ─────────────────────────────────────────────────────────────────
+class Marked(Gtk.Widget):
+    """Lies over the picture: darkens what is outside the marked area."""
+    def __init__(self, view):
+        super().__init__(can_target=False, hexpand=True, vexpand=True)
+        self.view = view
+
+    def do_snapshot(self, snap):
+        if not self.view.area:
+            return
+        W, H, (ox, oy, k) = self.get_width(), self.get_height(), self.view.placed()
+        x, y, w, h = self.view.area
+        x, y, w, h = round(ox + x * k), round(oy + y * k), round(w * k), round(h * k)
+        for q in ((0, 0, W, y), (0, y + h, W, max(0, H - y - h)), (0, y, x, h), (x + w, y, max(0, W - x - w), h)):
+            snap.append_color(colour("#000000", .5), rect(*q))
+        acc = colour(self.view.win.app.accent)
+        for q in ((x - 2, y - 2, w + 4, 2), (x - 2, y + h, w + 4, 2), (x - 2, y, 2, h), (x + w, y, 2, h)):
+            snap.append_color(acc, rect(*q))
+
+
 class Picture(View):
     def __init__(self, win, path, pic):
         super().__init__(win, path)
         self.pic = Gtk.Picture(content_fit=Gtk.ContentFit.CONTAIN, can_shrink=True)
-        self.scroll = scroller(self.pic)
+        self.area, self.before = None, []           # area: x, y, width, height in dots of the picture
+        self.marked = Marked(self)
+        self.holder = Gtk.Overlay(child=self.pic)
+        self.holder.add_overlay(self.marked)
+        self.holder.set_cursor_from_name("crosshair")
+        self.scroll = scroller(self.holder)
         over = Gtk.Overlay(child=self.scroll)
         self.widget = over
+        d = Gtk.GestureDrag()
+        d.connect("drag-begin", self.mark_from)
+        d.connect("drag-update", self.mark_to)
+        d.connect("drag-end", self.mark_done)
+        self.holder.add_controller(d)
+        self.areabar = Gtk.Box(spacing=4, css_classes=["areabar"], halign=Gtk.Align.CENTER, valign=Gtk.Align.START, margin_top=14, visible=False)
+        for label, tip, do in (("Copy", "Copy this part", self.copy), ("Copy text", "Copy the words in this part", self.copy_words), ("Crop", "Keep only this part", self.crop), ("Save…", "Save this part as a new picture", self.save)):
+            if do != self.copy_words or pick.can_read():
+                self.areabar.append(button(label=label, tip=tip, do=do, css=["flat"]))
+        self.areabar.append(button("window-close-symbolic", "Unmark (Esc)", self.unmark, css=["flat"]))
+        over.add_overlay(self.areabar)
         self.siblings = []
         for icon, step, side, tip in (("go-previous-symbolic", -1, Gtk.Align.START, "Previous picture"), ("go-next-symbolic", 1, Gtk.Align.END, "Next picture")):
             b = button(icon, tip, lambda s=step: self.step(s), css=["osd", "circular"])
@@ -255,8 +421,13 @@ class Picture(View):
             over.add_overlay(b)
             b.set_visible(False)
             setattr(self, "prev" if step < 0 else "next", b)
-        self.tools = [button("zoom-out-symbolic", "Smaller", lambda: self.zoom_by(1 / 1.25)), button("zoom-fit-best-symbolic", "Fit in the window", lambda: self.zoom_to(0)), button("zoom-in-symbolic", "Larger", lambda: self.zoom_by(1.25)),
-                      button("object-rotate-right-symbolic", "Turn", self.turn), button("document-save-as-symbolic", "Save a copy as PNG, JPG or WebP…", self.save)]
+        self.side = [button("zoom-out-symbolic", "Smaller", lambda: self.zoom_by(1 / 1.25)), button("zoom-fit-best-symbolic", "Fit in the window", lambda: self.zoom_to(0)), button("zoom-in-symbolic", "Larger", lambda: self.zoom_by(1.25)),
+                      button("object-rotate-right-symbolic", "Turn (R)", self.turn), button("document-save-as-symbolic", "Save a copy as PNG, JPG or WebP…", self.save)]
+        reads = [("Copy the text in the picture", self.copy_words)] if pick.can_read() else []
+        self.copies = [("Copy the picture", self.copy), *reads, ("Copy the file itself", lambda: self.win.copy_file(self.path))]
+        if win.inside:
+            self.copies.pop()
+        self.extras = [("Save a copy…", self.save), ("Turn", self.turn), ("Mark everything", self.mark_all), ("Flip left and right", lambda: self.edit(self.now().flip(True))), ("Flip up and down", lambda: self.edit(self.now().flip(False))), ("Half the size", self.halve), ("Undo", self.undo)]
         s = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
         s.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         s.connect("scroll", self.wheel)
@@ -266,6 +437,7 @@ class Picture(View):
         self.scroll.add_controller(c)
         self.zoom, self.timer = 0, 0
         self.put(pic)
+        self.tip = True
         work(self.look, self.found)
 
     @staticmethod
@@ -282,7 +454,8 @@ class Picture(View):
         if self.timer:
             GLib.source_remove(self.timer)
             self.timer = 0
-        self.moving = isinstance(pic, GdkPixbuf.PixbufAnimation)
+        self.source, self.moving = pic, isinstance(pic, GdkPixbuf.PixbufAnimation)
+        self.unmark()
         if self.moving:
             self.iter = pic.get_iter(None)
             self.buf = self.iter.get_pixbuf()
@@ -299,6 +472,86 @@ class Picture(View):
         self.timer = GLib.timeout_add(max(20, self.iter.get_delay_time()), self.frame)
         return False
 
+    # marking a part
+    def placed(self):
+        """Where the picture stands in its widget: left, top, and screen dots per picture dot."""
+        W, H, w, h = self.holder.get_width(), self.holder.get_height(), self.buf.get_width(), self.buf.get_height()
+        k = min(W / w, H / h) or 1
+        return (W - w * k) / 2, (H - h * k) / 2, k
+
+    def spot(self, x, y):
+        ox, oy, k = self.placed()
+        return max(0, min((x - ox) / k, self.buf.get_width())), max(0, min((y - oy) / k, self.buf.get_height()))
+
+    def mark_from(self, g, x, y):
+        if by_touch(g):
+            g.set_state(Gtk.EventSequenceState.DENIED)
+            return
+        self.corner = self.spot(x, y)
+
+    def mark_to(self, g, dx, dy):
+        _, x, y = g.get_start_point()
+        if abs(dx) + abs(dy) > 6 or self.area:
+            (a, b), (c, d) = self.corner, self.spot(x + dx, y + dy)
+            x0, y0, x1, y1 = int(min(a, c)), int(min(b, d)), int(max(a, c) + .5), int(max(b, d) + .5)
+            self.area = (x0, y0, max(1, x1 - x0), max(1, y1 - y0))
+            self.marked.queue_draw()
+
+    def mark_done(self, g, dx, dy):
+        if abs(dx) + abs(dy) <= 6:
+            self.unmark()
+        self.areabar.set_visible(bool(self.area))
+
+    def mark_all(self):
+        self.area = (0, 0, self.buf.get_width(), self.buf.get_height())
+        self.marked.queue_draw()
+        self.areabar.set_visible(True)
+
+    def unmark(self):
+        self.area = None
+        self.areabar.set_visible(False)
+        self.marked.queue_draw()
+
+    # what is on screen, and what can be done with it
+    def now(self):
+        return self.iter.get_pixbuf().copy() if self.moving else self.buf
+
+    def part(self):
+        b = self.now()
+        return b.new_subpixbuf(*self.area).copy() if self.area else b
+
+    def copy(self):
+        self.win.copy_picture(texture_of(self.part()), "This part is copied" if self.area else "Picture copied")
+
+    def copy_words(self):
+        b, part = self.part(), bool(self.area)
+
+        def done(w):
+            if w:
+                self.win.copy_text(pick.said(w), f"{len(w)} {'word' if len(w) == 1 else 'words'} copied")
+            else:
+                self.win.say("No words found in this part." if part else "No words found in this picture.")
+        self.win.go(lambda: words_in(b), done)
+
+    def edit(self, buf):
+        self.before.append(self.source)
+        self.put(buf)
+        self.win.named(self.path, self.note)
+
+    def crop(self):
+        if self.area:
+            self.edit(self.part())
+            self.win.say("Cropped. The file itself is unchanged: save a copy to keep this, Ctrl+Z to go back.")
+
+    def halve(self):
+        b = self.now()
+        self.edit(b.scale_simple(max(1, b.get_width() // 2), max(1, b.get_height() // 2), GdkPixbuf.InterpType.HYPER))
+
+    def undo(self):
+        if self.before:
+            self.put(self.before.pop())
+            self.win.named(self.path, self.note)
+
     def look(self):
         if self.win.inside:
             return []
@@ -314,7 +567,7 @@ class Picture(View):
             return
         i = self.siblings.index(self.path) if self.path in self.siblings else 0
         p = self.siblings[(i + n) % len(self.siblings)]
-        self.path = p
+        self.path, self.before = p, []
         work(lambda: self.load(p), lambda b: self.path == p and (self.put(b), self.win.named(p, self.note)), lambda e: self.path == p and self.win.say(f"{shown(p.name)}: {words(e)}"))
 
     def zoom_to(self, z):
@@ -322,7 +575,7 @@ class Picture(View):
         self.zoom = z
         f = max(1, self.win.get_scale_factor())
         self.pic.set_size_request(*((-1, -1) if not z else (int(self.buf.get_width() * z / f), int(self.buf.get_height() * z / f))))
-        self.pic.set_halign(Gtk.Align.CENTER if z else Gtk.Align.FILL), self.pic.set_valign(Gtk.Align.CENTER if z else Gtk.Align.FILL)
+        self.holder.set_halign(Gtk.Align.CENTER if z else Gtk.Align.FILL), self.holder.set_valign(Gtk.Align.CENTER if z else Gtk.Align.FILL)
 
     def zoom_by(self, k):
         z = self.zoom or min(self.scroll.get_width() * self.win.get_scale_factor() / self.buf.get_width(), self.scroll.get_height() * self.win.get_scale_factor() / self.buf.get_height())
@@ -336,14 +589,14 @@ class Picture(View):
 
     def turn(self):
         if not self.moving:
-            self.put(self.buf.rotate_simple(GdkPixbuf.PixbufRotation.CLOCKWISE))
-            self.win.named(self.path, self.note)
+            self.edit(self.buf.rotate_simple(GdkPixbuf.PixbufRotation.CLOCKWISE))
 
     def save(self):
+        buf = self.part()
+
         def to(dst):
             kind = {"jpg": "jpeg", "jpeg": "jpeg", "webp": "webp", "tif": "tiff", "tiff": "tiff", "bmp": "bmp"}.get(kit.ext(dst), "png")
             dst = dst if kit.ext(dst) else dst.with_suffix(".png")
-            buf = self.buf
 
             def do():
                 b = buf
@@ -353,11 +606,16 @@ class Picture(View):
                 kit.save_bytes(dst, data)
                 return dst
             work(do, lambda p: self.win.done(f"Saved {shown(p.name)}", p), lambda e: self.win.say(words(e) if isinstance(e, OSError) else f"Can't save as {kind.upper()}. Try .png or .jpg."))
-        self.win.ask_save(self.path.stem + (".png" if kit.ext(self.path) != "png" else ".jpg"), to)
+        self.win.ask_save(self.path.stem + (" part" if self.area else "") + (".png" if self.area or kit.ext(self.path) != "png" else ".jpg"), to)
 
     def key(self, name, ctrl):
-        do = {"Left": lambda: self.step(-1), "Right": lambda: self.step(1), "plus": lambda: self.zoom_by(1.25), "equal": lambda: self.zoom_by(1.25), "minus": lambda: self.zoom_by(.8), "0": lambda: self.zoom_to(0), "1": lambda: self.zoom_to(1), "r": self.turn}.get(name)
-        if do and not (name in ("Left", "Right") and self.zoom):
+        if ctrl and name in "cazs" or name == "escape":
+            if name == "escape" and not self.area:
+                return False
+            {"c": self.copy, "a": self.mark_all, "z": self.undo, "s": self.save, "escape": self.unmark}[name]()
+            return True
+        do = {"left": lambda: self.step(-1), "right": lambda: self.step(1), "plus": lambda: self.zoom_by(1.25), "equal": lambda: self.zoom_by(1.25), "minus": lambda: self.zoom_by(.8), "0": lambda: self.zoom_to(0), "1": lambda: self.zoom_to(1), "r": self.turn}.get(name)
+        if do and not (name in ("left", "right") and self.zoom):
             do()
             return True
 
@@ -373,6 +631,27 @@ class Page(GObject.Object):
         self.n, self.w, self.h = n, w, h
 
 
+class Paper(Gtk.Widget):
+    """One page, with a marker over the picked words."""
+    def __init__(self, view):
+        super().__init__(css_classes=["pdfpage"], halign=Gtk.Align.CENTER, margin_top=8, margin_bottom=8, overflow=Gtk.Overflow.HIDDEN)
+        self.view, self.drawn, self.page = view, None, None
+
+    def put(self, texture):
+        self.drawn = texture
+        self.queue_draw()
+
+    def do_snapshot(self, snap):
+        W, H = self.get_width(), self.get_height()
+        if self.drawn:
+            snap.append_texture(self.drawn, rect(0, 0, W, H))
+        if self.page:
+            kx, ky = W / self.page.w, H / self.page.h
+            for alpha, bars in ((.2, self.view.lit(self.page.n)), (.45, self.view.bars(self.page.n))):
+                for x0, y0, x1, y1 in bars:
+                    snap.append_color(colour(self.view.win.app.accent, alpha), rect(x0 * kx - 1, y0 * ky - 1, (x1 - x0) * kx + 2, (y1 - y0) * ky + 2))
+
+
 class Pdf(View):
     def __init__(self, win, path, info):
         super().__init__(win, path)
@@ -383,13 +662,30 @@ class Pdf(View):
         store = Gio.ListStore(item_type=Page)
         store.splice(0, 0, self.pages)
         f = Gtk.SignalListItemFactory()
-        f.connect("setup", lambda _, li: li.set_child(Gtk.Picture(css_classes=["pdfpage"], halign=Gtk.Align.CENTER, margin_top=8, margin_bottom=8)))
+        f.connect("setup", lambda _, li: (li.set_activatable(False), li.set_child(Paper(self))))
         f.connect("bind", self.bind)
         f.connect("unbind", lambda _, li: self.bound.pop(li.get_item().n, None))
         self.list = Gtk.ListView(model=Gtk.NoSelection(model=store), factory=f)
         self.scroll = scroller(self.list)
         self.widget = self.scroll
-        self.tools = [button("zoom-out-symbolic", "Smaller", lambda: self.set_zoom(self.zoom / 1.2)), button("zoom-in-symbolic", "Larger", lambda: self.set_zoom(self.zoom * 1.2)), button("edit-copy-symbolic", "Copy all the text", self.copy)]
+        self.side = [button("zoom-out-symbolic", "Smaller", lambda: self.set_zoom(self.zoom / 1.2)), button("zoom-in-symbolic", "Larger", lambda: self.set_zoom(self.zoom * 1.2)), ]
+        self.copies = [("Copy the marked words", self.copy), ("Copy all the text", self.copy_all), ("Copy this page as a picture", lambda: self.page_picture(self.win.copy_picture)), *self.file_copy()]
+        self.extras = [("Save this page as a picture…", self.save_page), ("Save all the text…", self.save_text)]
+        if pick.can_read():
+            self.extras.append(("Read the words in this page's pictures", lambda: self.scan(self.current() + 1, True)))
+        # words and what is picked: got[page] is its words, sel is ((page, word), (page, word))
+        self.scanning = set()
+        self.got, self.asked, self.sel, self.everything, self.hold, self.to, self.turning = {}, set(), None, False, None, None, 0
+        self.pw = ["-upw", self.password] if self.password else []
+        self.list.set_cursor_from_name("text")
+        d = Gtk.GestureDrag(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        d.connect("drag-begin", self.pick_from)
+        d.connect("drag-update", self.pick_to)
+        d.connect("drag-end", self.pick_done)
+        self.list.add_controller(d)
+        c = Gtk.GestureClick(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        c.connect("pressed", self.pick_word)
+        self.list.add_controller(c)
         s = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
         s.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         s.connect("scroll", lambda c, _x, dy: bool(c.get_current_event_state() & Gdk.ModifierType.CONTROL_MASK) and (self.set_zoom(self.zoom * (1.1 if dy < 0 else 1 / 1.1)) or True))
@@ -413,10 +709,12 @@ class Pdf(View):
 
     def bind(self, _, li):
         p, pic = li.get_item(), li.get_child()
+        pic.page = p
         pic.set_size_request(*self.size(p))
         self.bound[p.n] = pic
         got = self.cache.get(p.n)
-        pic.set_paintable(got[1] if got else None)
+        pic.put(got[1] if got else None)
+        self.fetch(p.n)
         if not got or got[0] != self.zoom:
             self.want(p)
 
@@ -433,7 +731,7 @@ class Pdf(View):
             zoom, dots = self.zoom, self.size(p)[0] * max(1, self.win.get_scale_factor())
 
             def draw(p=p, dots=min(dots, 6000)):
-                cmd = ["pdftocairo", "-png", "-singlefile", "-f", str(p.n), "-l", str(p.n), "-scale-to-x", str(dots), "-scale-to-y", "-1", *(["-upw", self.password] if self.password else []), str(self.path), "-"]
+                cmd = ["pdftocairo", "-cropbox", "-png", "-singlefile", "-f", str(p.n), "-l", str(p.n), "-scale-to-x", str(dots), "-scale-to-y", "-1", *(["-upw", self.password] if self.password else []), str(self.path), "-"]
                 r = subprocess.run(cmd, capture_output=True, timeout=60)
                 return Gdk.Texture.new_from_bytes(GLib.Bytes.new(r.stdout))
 
@@ -444,7 +742,7 @@ class Pdf(View):
                 while len(self.cache) > 14:
                     self.cache.pop(next(iter(self.cache)))
                 if p.n in self.bound:
-                    self.bound[p.n].set_paintable(t)
+                    self.bound[p.n].put(t)
                     if zoom != self.zoom:
                         self.want(p)
                 self.next()
@@ -464,44 +762,240 @@ class Pdf(View):
             self.want(self.pages[n - 1])
         GLib.timeout_add(60, lambda: a.set_value(at * a.get_upper()) or False)
 
-    def find(self, text, back=False):
-        """Goes to the next page that has the words."""
-        if not text:
-            return True
+    # the words on the pages
+    def tool(self, *cmd):
+        return subprocess.run([cmd[0], *self.pw, *cmd[1:]], capture_output=True, timeout=300).stdout
 
-        def look(pages):
-            self.words = pages
-            text_ = " ".join(text.lower().split())
-            n, now = len(self.pages), getattr(self, "at", self.current())
-            for i in range(0 if self.looked != text else 1, n + 1):
-                p = (now - i if back else now + i) % n
-                if p < len(pages) and text_ in pages[p]:
-                    self.at, self.looked = p, text
-                    self.list.scroll_to(p, Gtk.ListScrollFlags.NONE, None)
-                    return self.win.say(f"Page {p + 1}")
-            self.win.say("Nothing found")
-        work(self.read, look)
+    def words_of(self, n):
+        """Read away from the window. One page, or every page when n is 0."""
+        only = ["-f", str(n), "-l", str(n)] if n else []
+        return pick.from_bbox(self.tool("pdftotext", "-cropbox", "-bbox-layout", *only, str(self.path), "-").decode("utf-8", "replace"))
 
-    looked = words = None
+    def fetch(self, n):
+        if n in self.got or n in self.asked or self.closed:
+            return
+        self.asked.add(n)
 
-    def read(self):
-        if self.words is None:
-            r = subprocess.run(["pdftotext", *(["-upw", self.password] if self.password else []), str(self.path), "-"], capture_output=True, timeout=120)
-            return [" ".join(p.lower().split()) for p in r.stdout.decode("utf-8", "replace").split("\f")]
-        return self.words
+        def done(pages):
+            self.got.setdefault(n, pages[0] if pages else [])
+            self.show_picked()
+        work(lambda: self.words_of(n), done, lambda e: None)
+
+    def draw_page(self, n, dpi=200):
+        return self.tool("pdftocairo", "-cropbox", "-png", "-singlefile", "-f", str(n), "-l", str(n), "-r", str(dpi), str(self.path), "-")
+
+    def scan(self, n, told=False):
+        """A page that is only a picture: read its words, so that they can be picked like any others."""
+        if not pick.can_read() or n in self.scanning:
+            return
+        self.scanning.add(n)
+        self.win.say("Reading the words on this page…")
+
+        def done(w):
+            if w:
+                self.got[n] = w
+                self.show_picked()
+            if told or not w:
+                self.win.say(f"{len(w)} words found. Drag over them to copy." if w else "No words found on this page.")
+        self.win.go(lambda: pick.read_picture(self.draw_page(n), 72 / 200), done)
+
+    # picking words with the mouse
+    def under(self, x, y):
+        """(page, x, y on it) for a spot in the list; the nearest page when it is between two."""
+        best = None
+        for n, paper in self.bound.items():
+            if paper.get_mapped() and paper.page and paper.page.n == n:
+                ok, r = paper.compute_bounds(self.list)
+                if ok and r.get_height():
+                    d = pick.gap(r.get_y(), r.get_y() + r.get_height(), y)
+                    if best is None or d < best[0]:
+                        best = d, n, (x - r.get_x()) / r.get_width() * paper.page.w, (y - r.get_y()) / r.get_height() * paper.page.h
+        return best and best[1:]
+
+    def pick_from(self, g, x, y):
+        if by_touch(g):
+            g.set_state(Gtk.EventSequenceState.DENIED)
+            return
+        at = self.under(x, y)
+        if g.get_current_event_state() & Gdk.ModifierType.SHIFT_MASK and self.hold and at:
+            self.to = at
+            return self.show_picked()
+        self.hold, self.to, self.everything, self.fixed = at, None, False, False
+
+    def pick_to(self, g, dx, dy):
+        _, x, y = g.get_start_point()
+        if self.fixed or not self.hold or not self.to and abs(dx) + abs(dy) < 5:
+            return
+        self.hand = (x + dx, y + dy)
+        self.to = self.under(*self.hand)
+        if not self.got.get(self.hold[0], True):
+            self.scan(self.hold[0])
+        self.show_picked()
+        if not self.turning:
+            self.turning = GLib.timeout_add(30, self.pull)
+
+    def pull(self):
+        """The hand is at the edge of the window: move the pages along."""
+        y, h, a = self.hand[1], self.list.get_height(), self.scroll.get_vadjustment()
+        step = min(0, y - 24) + max(0, y - h + 24)
+        if step:
+            a.set_value(a.get_value() + max(-60, min(60, step)))
+            self.to = self.under(*self.hand) or self.to
+            self.show_picked()
+        return True
+
+    def pick_done(self, g, dx, dy):
+        if self.turning:
+            GLib.source_remove(self.turning)
+            self.turning = 0
+        if not self.to and not self.fixed and self.sel:
+            self.sel = None
+            self.redraw()
+
+    def pick_word(self, g, n, x, y):
+        at = self.under(x, y) if n in (2, 3) else None
+        w = self.got.get(at[0]) if at else None
+        i = pick.on_word(w, at[1], at[2], 3) if w else None
+        if i is None:
+            return
+        same = [k for k, v in enumerate(w) if v.line == w[i].line] if n == 3 else [i]
+        self.hold, self.fixed = at, True
+        self.sel = ((at[0], same[0]), (at[0], same[-1]))
+        self.redraw()
+
+    fixed, hand = False, (0, 0)
+
+    def show_picked(self):
+        """From where the hand was put down to where it is now, in words."""
+        if self.hold and self.to:
+            a, b = (pick.nearest(self.got.get(q[0]), q[1], q[2]) for q in (self.hold, self.to))
+            if a is not None and b is not None:
+                self.sel = ((self.hold[0], a), (self.to[0], b))
+        self.redraw()
+
+    def redraw(self):
+        for paper in self.bound.values():
+            paper.queue_draw()
+
+    def bars(self, n):
+        w = self.got.get(n) or []
+        if self.everything:
+            return pick.bars(w)
+        for p, i, j in pick.between(*self.sel, lambda p: len(self.got.get(p) or [])) if self.sel else ():
+            if p == n:
+                return pick.bars(w[i:j + 1])
+        return []
+
+    # copying and saving
+    def copy(self):
+        if self.everything:
+            return self.copy_all()
+        if not self.sel:
+            return self.win.say("Drag over the words you want first. Or choose “Copy all the text” next to Copy.")
+        sel, got = self.sel, dict(self.got)
+
+        def do():
+            for p in range(min(sel[0][0], sel[1][0]), max(sel[0][0], sel[1][0]) + 1):
+                if p not in got:
+                    got[p] = (self.words_of(p) or [[]])[0]
+            return "\n\n".join(pick.said(got[p][i:j + 1]) for p, i, j in pick.between(*sel, lambda p: len(got[p])))
+        self.win.go(do, lambda t: self.win.copy_text(t, f"{len(t.split())} {'word' if len(t.split()) == 1 else 'words'} copied"))
+
+    def all_text(self):
+        t = self.tool("pdftotext", str(self.path), "-").decode("utf-8", "replace")
+        if not t.strip() and pick.can_read():       # a scan: read the pages
+            if len(self.pages) > 60:
+                raise kit.Problem("This long PDF holds only pictures of text. Mark the words on the pages you need.")
+            t = "\f".join(pick.said(pick.read_picture(self.draw_page(p.n), 72 / 200)) for p in self.pages if not self.closed)
+        if not t.strip():
+            raise kit.Problem("This PDF holds only pictures, so there is no text to copy.")
+        return t.replace("\f", "\n\n").strip() + "\n"
+
+    def copy_all(self):
+        self.win.go(self.all_text, lambda t: self.win.copy_text(t, "All the text is copied"))
+
+    def save_text(self):
+        self.win.go(self.all_text, lambda t: self.win.ask_save(self.path.stem + ".txt", lambda dst: self.win.write(dst, t.encode())))
+
+    def page_picture(self, then):
+        n = self.current() + 1
+        self.win.go(lambda: self.draw_page(n), lambda png: then(Gdk.Texture.new_from_bytes(GLib.Bytes.new(png)), f"Page {n} copied as a picture"))
+
+    def save_page(self):
+        n = self.current() + 1
+        self.win.ask_save(f"{self.path.stem} page {n}.png", lambda dst: self.win.go(lambda: self.draw_page(n), lambda png: self.win.write(dst, png)))
+
+    # search
+    def search(self, text, case, done):
+        whole, got = self.whole, dict(self.got)
+
+        def look():
+            pages = [] if whole else self.words_of(0)
+            for i, w in enumerate(pages, 1):
+                if w or i not in got:
+                    got[i] = w
+            return got, [(p, i, j) for p in sorted(got) for i, j in pick.hits(got[p], text, case)][:2000]
+
+        def show(r):
+            self.got.update({n: w for n, w in r[0].items() if w or n not in self.got})
+            self.whole, self.found = True, r[1]
+            say = lambda ws: " ".join(w.text for w in ws)
+            done([(f"Page {p}", say(r[0][p][max(0, i - 4):i]) + " ", say(r[0][p][i:j + 1]), " " + say(r[0][p][j + 1:j + 12])) for p, i, j in self.found])
+            self.redraw()
+        self.win.go(look, show)
+
+    whole, found = False, []
+
+    def first(self):
+        here = self.sel[0] if self.sel and self.sel[0][0] in self.bound else (self.current() + 1, 0)
+        return next((k for k, h in enumerate(self.found) if h[:2] >= here), 0)
+
+    def goto(self, k):
+        p, i, j = self.found[k]
+        self.sel, self.everything, self.hold, self.to = ((p, i), (p, j)), False, None, None
+        if p not in self.bound:
+            self.list.scroll_to(p - 1, Gtk.ListScrollFlags.NONE, None)
+        GLib.timeout_add(90 if p not in self.bound else 1, lambda: self.reveal(p, i))
+        self.redraw()
+
+    def unsearch(self):
+        self.found = []
+        self.redraw()
+
+    def lit(self, n):
+        """Every hit on a page, more softly than the one chosen."""
+        w = self.got.get(n) or []
+        return [b for p, i, j in self.found if p == n and ((p, i), (p, j)) != self.sel for b in pick.bars(w[i:j + 1])]
+
+    def reveal(self, p, i):
+        paper = self.bound.get(p)
+        ok, r = paper.compute_bounds(self.list) if paper else (False, None)
+        if ok and i < len(self.got[p]):
+            y, h = r.get_y() + self.got[p][i].y0 / paper.page.h * r.get_height(), self.list.get_height()
+            if not 30 < y < h - 60:
+                a = self.scroll.get_vadjustment()
+                a.set_value(a.get_value() + y - h / 3)
+        return False
 
     def current(self):
-        a = self.scroll.get_vadjustment()
-        return int(a.get_value() / max(1, a.get_upper()) * len(self.pages))
-
-    def copy(self):
-        work(lambda: subprocess.run(["pdftotext", *(["-upw", self.password] if self.password else []), str(self.path), "-"], capture_output=True, timeout=120).stdout.decode("utf-8", "replace"),
-             lambda t: (self.win.get_clipboard().set(t), self.win.say("Text copied")) if t.strip() else self.win.say("This PDF holds pictures of text, so there is nothing to copy."))
+        """The page in the middle of the window, counted from 0."""
+        at = self.under(self.list.get_width() / 2, self.list.get_height() / 2)
+        return at[0] - 1 if at else 0
 
     def key(self, name, ctrl):
         if name in ("plus", "equal", "minus", "0"):
             self.set_zoom({"minus": self.zoom / 1.2, "0": 1}.get(name, self.zoom * 1.2))
-            return True
+        elif ctrl and name == "c":
+            self.copy()
+        elif ctrl and name == "a":
+            self.everything = True
+            self.redraw()
+        elif name == "escape" and (self.sel or self.everything):
+            self.sel, self.everything, self.hold = None, False, None
+            self.redraw()
+        else:
+            return False
+        return True
 
     def close(self):
         self.closed = True
@@ -543,7 +1037,17 @@ class Grid(Gtk.Widget):
                 w = max([len(row[c].split("\n")[0]) for row in sheet.rows[:200] if c < len(row)] + [5]) + 1
             self.x.append(self.x[-1] + int(max(44, min(w * em + 16, 420))))
         self.at = self.end = (0, 0)
+        self.band = None
         self.h.set_value(0), self.v.set_value(0)
+        self.fit(self.get_width(), self.get_height())
+        self.queue_draw()
+
+    def grow(self, nr, nc):
+        """Room for cells pasted past the edge."""
+        self.nr = max(self.nr, nr)
+        while self.nc < nc:
+            self.x.append(self.x[-1] + 90)
+            self.nc += 1
         self.fit(self.get_width(), self.get_height())
         self.queue_draw()
 
@@ -571,14 +1075,29 @@ class Grid(Gtk.Widget):
     def press(self, g, _n, x, y):
         self.grab_focus()
         shift = bool(g.get_current_event_state() & Gdk.ModifierType.SHIFT_MASK)
-        self.select(self.cell(x, y), shift)
+        self.band = "all" if x < self.SIDE and y < self.HEAD else "row" if x < self.SIDE else "col" if y < self.HEAD else None
+        if self.band:
+            r, c = self.cell(x, y)
+            self.stretch((0 if self.band != "row" else self.at[0] if shift else r, 0 if self.band != "col" else self.at[1] if shift else c), (r, c))
+        else:
+            self.select(self.cell(x, y), shift)
+
+    def stretch(self, at, to):
+        """Whole rows, whole columns or everything, without moving the view."""
+        self.view.commit()
+        self.at, self.end = at, (to[0] if self.band == "row" else self.nr - 1, to[1] if self.band == "col" else self.nc - 1)
+        self.view.moved()
+        self.queue_draw()
 
     def drag(self, x, y):
-        self.select(self.cell(x, y), True)
+        if self.band:
+            self.stretch(self.at, self.cell(x, y))
+        else:
+            self.select(self.cell(x, y), True)
 
     def select(self, rc, extend=False):
         self.view.commit()
-        self.end = rc
+        self.end, self.band = rc, None
         if not extend:
             self.at = rc
         r, c = rc
@@ -657,6 +1176,8 @@ class Grid(Gtk.Widget):
                 w = self.x[c + 1] - self.x[c]
                 if r1 <= r <= r2 and c1 <= c <= c2:
                     snap.append_color(tint(.20, acc), rect(x, y, w, self.ROW))
+                elif (r, c) in self.view.lit:
+                    snap.append_color(tint(.13, acc), rect(x, y, w, self.ROW))
                 s = row[c] if c < len(row) else ""
                 if s:
                     text(s, x + 8, y, w - 16, fg, (r, c) in self.sheet.numbers)
@@ -734,13 +1255,90 @@ class SheetView(View):
             self.save_button = button("document-save-symbolic", "Save (Ctrl+S)", self.save, "Save", ["suggested-action"])
             self.save_button.set_sensitive(False)
             self.tools = [self.save_button]
+        self.copies = [("Copy the marked cells", self.copy), ("Copy the whole sheet", self.copy_all), *self.file_copy()]
+        if self.table:
+            self.extras = [("Cut", self.cut), ("Paste", self.paste), ("Empty the marked cells", self.clear), ("Undo", self.back)]
+        self.extras.append(("Save this sheet as csv…", self.save_csv))
         self.show(0)
+
+    def rows(self, everything=False):
+        """The marked cells (only as far as the sheet has any), and which of them are numbers."""
+        r1, c1, r2, c2 = (0, 0, self.grid.nr, self.grid.nc) if everything else self.grid.box()
+        r2, c2 = max(r1, min(r2, len(self.sheet.rows) - 1)), max(c1, min(c2, self.sheet.cols - 1))
+        return [[self.value(r, c) for c in range(c1, c2 + 1)] for r in range(r1, r2 + 1)], {(r - r1, c - c1) for r, c in self.sheet.numbers if r1 <= r <= r2 and c1 <= c <= c2}
+
+    def copy(self, everything=False):
+        rows, numbers = self.rows(everything)
+        n = sum(map(len, rows))
+        if n == 1:                                  # one cell: just what stands in it
+            self.win.copy_text(rows[0][0], "Cell copied")
+        else:
+            self.win.copy_rich(pick.table_html(rows, numbers), pick.tsv(rows), f"{n:,} cells copied")
+
+    def copy_all(self):
+        self.copy(True)
+
+    def cut(self):
+        self.commit()
+        self.copy()
+        self.clear()
+
+    def paste(self):
+        def got(b, res):
+            try:
+                text = b.read_text_finish(res)
+            except GLib.Error:
+                text = None
+            if not text:
+                return self.win.say("There is no text to paste.")
+            rows, (r1, c1, r2, c2) = pick.cells(text), self.grid.box()
+            if len(rows) == 1 and len(rows[0]) == 1:                # one thing into every marked cell
+                todo = [(r, c, rows[0][0]) for r in range(r1, r2 + 1) for c in range(c1, c2 + 1)] if (r2 - r1 + 1) * (c2 - c1 + 1) <= 100_000 else [(r1, c1, rows[0][0])]
+            else:
+                todo = [(r1 + i, c1 + k, v) for i, row in enumerate(rows) for k, v in enumerate(row)]
+            if max(r for r, _, _ in todo) >= kit.MAX_ROWS or max(c for _, c, _ in todo) >= kit.MAX_COLS:
+                return self.win.say("That is too much for this sheet.")
+            self.grid.grow(max(r for r, _, _ in todo) + 1, max(c for _, c, _ in todo) + 1)
+            if self.change(todo) is not False:
+                self.grid.at, self.grid.end = (r1, c1), (max(r for r, _, _ in todo), max(c for _, c, _ in todo))
+                self.moved()
+                self.grid.queue_draw()
+        self.commit()
+        self.win.get_clipboard().read_text_async(None, got)
+
+    def back(self):
+        if self.undo:
+            if self.book:
+                self.book.undo(self.undo.pop())
+                self.dirty = True
+                self.save_button.set_sensitive(True)
+                self.grid.queue_draw()
+            else:
+                self.change(self.undo.pop(), False)
+            self.moved()
+
+    def save_csv(self):
+        import csv
+        import io
+        b = io.StringIO()
+        csv.writer(b, lineterminator="\n").writerows(self.sheet.rows)
+        name = self.path.stem + (f" {self.sheet.name}" if len(self.sheets) > 1 else "") + ".csv"
+        self.win.ask_save(name.replace("/", "-"), lambda dst: self.win.write(dst, b.getvalue().encode("utf-8-sig")))
+
+    def pointed(self, x, y):
+        ok, q = self.widget.compute_point(self.grid, Graphene.Point().init(x, y))
+        if ok and q.x > self.grid.SIDE and q.y > self.grid.HEAD:
+            r, c = self.grid.cell(q.x, q.y)
+            r1, c1, r2, c2 = self.grid.box()
+            if not (r1 <= r <= r2 and c1 <= c <= c2):
+                self.grid.select((r, c))
 
     def show(self, i):
         self.sheet = self.sheets[i]
         self.grid.load(self.sheet, 30 if self.table else 0)
         self.note = f"{len(self.sheet.rows):,} rows, {self.sheet.cols} columns" + (", the rest isn't shown" if self.sheet.cut else "")
         self.win.named(self.path, self.note)
+        self.win.finder.again()
         self.moved()
 
     def typed(self, r, c):
@@ -816,58 +1414,123 @@ class SheetView(View):
     def key(self, name, ctrl):
         if not ctrl:
             return False
-        if name == "c" and not self.entry.get_focus_child():
-            r1, c1, r2, c2 = self.grid.box()
-            self.win.get_clipboard().set("\n".join("\t".join(self.value(r, c).replace("\n", " ") for c in range(c1, c2 + 1)) for r in range(r1, r2 + 1)))
+        if name == "c":
+            self.copy()
             return True
-        if self.table and name == "z" and self.undo and not self.entry.get_focus_child():
-            if self.book:
-                self.book.undo(self.undo.pop())
-                self.dirty = True
-                self.save_button.set_sensitive(True)
-                self.grid.queue_draw()
-            else:
-                self.change(self.undo.pop(), False)
-            self.moved()
+        if name == "a":
+            self.grid.band = "all"
+            self.grid.stretch((0, 0), (0, 0))
+            return True
+        if self.table and name in "xvz":
+            {"x": self.cut, "v": self.paste, "z": self.back}[name]()
             return True
         if self.table and name == "s":
             self.save()
             return True
 
-    def find(self, text, back=False):
-        text, (r, c), rows = text.lower(), self.grid.end, self.sheet.rows
-        n = len(rows)
-        for i in range(n + 1):
-            q = (r - i if back else r + i) % n if n else 0
-            row = rows[q] if n else []
-            order = range(len(row) - 1, -1, -1) if back else range(len(row))
-            for k in order:
-                if text in row[k].lower() and not (i == 0 and (k >= c if back else k <= c)) and not (i == n and (k < c if back else k > c)):
-                    self.grid.select((q, k))
-                    return True
-        return False
+    def search(self, text, case, done):
+        self.found, out = [], []
+        for r, row in enumerate(self.sheet.rows):
+            for c, x in enumerate(row):
+                if x and (q := pick.places(x, text, case, 1)) and len(self.found) < 2000:
+                    self.found.append((r, c))
+                    out.append((f"{kit.letters(c)}{r + 1}", *pick.around(x, *q[0])))
+        self.lit = set(self.found)
+        self.grid.queue_draw()
+        done(out)
+
+    found, lit = [], set()
+
+    def first(self):
+        return next((k for k, h in enumerate(self.found) if h >= self.grid.end), 0)
+
+    def goto(self, k):
+        self.grid.select(self.found[k])
+
+    def unsearch(self):
+        self.found, self.lit = [], set()
+        self.grid.queue_draw()
 
 
 # ── documents, slides and text ───────────────────────────────────────────────
 class TextFind:
-    def find(self, text, back=False):
+    tables = {}                                     # a document's tables: where they stand → their labels
+    found, label = [], None
+
+    def search(self, text, case, done):
         b = self.text.get_buffer()
-        ok, a, z = b.get_selection_bounds() if b.get_has_selection() else (False, None, None)
-        at = (a if back else z) if ok else b.get_iter_at_mark(b.get_insert())
-        flags = Gtk.TextSearchFlags.CASE_INSENSITIVE | Gtk.TextSearchFlags.TEXT_ONLY
-        go = lambda i: i.backward_search(text, flags, None) if back else i.forward_search(text, flags, None)
-        hit = go(at) or go(b.get_end_iter() if back else b.get_start_iter())
-        if not hit:
-            return False
-        m = hit[-2:]
-        b.select_range(m[0], m[1])
-        self.text.scroll_to_iter(m[0], .1, True, .5, .4)
-        return True
+        all_ = b.get_slice(b.get_start_iter(), b.get_end_iter(), True)
+        self.unsearch()
+        found = [(a, z, None) for a, z in pick.places(all_, text, case)]
+        for at, labels in self.tables.items():
+            found += [(at + n / 1e6, z, (w, a)) for n, w in enumerate(labels) for a, z in pick.places(w.get_text(), text, case)]
+        self.found = sorted(found, key=lambda h: h[0])[:2000]
+        out = []
+        for a, z, cell in self.found:
+            if cell:
+                out.append((self.where(int(a), all_), *pick.around(cell[0].get_text(), cell[1], z)))
+            else:
+                b.apply_tag(self.hit_tag(b), b.get_iter_at_offset(a), b.get_iter_at_offset(z))
+                out.append((self.where(a, all_), *pick.around(all_, a, z)))
+        done(out)
+
+    def hit_tag(self, b):
+        """Softly behind every hit; the one chosen gets the full colour."""
+        table = b.get_tag_table()
+        if not table.lookup("hit"):
+            b.create_tag("hit", background_rgba=colour(self.win.app.accent, .24))
+            b.create_tag("now", background=self.win.app.accent, foreground="#0b0d12")
+        return table.lookup("hit")
+
+    def unchoose(self, b):
+        self.hit_tag(b)
+        b.remove_tag_by_name("now", b.get_start_iter(), b.get_end_iter())
+        if self.label:
+            self.label.select_region(0, 0)
+            self.label.set_attributes(None)
+            self.label = None
+
+    def first(self):
+        b = self.text.get_buffer()
+        here = (b.get_selection_bounds()[-2] if b.get_has_selection() else b.get_iter_at_mark(b.get_insert())).get_offset()
+        return next((k for k, h in enumerate(self.found) if h[0] >= here), 0)
+
+    def goto(self, k):
+        b, (a, z, cell) = self.text.get_buffer(), self.found[k]
+        self.unchoose(b)
+        at = b.get_iter_at_offset(int(a))
+        if cell:
+            self.label = cell[0]
+            self.label.select_region(cell[1], z)
+            t, (r, g, q) = self.label.get_text(), (int(self.win.app.accent[i:i + 2], 16) * 257 for i in (1, 3, 5))
+            look = Pango.AttrList()
+            for mark in (Pango.attr_background_new(r, g, q), Pango.attr_foreground_new(0x0b0b, 0x0d0d, 0x1212)):
+                mark.start_index, mark.end_index = len(t[:cell[1]].encode()), len(t[:z].encode())
+                look.insert(mark)
+            self.label.set_attributes(look)
+            b.place_cursor(at)
+        else:
+            b.select_range(at, b.get_iter_at_offset(z))
+            b.apply_tag_by_name("now", at, b.get_iter_at_offset(z))
+        self.text.scroll_to_iter(at, .1, True, .5, .35)
+
+    def unsearch(self):
+        b = self.text.get_buffer()
+        self.unchoose(b)
+        b.remove_tag(self.hit_tag(b), b.get_start_iter(), b.get_end_iter())
+        self.found = []
+
+    def marked_line(self):
+        """A few marked words are what one wants to look for."""
+        b = self.text.get_buffer()
+        t = b.get_text(*b.get_selection_bounds()[-2:], True) if b.get_has_selection() else ""
+        return t if len(t) < 80 and "\n" not in t else ""
 
 
-class Doc(TextFind, View):
+class Doc(TextFind, Sized, View):
     def __init__(self, win, path, blocks):
         super().__init__(win, path)
+        self.blocks, self.spans, self.tables, self.labels = blocks, [], {}, []
         self.text = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR, pixels_below_lines=9, pixels_inside_wrap=4)
         b = self.text.get_buffer()
         T = lambda name, **kw: b.create_tag(name, **kw)
@@ -883,6 +1546,7 @@ class Doc(TextFind, View):
             if blocks[i - 1][0] == "slide" and x[0] == "para" and x[1]:
                 blocks[i] = ("heading", 3, x[1])
         for x in blocks:
+            start = b.get_char_count()
             if x[0] == "slide":
                 add(f"SLIDE {x[1]}\n", "slide")
             elif x[0] in ("heading", "para", "item"):
@@ -894,16 +1558,94 @@ class Doc(TextFind, View):
                 add("\n")
             else:
                 child = self.table(x[1]) if x[0] == "table" else self.picture(x[1])
+                if x[0] == "table":
+                    self.tables[start], self.labels = self.labels, []
                 if child:
                     self.text.add_child_at_anchor(child, b.create_child_anchor(b.get_end_iter()))
                     add("\n")
+            self.spans.append((start, b.get_char_count(), x))
         b.place_cursor(b.get_start_iter())
         paper = Gtk.Box(css_classes=["paper"], margin_top=10, margin_bottom=26, margin_start=12, margin_end=12)
         self.text.set_hexpand(True)
         paper.append(self.text)
         self.widget = scroller(Adw.Clamp(maximum_size=880, child=paper), hscrollbar_policy=Gtk.PolicyType.NEVER)
         self.note = f"{slides} slides, text and pictures only" if slides else "Reading view"
-        self.tools = []
+        self.side = [button("zoom-out-symbolic", "Smaller letters", lambda: self.resize(-1)), button("zoom-in-symbolic", "Larger letters", lambda: self.resize(1))]
+        self.copies = [("Copy the marked text", self.copy), ("Copy everything, with its look", self.copy_all), ("Copy everything as plain text", lambda: win.copy_text(pick.to_text(blocks), "All the text is copied")), *self.file_copy()]
+        self.extras = [("Save as a web page or text…", self.save_as)]
+        if shutil.which("soffice"):
+            self.extras.append(("Save as PDF…", self.save_pdf))
+        self.text.connect("copy-clipboard", lambda t: (t.stop_emission_by_name("copy-clipboard"), self.copy()) and None)
+        self.text.set_extra_menu(win.items("d", [("Copy everything", self.copy_all), *self.extras]))
+
+    def where(self, a, _text):
+        """The slide or the heading a place belongs to."""
+        name = ""
+        for start, _, x in self.spans:
+            if start > a:
+                break
+            if x[0] == "slide":
+                name = f"Slide {x[1]}"
+            elif x[0] == "heading" and not name.startswith("Slide "):
+                name = "".join(t for t, _ in x[-1])
+        return name
+
+    def marked(self):
+        """The marked part as headings, paragraphs, tables and so on."""
+        b = self.text.get_buffer()
+        if not b.get_has_selection():
+            return []
+        a, z = (i.get_offset() for i in b.get_selection_bounds()[-2:])
+        out = []
+        for start, end, x in self.spans:
+            if start < z and end > a:
+                if x[0] in ("heading", "para", "item"):
+                    skip = len(x[2]) + 2 if x[0] == "item" else 0
+                    x = pick.cut(x, a - start - skip, z - start - skip)
+                out.append(x)
+        return out
+
+    def copy(self):
+        got = self.marked()
+        if not got:
+            return self.copy_all()
+        one = len(got) == 1 and got[0][0] in ("heading", "para", "item")       # a few words, not a paragraph of their own
+        text = "".join(t for t, _ in got[0][-1]) if one else pick.to_text(got)
+        self.win.copy_rich(pick.run_html(got[0][-1]) if one else pick.to_html(got), text, "Copied")
+
+    def copy_all(self):
+        self.win.copy_rich(pick.to_html(self.blocks), pick.to_text(self.blocks), "Everything is copied, with its look")
+
+    def save_as(self):
+        def to(dst):
+            web = kit.ext(dst) in ("html", "htm")
+            self.win.write(dst, (pick.page_html(self.path.stem, pick.to_html(self.blocks, 2**30)) if web else pick.to_text(self.blocks) + "\n").encode())
+        self.win.ask_save(self.path.stem + ".html", to)
+
+    def save_pdf(self):
+        def to(dst):
+            def do():
+                with tempfile.TemporaryDirectory(dir=self.win.app.temp()) as t:         # its own profile: an open LibreOffice isn't disturbed
+                    subprocess.run(["soffice", f"-env:UserInstallation=file://{t}/profile", "--headless", "--convert-to", "pdf", "--outdir", t, str(self.path)], capture_output=True, timeout=180)
+                    made = next(Path(t).glob("*.pdf"), None)
+                    if not made:
+                        raise kit.Problem("LibreOffice couldn't make a PDF of this file.")
+                    kit.save_bytes(dst, made.read_bytes())
+                return dst
+            self.win.say("Making the PDF…")
+            self.win.go(do, lambda p: self.win.done(f"Saved {shown(p.name)}", p))
+        self.win.ask_save(self.path.stem + ".pdf", to)
+
+    def key(self, name, ctrl):
+        if ctrl and name == "c":
+            self.copy()
+            return True
+        return self.sizing(name, ctrl)
+
+    def menu_on(self, w, items):
+        g = Gtk.GestureClick(button=3, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        g.connect("pressed", lambda g, _n, x, y: (g.set_state(Gtk.EventSequenceState.CLAIMED), self.win.popup(w, x, y, items)))
+        w.add_controller(g)
 
     def table(self, rows):
         g = Gtk.Grid(margin_top=6, margin_bottom=10)
@@ -914,9 +1656,17 @@ class Doc(TextFind, View):
         for r, row in enumerate(rows[:300]):
             for c, s in enumerate(row[:40]):
                 n = max(4, int(longest[c] * k)) + 1
-                g.attach(Gtk.Label(label=s, xalign=0, yalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, width_chars=n, max_width_chars=n, selectable=True, css_classes=["tablecell"]), c, r, 1, 1)
+                w = Gtk.Label(label=s, xalign=0, yalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, width_chars=n, max_width_chars=n, selectable=True, css_classes=["tablecell"])
+                self.labels.append(w)
+                g.attach(w, c, r, 1, 1)
         if len(rows) > 300:
             g.attach(Gtk.Label(label=f"… and {len(rows) - 300} more rows", xalign=0, css_classes=["dim-label", "tablecell"]), 0, 300, max(map(len, rows[:300])), 1)
+
+        def cell():
+            f = self.win.get_focus()
+            f = f if isinstance(f, Gtk.Label) and f.is_ancestor(g) else None
+            self.win.copy_text(f.get_text()[slice(*(chosen(f) or (None, None)))], "Copied") if f else self.win.say("Click a cell first.")
+        self.menu_on(g, [("Copy this table", lambda: self.win.copy_rich(pick.table_html(rows), pick.tsv(rows), "Table copied")), ("Copy the clicked cell", cell), ("Copy everything", self.copy_all)])
         return g
 
     def picture(self, data):
@@ -927,10 +1677,12 @@ class Doc(TextFind, View):
         k = min(1, 720 / t.get_width(), 620 / t.get_height())
         p = Gtk.Picture(paintable=t, can_shrink=True)
         p.set_size_request(int(t.get_width() * k), int(t.get_height() * k))
+        p.set_tooltip_text("Right-click to copy or save this picture")
+        self.menu_on(p, [("Copy this picture", lambda: self.win.copy_picture(t)), ("Save this picture…", lambda: self.win.ask_save(f"{self.path.stem} picture.png", lambda dst: self.win.write(dst, t.save_to_png_bytes().get_data()))), ("Copy everything", self.copy_all)])
         return p
 
 
-class Editor(TextFind, View):
+class Editor(TextFind, Sized, View):
     def __init__(self, win, path, data):
         super().__init__(win, path)
         self.data, self.stamp = data, os.stat(path).st_mtime_ns
@@ -943,6 +1695,7 @@ class Editor(TextFind, View):
         b.place_cursor(b.get_start_iter())
         b.set_modified(False)
         b.connect("modified-changed", self.changed)
+        b.connect("changed", lambda *_: win.finder.again())
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         if locked:
             box.append(Adw.Banner(title=locked, revealed=True))
@@ -954,6 +1707,64 @@ class Editor(TextFind, View):
         self.save_button.set_sensitive(False)
         self.tools = [] if locked else [self.save_button]
         self.locked = bool(locked)
+        self.copies = [("Copy the marked text", self.copy), ("Copy everything", self.copy_all), *self.file_copy()]
+        self.extras = [("Break long lines, or don't", self.wrap), ("Save under another name…", self.save_as)]
+        if not locked:
+            self.extras.insert(0, ("Find and replace… (Ctrl+H)", win.ask_swap))
+        self.text.set_extra_menu(win.items("d", [("Copy everything", self.copy_all), *self.extras]))
+
+    def where(self, a, text):
+        if a < self.last[0]:
+            self.last = (0, 1)
+        self.last = (a, self.last[1] + text.count("\n", self.last[0], a))
+        return f"Line {self.last[1]:,}"
+
+    last = (0, 1)
+
+    def search(self, *a):
+        self.last = (0, 1)
+        super().search(*a)
+
+    def all(self):
+        b = self.text.get_buffer()
+        return b.get_text(b.get_start_iter(), b.get_end_iter(), True)
+
+    def copy(self):
+        b = self.text.get_buffer()
+        if not b.get_has_selection():
+            return self.copy_all()
+        self.win.copy_text(b.get_text(*b.get_selection_bounds()[-2:], True), "Copied")
+
+    def copy_all(self):
+        self.win.copy_text(self.all(), "Everything is copied")
+
+    def wrap(self):
+        self.text.set_wrap_mode(Gtk.WrapMode.NONE if self.text.get_wrap_mode() != Gtk.WrapMode.NONE else Gtk.WrapMode.WORD_CHAR)
+
+    def save_as(self):
+        self.win.ask_save(self.path.name, lambda dst: self.win.write(dst, self.all().replace("\n", self.data.newline).encode()))
+
+    def swap(self, old, new, case, everywhere):
+        """Find and replace. Gives how many were replaced."""
+        b, n = self.text.get_buffer(), 0
+        if not old or self.locked:
+            return 0
+        if everywhere:
+            todo = pick.places(b.get_slice(b.get_start_iter(), b.get_end_iter(), True), old, case, 10**9)
+        else:
+            todo = [tuple(i.get_offset() for i in b.get_selection_bounds()[-2:])] if b.get_has_selection() else []
+            if not todo or not pick.places(b.get_text(*b.get_selection_bounds()[-2:], True), old, case) or todo[0][1] - todo[0][0] != len(old):
+                return 0
+        b.begin_user_action()
+        for a, z in reversed(todo):
+            i, j = b.get_iter_at_offset(a), b.get_iter_at_offset(z)
+            b.delete(i, j)
+            b.insert(i, new)
+            n += 1
+        b.end_user_action()
+        if not everywhere:
+            b.place_cursor(b.get_iter_at_offset(todo[0][0] + len(new)))
+        return n
 
     def changed(self, b):
         self.dirty = b.get_modified()
@@ -981,6 +1792,14 @@ class Editor(TextFind, View):
         if ctrl and name == "s":
             self.save()
             return True
+        return self.sizing(name, ctrl)
+
+
+SOUND = {"mp3", "m4a", "ogg", "opus", "flac", "wav", "aac", "wma", "oga"}
+
+
+def clock(t):
+    return f"{int(t) // 60}:{int(t) % 60:02d}"
 
 
 class Media(View):
@@ -991,16 +1810,259 @@ class Media(View):
         s = self.video.get_media_stream()
         if s:
             s.connect("notify::error", lambda s, *_: s.get_error() and win.message("video-x-generic-symbolic", "This can't be played here", "Try another player.", path))
-        self.widget = self.video
+        self.widget, self.start = self.video, None
+        reads = [("Copy the text in this frame", self.copy_words)] if pick.can_read() else []
+        sound = kit.ext(path) in SOUND
+        self.copies = self.file_copy() if sound else [("Copy this frame", self.copy), *reads, *self.file_copy()]
+        self.extras = [] if sound else [("Save this frame as a picture…", self.save_frame)]
+        self.extras += [("Repeat, or don't (L)", self.loop), ("Sound off, or on (M)", self.mute)]
+        if shutil.which("ffmpeg"):
+            self.extras += [("Cut out a part: it starts here", self.part_from), ("Cut out a part: it ends here…", self.part_to)] + ([] if sound else [("Save only the sound…", self.save_sound)])
+        self.side = [button("media-seek-backward-symbolic", "5 seconds back (←)", lambda: self.jump(-5)), button("media-seek-forward-symbolic", "5 seconds on (→)", lambda: self.jump(5)),
+                      button("view-fullscreen-symbolic", "Full screen (F11)", win.whole_screen)]
+
+    def stream(self):
+        return self.video.get_media_stream()
+
+    def frame(self):
+        """The picture on screen now, in the video's own size."""
+        m = self.stream()
+        w, h = (m.get_intrinsic_width(), m.get_intrinsic_height()) if m else (0, 0)
+        if not w or not h:
+            self.win.say("There is no picture to copy.")
+            return None
+        snap = Gtk.Snapshot()
+        m.snapshot(snap, w, h)
+        node = snap.to_node()
+        return self.win.get_renderer().render_texture(node, rect(0, 0, w, h)) if node else None
+
+    def copy(self):
+        if t := self.frame():
+            self.win.copy_picture(t, "This frame is copied")
+
+    def copy_words(self):
+        if t := self.frame():
+            b = Gdk.pixbuf_get_from_texture(t)
+            self.win.go(lambda: words_in(b), lambda w: self.win.copy_text(pick.said(w), f"{len(w)} {'word' if len(w) == 1 else 'words'} copied") if w else self.win.say("No words found in this frame."))
+
+    def save_frame(self):
+        if t := self.frame():
+            self.win.ask_save(f"{self.path.stem} frame.png", lambda dst: self.win.write(dst, t.save_to_png_bytes().get_data()))
+
+    def jump(self, seconds):
+        if (m := self.stream()) and m.is_seekable():
+            m.seek(int(max(0, min(m.get_timestamp() + seconds * 1_000_000, m.get_duration()))))
+
+    def loop(self):
+        if m := self.stream():
+            m.set_loop(not m.get_loop())
+            self.win.say("It repeats" if m.get_loop() else "It plays once")
+
+    def mute(self):
+        if m := self.stream():
+            m.set_muted(not m.get_muted())
+            self.win.say("Sound off" if m.get_muted() else "Sound on")
+
+    def part_from(self):
+        self.start = self.stream().get_timestamp() / 1e6 if self.stream() else 0
+        self.win.say(f"The part starts at {clock(self.start)}. Go to its end, then choose “it ends here”.")
+
+    def part_to(self):
+        end, start = self.stream().get_timestamp() / 1e6 if self.stream() else 0, self.start or 0
+        if end - start < .1:
+            return self.win.say("The end must come after the start.")
+        self.make(f"{self.path.stem} {clock(start)}-{clock(end)}".replace(":", ".") + self.path.suffix, ["-ss", f"{start:.3f}", "-i", str(self.path), "-t", f"{end - start:.3f}"])
+
+    def save_sound(self):
+        self.make(self.path.stem + ".mp3", ["-i", str(self.path), "-vn"])
+
+    def make(self, name, how):
+        def to(dst):
+            def do():
+                with tempfile.TemporaryDirectory(dir=self.win.app.temp()) as t:
+                    out = Path(t) / ("out" + (dst.suffix or Path(name).suffix))
+                    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *how, str(out)], capture_output=True)
+                    if r.returncode or not out.exists() or not out.stat().st_size:
+                        raise kit.Problem("That couldn't be saved. It may have no sound, or the ending of the name isn't known.")
+                    shutil.move(out, dst)
+                return dst
+            self.win.say("Saving…")
+            self.win.go(do, lambda p: self.win.done(f"Saved {shown(p.name)}", p))
+        self.win.ask_save(name, to)
 
     def key(self, name, ctrl):
-        s = self.video.get_media_stream()
-        if name == "space" and s:
-            s.set_playing(not s.get_playing())
+        if ctrl and name == "c":
+            self.copy() if self.copies and self.copies[0][1] == self.copy else super().copy()
+            return True
+        do = {"space": lambda: self.stream() and self.stream().set_playing(not self.stream().get_playing()), "left": lambda: self.jump(-5), "right": lambda: self.jump(5), "m": self.mute, "l": self.loop, "f": self.win.whole_screen}.get(name) if not ctrl else None
+        if do:
+            do()
             return True
 
     def close(self):
         self.video.set_file(None)
+
+
+# ── search ───────────────────────────────────────────────────────────────────
+class Finder(Gtk.Revealer):
+    """The search card: finds while you type, counts, steps through the hits and lists them with the words around."""
+
+    def __init__(self, win):
+        super().__init__(transition_type=Gtk.RevealerTransitionType.CROSSFADE, transition_duration=160, halign=Gtk.Align.END, valign=Gtk.Align.START, can_target=False)
+        self.win, self.hits, self.nth, self.run_no, self.timer, self.quiet = win, [], None, 0, 0, False
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, css_classes=["finder"], margin_top=10, margin_bottom=26, margin_start=24, margin_end=22, width_request=440)
+        top = Gtk.Box(spacing=2)
+        self.entry = Gtk.Entry(hexpand=True, placeholder_text="Search")
+        self.entry.connect("changed", lambda *_: self.quiet or self.soon(140))
+        self.entry.connect("activate", lambda *_: self.step(1))
+        self.count = Gtk.Label(css_classes=["count", "dim-label", "numeric"])
+        self.case = Gtk.ToggleButton(label="Aa", tooltip_text="Capital letters matter", css_classes=["flat", "case"], valign=Gtk.Align.CENTER)
+        self.case.connect("toggled", lambda *_: self.soon(1))
+        self.up, self.down = button("go-up-symbolic", "Previous (Shift+Enter)", lambda: self.step(-1), css=["flat"]), button("go-down-symbolic", "Next (Enter)", lambda: self.step(1), css=["flat"])
+        self.all = Gtk.ToggleButton(icon_name="view-list-symbolic", tooltip_text="Show every result", css_classes=["flat"], valign=Gtk.Align.CENTER)
+        self.all.connect("toggled", lambda *_: self.fill())
+        for w in (Gtk.Image(icon_name="system-search-symbolic", css_classes=["glass"]), self.entry, self.count, self.case, self.up, self.down, self.all, button("window-close-symbolic", "Close (Esc)", self.shut, css=["flat"])):
+            w.set_valign(Gtk.Align.CENTER)
+            top.append(w)
+        card.append(top)
+        self.new = Gtk.Entry(hexpand=True, placeholder_text="Replace with", css_classes=["line2"])
+        self.new.connect("activate", lambda *_: self.swap(False))
+        self.line2 = Gtk.Box(spacing=6, margin_top=6, margin_start=4, visible=False)
+        for w in (self.new, button(label="Replace", do=lambda: self.swap(False), css=["flat", "wide"]), button(label="All", tip="Replace every one", do=lambda: self.swap(True), css=["flat", "wide"])):
+            w.set_valign(Gtk.Align.CENTER)
+            self.line2.append(w)
+        card.append(self.line2)
+        self.list = Gtk.ListBox(css_classes=["results"], activate_on_single_click=True)
+        self.list.connect("row-activated", lambda _, r: self.show(r.get_index()))
+        self.sheet = Gtk.ScrolledWindow(child=self.list, max_content_height=330, propagate_natural_height=True, hscrollbar_policy=Gtk.PolicyType.NEVER, visible=False)
+        card.append(self.sheet)
+        self.set_child(card)
+        self.tell()
+
+    def open(self, swap=False):
+        v = self.win.view
+        if not v or not v.search:
+            return
+        self.line2.set_visible(isinstance(v, Editor) and not v.locked and (swap or self.line2.get_visible()))
+        self.set_can_target(True)
+        self.set_reveal_child(True)
+        if words_ := getattr(v, "marked_line", lambda: "")():
+            self.entry.set_text(words_)
+        self.entry.grab_focus()
+        self.entry.select_region(0, -1)
+        self.soon(1)
+
+    def shut(self, back=True):
+        if not self.get_reveal_child():
+            return
+        self.set_reveal_child(False)
+        self.set_can_target(False)
+        self.run_no += 1
+        self.hits, self.nth = [], None
+        if self.win.view:
+            self.win.view.unsearch()
+            if back:
+                self.win.to_view()
+
+    def toggle(self):
+        self.shut() if self.get_reveal_child() else self.open()
+
+    def soon(self, ms, stay=False):
+        if self.timer:
+            GLib.source_remove(self.timer)
+
+        def go():
+            self.timer = 0
+            self.look(stay)
+            return False
+        self.timer = GLib.timeout_add(ms, go)
+
+    def again(self):
+        """The file itself was changed: count anew, but leave the reader where they are."""
+        if self.get_reveal_child():
+            self.soon(250, True)
+
+    def look(self, stay=False):
+        v, text = self.win.view, self.entry.get_text()
+        if not v or not self.get_reveal_child():
+            return
+        self.run_no += 1
+        no = self.run_no
+        if not text.strip():
+            v.unsearch()
+            self.hits, self.nth = [], None
+            return self.tell()
+
+        def done(hits):
+            if no != self.run_no:
+                return
+            self.hits, self.nth = hits, None
+            if hits and not stay:
+                return self.show(v.first(), True)
+            self.tell()
+            self.fill()
+        v.search(text, self.case.get_active(), done)
+
+    def step(self, n):
+        if self.timer:                              # Enter right after typing
+            GLib.source_remove(self.timer)
+            self.timer = 0
+            return self.look()
+        if self.hits:
+            self.show((self.win.view.first() if self.nth is None else self.nth + n) % len(self.hits))
+
+    def show(self, k, fresh=False):
+        self.nth = k
+        self.win.view.goto(k)
+        self.tell()
+        if fresh:
+            self.fill()
+        elif self.all.get_active() and (r := self.list.get_row_at_index(k)):
+            self.list.select_row(r)
+
+    def tell(self):
+        n, typed = len(self.hits), bool(self.entry.get_text().strip())
+        many = f"{n:,}" + "+" * (n >= 2000)
+        self.count.set_label("" if not typed else "No results" if not n else f"{self.nth + 1:,} of {many}" if self.nth is not None else f"{many} found")
+        (self.count.add_css_class if typed and not n else self.count.remove_css_class)("none")
+        for w in (self.up, self.down, self.all):
+            w.set_sensitive(n > 0)
+        self.sheet.set_visible(self.all.get_active() and n > 0)
+
+    def fill(self):
+        self.tell()
+        self.list.remove_all()
+        if not self.all.get_active():
+            return
+        esc = GLib.markup_escape_text
+        for where, before, it, after in self.hits[:300]:
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            row.append(Gtk.Label(use_markup=True, label=f'<span alpha="75%">{esc(before)}</span><span weight="bold" foreground="{self.win.app.accent}">{esc(it)}</span><span alpha="75%">{esc(after)}</span>', xalign=0, ellipsize=Pango.EllipsizeMode.END, single_line_mode=True))
+            if where:
+                row.append(Gtk.Label(label=where, xalign=0, ellipsize=Pango.EllipsizeMode.END, css_classes=["place"]))
+            self.list.append(row)
+        if self.nth is not None and (r := self.list.get_row_at_index(self.nth)):
+            self.list.select_row(r)
+
+    def swap(self, everywhere):
+        v = self.win.view
+        n = v.swap(self.entry.get_text(), self.new.get_text(), self.case.get_active(), everywhere) if isinstance(v, Editor) else 0
+        if everywhere:
+            self.win.say(f"{n:,} replaced. Ctrl+Z brings them back." if n else "Nothing found")
+        else:
+            self.soon(1)
+
+    def key(self, name, focus, shift):
+        mine = focus and focus.is_ancestor(self)
+        if name == "escape":
+            self.shut()
+        elif mine and name in ("return", "kp_enter") and shift:
+            self.step(-1)
+        elif focus and focus.is_ancestor(self.entry) and name in ("up", "down"):
+            self.step(1 if name == "down" else -1)
+        else:
+            return False
+        return True
 
 
 # ── the window ───────────────────────────────────────────────────────────────
@@ -1035,18 +2097,24 @@ class Window(Adw.ApplicationWindow):
         self.bar.pack_end(self.more)
         self.spin = Adw.Spinner(visible=False)
         self.bar.pack_end(self.spin)
-        self.tools = Gtk.Box(spacing=6)
+        self.tools, self.side = Gtk.Box(spacing=6), Gtk.Box(spacing=6)
+        self.set_size_request(380, 300)
+        narrow = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 780px"))
+        narrow.add_setter(self.side, "visible", False)
+        self.add_breakpoint(narrow)
         self.bar.pack_end(self.tools)
-        self.search = Gtk.SearchEntry(hexpand=True, placeholder_text="Find")
-        self.searchbar = Gtk.SearchBar(child=Adw.Clamp(maximum_size=460, child=self.search), show_close_button=True)
-        self.searchbar.connect_entry(self.search)
-        self.search.connect("activate", lambda *_: self.look())
-        self.search.connect("next-match", lambda *_: self.look())
-        self.search.connect("previous-match", lambda *_: self.look(True))
+        self.magnifier = button("system-search-symbolic", "Search in this file (Ctrl+F)", lambda: self.finder.toggle())
+        self.finder = Finder(self)
         self.body = Adw.Bin()
-        self.toasts = Adw.ToastOverlay(child=self.body)
-        tv = Adw.ToolbarView(content=self.toasts)
-        tv.add_top_bar(self.bar), tv.add_top_bar(self.searchbar)
+        over = Gtk.Overlay(child=self.body)
+        over.add_overlay(self.finder)
+        self.toasts = Adw.ToastOverlay(child=over)
+        g = Gtk.GestureClick(button=3)
+        g.connect("pressed", self.right_click)
+        self.body.add_controller(g)
+        self.frame = tv = Adw.ToolbarView(content=self.toasts)
+        self.connect("notify::fullscreened", lambda *_: tv.set_reveal_top_bars(not self.is_fullscreen()))
+        tv.add_top_bar(self.bar)
         self.set_content(tv)
         k = Gtk.EventControllerKey()
         k.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -1072,12 +2140,102 @@ class Window(Adw.ApplicationWindow):
     def put(self, view):
         if self.view:
             self.view.close()
+        self.finder.shut(False)
         self.view = view
         while w := self.tools.get_first_child():
             self.tools.remove(w)
+        if view and view.copies:
+            first, *more = view.copies
+            name = Adw.ButtonContent(icon_name="edit-copy-symbolic", label="Copy")
+            b = Adw.SplitButton(child=name, tooltip_text=f"{first[0]} (Ctrl+C)", dropdown_tooltip="More to copy", menu_model=self.items("copy", more)) if more else Gtk.Button(child=name, tooltip_text=f"{first[0]} (Ctrl+C)")
+            b.connect("clicked", lambda *_: first[1]())
+            self.tools.append(b)
+        while w := self.side.get_first_child():
+            self.side.remove(w)
+        for t in view.side if view else ():
+            self.side.append(t)
+        self.tools.append(self.side)
         for t in view.tools if view else ():
             self.tools.append(t)
-        self.searchbar.set_search_mode(False)
+        if view and view.search:
+            if p := self.magnifier.get_parent():
+                p.remove(self.magnifier)
+            self.tools.prepend(self.magnifier)
+
+    # menus
+    def items(self, group, items):
+        """A menu of (words, what it does)."""
+        m, g = Gio.Menu(), Gio.SimpleActionGroup()
+        for i, (label, do) in enumerate(items):
+            a = Gio.SimpleAction.new(f"n{i}", None)
+            a.connect("activate", lambda *_a, do=do: do() and None)
+            g.add_action(a)
+            m.append(label, f"{group}.n{i}")
+        self.insert_action_group(group, g)
+        return m
+
+    def fill_more(self, view=None):
+        m = Gio.Menu()
+        if view and view.extras:
+            m.append_section(None, self.items("extra", view.extras))
+        m.append_section(None, self.others)
+        self.more.set_menu_model(m)
+
+    def popup(self, widget, x, y, items):
+        ok, q = widget.compute_point(self.body, Graphene.Point().init(x, y))
+        pop = Gtk.PopoverMenu.new_from_model(self.items("here", items))
+        pop.set_parent(self.body)
+        pop.set_has_arrow(False), pop.set_halign(Gtk.Align.START)
+        r = Gdk.Rectangle()
+        r.x, r.y, r.width, r.height = int(q.x), int(q.y), 1, 1
+        pop.set_pointing_to(r)
+        pop.connect("closed", lambda p: GLib.timeout_add(400, lambda: p.unparent() and False or False))
+        pop.popup()
+
+    def right_click(self, _g, _n, x, y):
+        v = self.view
+        if v and v.copies:
+            ok, q = self.body.compute_point(v.widget, Graphene.Point().init(x, y))
+            v.pointed(q.x, q.y)
+            self.popup(self.body, x, y, v.copies + v.extras)
+
+    def whole_screen(self):
+        self.unfullscreen() if self.is_fullscreen() else self.fullscreen()
+
+    # the clipboard
+    def clip(self, provider, told):
+        self.get_clipboard().set_content(provider)
+        self.say(told)
+
+    def copy_text(self, text, told="Copied"):
+        self.clip(Gdk.ContentProvider.new_union(self.plain(text)), told)
+
+    @staticmethod
+    def plain(text):
+        b = GLib.Bytes.new(text.encode("utf-8", "replace"))         # the toolkit's own text/plain spells é and • out as codes
+        return [Gdk.ContentProvider.new_for_bytes("text/plain;charset=utf-8", b), Gdk.ContentProvider.new_for_bytes("text/plain", b), Gdk.ContentProvider.new_for_value(text)]
+
+    def copy_rich(self, html, text, told):
+        """With its look for Word, mail and the like; plain for everything else."""
+        self.clip(Gdk.ContentProvider.new_union([Gdk.ContentProvider.new_for_bytes("text/html", GLib.Bytes.new(html.encode())), *self.plain(text)]), told)
+
+    def copy_picture(self, texture, told="Picture copied"):
+        self.clip(Gdk.ContentProvider.new_for_value(GObject.Value(Gdk.Texture, texture)), told)       # said to be a texture, or nobody is offered a png
+
+    def copy_file(self, path, told="File copied. Paste it into a folder or a chat."):
+        f = Gio.File.new_for_path(str(path))
+        self.clip(Gdk.ContentProvider.new_union([Gdk.ContentProvider.new_for_bytes("x-special/gnome-copied-files", GLib.Bytes.new(b"copy\n" + f.get_uri().encode())), Gdk.ContentProvider.new_for_value(Gdk.FileList.new_from_array([f]))]), told)
+
+    # work that takes a moment
+    def go(self, fn, done):
+        self.busy(True)
+        work(fn, lambda r: (self.busy(False), done(r)), lambda e: (self.busy(False), self.say(words(e))))
+
+    def write(self, dst, data):
+        self.go(lambda: kit.save_bytes(dst, data), lambda _: self.done(f"Saved {shown(dst.name)}", dst))
+
+    def ask_swap(self):
+        self.finder.open(True)
 
     def open(self, path, password=None):
         path = Path(os.path.abspath(path))
@@ -1099,7 +2257,8 @@ class Window(Adw.ApplicationWindow):
             m.append("Show in its folder", "win.folder")
             if kind != "archive":
                 m.append("Make a zip of it…", "win.zip")
-        self.more.set_menu_model(m)
+        self.others = m
+        self.fill_more()
         self.more.set_visible(True)
         if kind in ("old", "other"):
             self.busy(False)
@@ -1122,15 +2281,20 @@ class Window(Adw.ApplicationWindow):
             except Exception as e:                  # one odd file must not leave an empty window
                 return fail(e)
             self.put(v)
+            self.fill_more(v)
             self.body.set_child(v.widget)
             self.named(v.path, v.note)
-            (getattr(v, "grid", None) or getattr(v, "text", None) or v.widget).grab_focus()
+            self.to_view()
             if not self.inside:
                 Gtk.RecentManager.get_default().add_item(Gio.File.new_for_path(str(path)).get_uri())
         self.put(None)
         self.body.set_child(None)
         GLib.timeout_add(350, lambda: self.path == path and not self.body.get_child() and self.spin.get_visible() and self.body.set_child(Adw.Spinner(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, width_request=56, height_request=56)) or False)
         work(lambda: load(path, kind, password), done, fail)
+
+    def to_view(self):
+        if v := self.view:
+            (getattr(v, "grid", None) or getattr(v, "text", None) or v.widget).grab_focus()
 
     def message(self, icon, title, text, path=None):
         self.put(None)
@@ -1176,9 +2340,11 @@ class Window(Adw.ApplicationWindow):
         self.spin.set_visible(on)
 
     def say(self, text):
+        self.toasts.dismiss_all()
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=4))
 
     def done(self, text, path):
+        self.toasts.dismiss_all()
         t = Adw.Toast(title=GLib.markup_escape_text(text), button_label="Show", timeout=8)
         t.connect("button-clicked", lambda *_: self.show_folder(path))
         self.toasts.add_toast(t)
@@ -1265,22 +2431,33 @@ class Window(Adw.ApplicationWindow):
         subprocess.Popen(["soffice", str(self.path)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     # keys
-    def look(self, back=False):
-        t = self.search.get_text()
-        if t and self.view and self.view.find(t, back) is False:
-            self.say("Nothing found")
-
     def key(self, _c, val, _code, state):
-        name, ctrl = Gdk.keyval_name(val), bool(state & Gdk.ModifierType.CONTROL_MASK)
+        name, ctrl = (Gdk.keyval_name(val) or "").lower(), bool(state & Gdk.ModifierType.CONTROL_MASK)
+        f, finding = self.get_focus(), self.finder.get_reveal_child()
+        if finding and self.finder.key(name, f, bool(state & Gdk.ModifierType.SHIFT_MASK)):
+            return True
+        line = isinstance(f, Gtk.Text) or isinstance(f, Gtk.Label) and bool(chosen(f))
+        if line and name == "c" and isinstance(f, Gtk.Text) and not chosen(f):
+            line = False                            # nothing is marked in the search line: copy what the search found
+        if ctrl and line and name in ("a", "c", "x", "v", "z"):
+            return False                            # a line of text being typed, or words marked in a table, copy by themselves
         if ctrl and name == "o":
             self.ask_open()
         elif ctrl and name in ("w", "q"):
             self.close()
-        elif ctrl and name == "f" and self.view and type(self.view).find is not View.find:
-            self.searchbar.set_search_mode(True)
-            self.search.grab_focus()
-        elif self.view and not self.searchbar.get_search_mode() or self.view and ctrl:
-            typing = isinstance(self.get_focus(), Gtk.Text) or isinstance(self.view, Editor)
+        elif name == "f11" and self.view:
+            self.whole_screen()
+        elif ctrl and name in ("f", "h") and self.view and self.view.search:
+            self.finder.open(name == "h")
+        elif name == "escape":
+            if isinstance(f, Gtk.Text):
+                return False
+            if not (self.view and self.view.key(name, False)):
+                if not self.is_fullscreen():
+                    return False
+                self.unfullscreen()
+        elif self.view:
+            typing = isinstance(f, Gtk.Text) or isinstance(self.view, Editor)
             return bool(self.view.key(name, ctrl)) if ctrl or not typing else False
         else:
             return False
@@ -1328,14 +2505,21 @@ class App(Adw.Application):
         """No window left: tidy up, and stay ready for five minutes so the next file opens at once."""
         if self.get_windows() or self.rest:
             return
-        self.tidy()
+        if not self.holds_copy():
+            self.tidy()
         self.hold()
 
         def leave():
+            if self.holds_copy():                   # what was copied here can only be pasted while this runs
+                return True
+            self.tidy()
             self.rest = 0
             self.release()
             return False
         self.rest = GLib.timeout_add_seconds(300, leave)
+
+    def holds_copy(self):
+        return Gdk.Display.get_default().get_clipboard().is_local()
 
     def busy_again(self, *_):
         if self.rest:
