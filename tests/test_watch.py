@@ -146,6 +146,6 @@ def test_a_missing_file_is_said_before_a_model_can_make_something_up(ask):
 @needs_ffmpeg
 def test_a_video_never_goes_to_the_picture_maker(ask, clips, monkeypatch):
     got = []
-    monkeypatch.setattr(backend.maker, "wants", lambda text, images: got.append(images))
+    monkeypatch.setattr(backend.maker, "wants", lambda text, images, conversation="": got.append((images, conversation)))
     ask()[0]("make it slower", clips["silent"])
-    assert got == [[]]
+    assert got == [([], "")]              # nor is it taken for a wish about the picture made before

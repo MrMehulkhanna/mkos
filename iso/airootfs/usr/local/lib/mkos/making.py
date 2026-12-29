@@ -135,6 +135,9 @@ _ASK = re.compile(
     r"(?P<thing>picture|image|photo|photograph|drawing|painting|illustration|sketch|wallpaper|poster|logo|video|clip|animation|movie)\b"
     r"(?:\s+(?:of|showing|with|where|that shows|about|for|from|in which)\b|\s*[:,])?\s*(?P<what>.+)$", re.I | re.S)
 _DRAW = re.compile(r"^\s*(?:please )?(?:draw|paint|sketch)(?: me| us)?\s+(?P<what>.{3,})$", re.I | re.S)
+_ENDS = re.compile(
+    r"^\s*(?:(?:hey|hi|ok|okay|please|now)[,\s]+)*(?:(?:can|could|would|will) you |i (?:want|need) (?:you to |to )?)?(?:please )?(?:make|create|generate|draw|paint|render)(?: me| us)? "
+    r"(?:an? |some |the |one )?(?P<what>\w.{2,}?) (?P<thing>picture|image|photo|drawing|painting|illustration|wallpaper|video|clip|animation)$", re.I | re.S)
 _NOT = re.compile(r"\b(folder|file|files|called|named|list|note|playlist|player|viewer|smaller|bigger|full ?screen|brighter|darker|conclusions?|attention|my wallpaper)\b", re.I)
 
 
@@ -142,6 +145,8 @@ def wants(text: str) -> dict | None:
     """“Make a picture of a fox in the snow” → what to make, or None when it is about something else."""
     text = text.strip().rstrip(".!? ")
     m = _ASK.match(text)
+    if not m and (e := _ENDS.match(text)) and not _NOT.search(text) and not _OTHER.search(text):         # "make a cat in snow picture"
+        m = _ASK.match(f"make a {e['thing']} of {e['what']}")
     if not m:
         d = _DRAW.match(text)
         return {"kind": "picture", "prompt": d["what"].strip(), "shape": "wide", "seconds": 3} if d and not _NOT.search(text) and "conclusion" not in text else None
@@ -153,3 +158,39 @@ def wants(text: str) -> dict | None:
     sec = re.search(r"\d", m["sec"] or words)
     shape = next((s for s in ("tall", "square") if s in words), "tall" if thing == "poster" else "square" if thing == "logo" else "wide")
     return {"kind": kind, "prompt": (style + m["what"].strip())[:900], "shape": shape, "seconds": int(sec[0]) if sec else 3}
+
+
+# ── right after a picture or a clip ───────────────────────────────────────
+# "now make cat in snow", "a dog instead", "another one", "make it night", "animate it": these only make sense
+# together with what was just made, so they are asked for only then. Things of the PC are never meant as a picture.
+_LEAD = r"^\s*(?:(?:hey|hi|ok|okay|please|now|and|then|next|also|nice|great|cool|good|again)[,\s]+)*(?:(?:can|could|would|will) you |i (?:want|need) (?:you to |to )?)?(?:please |now )*"
+_AGAIN = re.compile(_LEAD + r"(?:(?:do|make|try|create|generate|give me|show me) )?(?:it )?(?:again|(?:another|one more|a different|a new)(?: (?:one|picture|image|photo|video|clip|version|try))?|once more|retry)$", re.I)
+_NEW = re.compile(_LEAD + r"(?:(?:make|create|generate|draw|paint|do|try|show me|give me|render|imagine)(?: me| us)? (?:one (?:of|with) |the same (?:but )?(?:with |of )?)?|(?:the )?same (?:but |thing )?(?:with|of|for) |(?:what|how) about |(?=\S.* instead$))(?P<what>\S.*)$", re.I | re.S)
+_CHANGE = re.compile(_LEAD + r"(?:(?:make|turn|give|let|colou?r|paint) (?:it|him|her|them|this|that|the \w+)\b|(?:add|remove|replace|change|erase) (?:an?|some|the|its|his|her|more|it|\w+s)\b|(?:animate|edit)\b)", re.I)
+_MOVING = re.compile(r"\b(animate|video|clip|move|moving|moves|walk|walking|run|running|fly|flying|dance|dancing)\b", re.I)
+_OTHER = re.compile(r"\b(folders?|director(?:y|ies)|files?|documents?|lists?|notes?|reminders?|alarms?|timers?|calls?|e-?mails?|messages?|letters?|poems?|stor(?:y|ies)|essays?|codes?|scripts?|programs?|functions?|"
+                    r"apps?|tables?|spreadsheets?|presentations?|slides|summar(?:y|ies)|passwords?|accounts?|calendars?|events?|appointments?|meetings?|backups?|space|volume|sound|brightness|screen|windows?|"
+                    r"wallpapers?|background picture|desktop|wi-?fi|bluetooth|internet|battery|night light|dark mode|settings?|downloads?|documents|usb|disk|sure|sense|money|search|website|tab|browser|music|song|playlist|"
+                    r"joke|recipe|question|sentence|text|word|translation|answer|shorter|longer|louder|quieter|on|off)\b", re.I)
+
+
+def follow(text: str, last: dict | None) -> dict | None:
+    """What to make when the message only makes sense after `last`, the picture or clip made just before (with its "path")."""
+    text = text.strip().rstrip(".!? ")
+    if not last or len(text) > 400:
+        return None
+    base = {k: last[k] for k in ("kind", "prompt", "shape", "seconds")}
+    if _AGAIN.match(text):
+        return {**base, "photo": last.get("photo", "")}
+    if _OTHER.search(text if not re.search(r"\b(?:on|off)\b", text) else re.sub(r"\b(?:on|off) (?=an?\b|the\b|its\b|his\b|her\b|top\b|\w+)", "", text)):
+        return None
+    if _CHANGE.match(text) and last.get("path"):
+        moving = bool(_MOVING.search(text))
+        photo = last["path"] if last["kind"] == "picture" else ""
+        if photo:
+            return {**base, "kind": "video" if moving else "picture", "prompt": text, "photo": photo}
+        return {**base, "prompt": f"{last['prompt']}, {text}", "photo": last.get("photo", "")}       # a clip can't be edited: made anew, with the wish added
+    if m := _NEW.match(text):
+        what = re.sub(r"\s+instead$", "", m["what"].strip(), flags=re.I)
+        return {**base, "prompt": what, "photo": ""} if len(what) > 2 and not re.match(r"(?:it|this|that|them|me|you|your|my)\b", what, re.I) else None
+    return None

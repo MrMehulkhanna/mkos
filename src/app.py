@@ -670,7 +670,7 @@ async def _pilot_stream(req: ChatRequest):
         yield _sse(str(e), "error")
     yield _sse({}, "done")
 
-async def _make_stream(job: dict, title: str):
+async def _make_stream(job: dict, title: str, conversation: str = ""):
     """A picture or a video, made here. The chat model leaves the graphics card meanwhile."""
     jid = activity.new_job("make", title, mode="LOCAL")
     yield _sse({"model": "", "mode": "LOCAL", "task": job["kind"], "reason": "made on this PC", "job": jid}, "meta")
@@ -686,6 +686,7 @@ async def _make_stream(job: dict, title: str):
                     yield _sse(f"· {said}\n")
                 elif kind == "file":
                     ok = True
+                    maker.remember(conversation, job, said)
                     home = str(pathlib.Path.home())
                     yield _sse({"path": said}, "file")
                     yield _sse(f"\nSaved in {said.replace(home, '~', 1)}")
@@ -717,8 +718,8 @@ async def ask(req: ChatRequest):
         return StreamingResponse(_command_stream(req.message), media_type="text/event-stream")
     if not req.images and (seen := await asyncio.to_thread(watch.named, req.message)):      # "what happens in party.mp4?"
         req.images = [seen]
-    if job := maker.wants(req.message, [p for p in req.images if not watch.is_video(p)]):
-        return StreamingResponse(_make_stream(job, req.message), media_type="text/event-stream")
+    if job := maker.wants(req.message, [p for p in req.images if not watch.is_video(p)], "" if req.images else req.conversation_id):
+        return StreamingResponse(_make_stream(job, req.message, req.conversation_id), media_type="text/event-stream")
     if not req.images and pc_audit.wants(req.message):
         return StreamingResponse(_audit_stream(req), media_type="text/event-stream")
     if not req.images and LOCAL and pilot.wants(req.message):

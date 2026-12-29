@@ -204,3 +204,42 @@ def test_a_crash_while_closing_loses_nothing_but_half_a_file_is_never_kept(tmp_p
     assert not make.whole(half, -11, said) and not make.whole(half, 0, said) and not make.whole(tmp_path / "none.png", 0, said)
     assert make.whole(clip, -6, "save result video to 'x'") and not make.whole(clip, -6, "Failed to save result video to 'x'")
     clip.write_bytes(clip.read_bytes()[:3000]); assert not make.whole(clip, 0, "save result video to 'x'")
+
+
+FOX = {"kind": "picture", "prompt": "a red fox in the snow", "shape": "wide", "seconds": 3, "path": "/x/fox.png"}
+
+
+@pytest.mark.parametrize("said,prompt,photo,kind", [
+    ("now make cat in snow", "cat in snow", "", "picture"), ("Now make a cat in the snow.", "a cat in the snow", "", "picture"), ("make a dog", "a dog", "", "picture"),
+    ("draw one with two foxes", "two foxes", "", "picture"), ("the same but with a wolf", "a wolf", "", "picture"), ("what about a bear?", "a bear", "", "picture"),
+    ("a white owl instead", "a white owl", "", "picture"), ("now make a cat on a roof", "a cat on a roof", "", "picture"), ("again", FOX["prompt"], "", "picture"),
+    ("another one", FOX["prompt"], "", "picture"), ("make it night", "make it night", FOX["path"], "picture"), ("add a red hat", "add a red hat", FOX["path"], "picture"),
+    ("now make the fox blue", "now make the fox blue", FOX["path"], "picture"), ("remove the tree", "remove the tree", FOX["path"], "picture"),
+    ("animate it", "animate it", FOX["path"], "video"), ("make it walk", "make it walk", FOX["path"], "video"),
+])
+def test_what_is_said_right_after_a_picture(mk, said, prompt, photo, kind):
+    got = mk.follow(said, FOX)
+    assert got and (got["prompt"], got["photo"], got["kind"]) == (prompt, photo, kind)
+    assert mk.follow(said, None) is None                                             # and only then
+
+
+@pytest.mark.parametrize("said", [
+    "make a folder called Trips", "make a note about milk", "add milk to the list", "turn it off", "turn off wifi", "make it louder", "change my wallpaper", "set it as wallpaper", "nice", "thank you",
+    "make a list of films", "make me a poem about snow", "make the screen brighter", "remove the file", "open firefox", "what is the weather", "where is it saved?", "give me a summary", "make sure it is saved",
+    "turn on bluetooth", "why is my PC slow right now?", "create a python script that sorts numbers", "add an event tomorrow", "change the volume to 40", "try to open the browser", "show me my files",
+])
+def test_the_pc_is_never_mistaken_for_a_picture(mk, said):
+    assert mk.follow(said, FOX) is None
+
+
+def test_the_other_word_order(mk):
+    assert mk.wants("make a cat in snow picture")["prompt"] == "cat in snow" and mk.wants("now make me a sunset video")["kind"] == "video"
+    assert mk.wants("make a folder for every picture") is None and mk.wants("create a list of every photo") is None
+
+
+def test_a_conversation_remembers_its_own_picture_only(tmp_path):
+    f = tmp_path / "fox.png"; f.write_bytes(b"x")
+    maker.remember("a", {k: v for k, v in FOX.items() if k != "path"}, str(f))
+    assert maker.wants("now make cat in snow", [], "a")["prompt"] == "cat in snow" and maker.wants("now make cat in snow", [], "b") is None
+    f.unlink()
+    assert maker.wants("make it night", [], "a") is None

@@ -10,6 +10,7 @@ import re
 import shutil
 import signal
 import sys
+import time
 
 from core import activity
 
@@ -29,14 +30,31 @@ _EDIT = re.compile(r"^\s*(?:please )?(make (?:it|this|the|him|her|them|me)\b|tur
 _MOVE = re.compile(r"\b(animate|video|clip|move|moving|moves)\b", re.I)
 
 
-def wants(text: str, images: list[str]) -> dict | None:
-    """What to make, or None. With a photo attached: what to change in it."""
+_last: dict[str, tuple[float, dict]] = {}                    # conversation → when, and what was made
+
+
+def remember(conversation: str, job: dict, path: str) -> None:
+    _last[conversation] = (time.time(), {**job, "path": path})
+    while len(_last) > 50:
+        _last.pop(next(iter(_last)))
+
+
+def before(conversation: str) -> dict | None:
+    """The picture or clip made in this conversation in the last 20 minutes, while its file is still there."""
+    at, job = _last.get(conversation, (0, None))
+    return job if job and time.time() - at < 1200 and os.path.isfile(job["path"]) else None
+
+
+def wants(text: str, images: list[str], conversation: str = "") -> dict | None:
+    """What to make, or None. With a photo attached: what to change in it. Right after a picture: "now make a cat"."""
     if not making:
         return None
     if job := making.wants(text):
         return {**job, "photo": images[0] if images else ""}
     if len(images) == 1 and _EDIT.match(text):
         return {"kind": "video" if _MOVE.search(text) else "picture", "prompt": text.strip(), "shape": "wide", "seconds": 3, "photo": images[0]}
+    if not images and conversation and hasattr(making, "follow"):
+        return making.follow(text, before(conversation))
     return None
 
 

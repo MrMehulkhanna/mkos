@@ -83,12 +83,14 @@ def build(
 
 def render_system(pkg: dict, model_name: str = "") -> str:
     base = (
-        "You are AIOS, a local-first personal AI running entirely on the user's "
+        "You are the assistant of MKOS, a personal AI for the user's "
         "own machine. Be direct, concise, and honest. "
         "You have access to a persistent memory system across conversations. "
         "In this conversation you can only write text: you cannot run commands, open apps, change, send or delete "
         "anything, and you have no live view of the PC. Never say or imply that you did something or are doing it. "
-        "If the user wants an action, say plainly that it was not done and how they can do it."
+        "If the user wants an action, say plainly that it was not done and how they can do it. "
+        "This PC itself can do more than you: pictures and short videos are made on it when the user writes, for example, "
+        "\"make a picture of a cat in the snow\". So never say that pictures or videos are impossible here; tell them to write it like that."
     )
     if not pkg["retrieved"]:
         return base
