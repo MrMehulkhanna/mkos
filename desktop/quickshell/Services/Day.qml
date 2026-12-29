@@ -71,10 +71,10 @@ Singleton {
     function carry() { busy = true; call("POST", "/api/plan/carry", null, r => { reply = r.reply; day = ""; show(r.view) }) }
     function set(what) { call("POST", "/api/plan/settings", what, () => refresh()) }
     function habit(id, what) { call("POST", "/api/plan/habit", Object.assign({ id: id, day: shownDay }, what), show) }
-    function eat(items) { call("POST", "/api/plan/food", { day: shownDay, items: items }, show) }
+    function eat(items, seen) { call("POST", "/api/plan/food", { day: shownDay, items: items, seen: !!seen }, show) }
     function junk(id, on) { call("POST", "/api/plan/food/" + id, { junk: on, day: shownDay }, show) }
     function total(kcal) { busy = true; call("POST", "/api/plan/total?day=" + shownDay, { name: "total", kcal: kcal }, r => { reply = r.reply; show(r.view) }) }
-    function forget() { call("POST", "/api/plan/draft/clear", null, () => refresh()) }
+    function correct(items) { call("POST", "/api/plan/draft", { items: items }, r => { view = Object.assign({}, view, { draft: r.draft }) }) }      // so “add it” means the corrected list
 
     // ── a photo of the meal ──
     // The file dialog and the screen selection open underneath a full-screen page: it steps aside while they run.

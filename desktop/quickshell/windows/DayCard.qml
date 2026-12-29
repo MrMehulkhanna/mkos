@@ -8,7 +8,7 @@ import "root:/components"
 // One small question under the bar: is it done, what did you eat. It leaves by itself.
 PanelWindow {
     id: win
-    readonly property bool shown: !!Day.question
+    readonly property bool shown: !!Day.question && Shell.overlay !== "day"      // it waits while the day is open, instead of lying over it
     property var q: ({ title: "", text: "", buttons: [] })
     Connections { target: Day; function onQuestionChanged() { if (Day.question) { win.q = Day.question; away.restart() } } }
     screen: Shell.activeScreen
@@ -19,7 +19,7 @@ PanelWindow {
     visible: shown || leaving.running
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.namespace: "quickshell"
-    onShownChanged: if (!shown) leaving.restart()
+    onShownChanged: { if (shown) away.restart(); else leaving.restart() }
     mask: Region { item: win.shown ? card : null }
     Timer { id: leaving; interval: Theme.normal + 40 }
     Timer { id: away; interval: 45000; running: win.shown && !over.hovered; onTriggered: Day.question = null }

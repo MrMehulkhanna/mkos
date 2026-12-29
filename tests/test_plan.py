@@ -228,11 +228,12 @@ def val(id, day): return next(h for h in plan.habits.view(day) if h["id"] == id)
 def test_a_day_book_from_before_calories_is_kept(tmp_path, monkeypatch):
     c = plan._c()
     c.execute("DROP TABLE plan_food")
-    c.execute("CREATE TABLE plan_food (id TEXT PRIMARY KEY, day TEXT, at INTEGER, name TEXT, amount TEXT, protein REAL, fibre REAL, kcal REAL, created_at REAL)")
+    c.execute("CREATE TABLE plan_food (id TEXT PRIMARY KEY, day TEXT, at INTEGER, name TEXT, amount TEXT, protein REAL NOT NULL, fibre REAL NOT NULL, kcal REAL, created_at REAL NOT NULL)")
     c.execute("INSERT INTO plan_food VALUES ('old',?,480,'roti','1 piece',4,5,155,1)", (DAY,)); c.commit()
     plan._ready.__dict__.clear()
     x = ate()["list"][0]
     assert x["name"] == "roti" and x["kcal"] == 155 and not x["junk"] and not x["est"]
+    say("i had 300 calories"); say("i ate a samosa"); assert ate()["kcal"] == 765
 
 
 def test_calories_by_number_and_by_total():
@@ -241,7 +242,8 @@ def test_calories_by_number_and_by_total():
     assert "800 more" in say("my total today is 1800 calories") and ate()["kcal"] == 1800
     say("i ate a samosa"); say("my total today is 1900 calories")
     assert ate()["kcal"] == 1900 and sum(x["name"] == plan.REST for x in ate()["list"]) == 1
-    assert "more than 500" in say("my total today is 500 calories") and all((x["kcal"] or 0) >= 0 for x in ate()["list"])
+    assert "more than 500" in say("my total today is 500 calories") and ate()["kcal"] == 1900       # a refused total changes nothing
+    assert all((x["kcal"] or 0) >= 0 for x in ate()["list"])
 
 
 def test_yesterday_goes_to_yesterday():
@@ -345,3 +347,61 @@ def test_the_evening_asks_for_habits_once():
     at = NOW.replace(hour=20, minute=10)
     q = plan.due(at); assert q and q["tab"] == "habits" and "Water" in q["text"]
     assert plan.due(at.replace(minute=20)) is None
+
+
+@pytest.mark.parametrize("words", ["i ate this", "I've eaten this", "i had this for lunch", "i had this", "my lunch", "how many calories in this?", "log this", "add this to my food", "we ate this today", "how much protein is in my plate"])
+def test_a_photo_of_a_meal(words): assert plan.ate_this(words)
+
+
+@pytest.mark.parametrize("words", ["i had this error, what does it mean?", "what is this", "make it night", "i had to restart, why?", "write protein powder ad copy for this", "count the people", "add this to my notes app how?", "track this package",
+                                   "what does this chart about calories say", "i had this problem", "i ate this, is it safe for my dog?", "note the numbers in this table"])
+def test_other_questions_about_a_picture(words): assert not plan.ate_this(words)
+
+
+def test_a_picture_without_food_goes_on_to_the_assistant(client, monkeypatch):
+    import app as a
+    asked = []
+    async def none(text, images=()): asked.append(text); return []
+    monkeypatch.setattr(a, "_food_model", none)
+    monkeypatch.setattr(a, "_pick", lambda *x, **k: ({"model": None, "reason": "the usual way"}, None))
+    for path in ("/api/ask", "/api/agent"):
+        asked.clear()
+        assert "I see" not in client.post(path, json={"message": "i ate this", "images": ["/tmp/x.jpg"]}).text and asked
+        asked.clear(); client.post(path, json={"message": "i had this error, what does it mean?", "images": ["/tmp/x.jpg"]}); assert not asked
+
+
+def test_a_corrected_photo_list_stays_corrected(client):
+    plan.draft({"items": plan.from_model(FOODS), "day": plan.view()["day"]})
+    one = [{**plan.draft()["items"][1], "kcal": 720, "amount": "about 360 g"}]
+    assert client.post("/api/plan/draft", json={"items": one}).json()["draft"]["items"][0]["kcal"] == 720
+    client.post("/api/plan/food", json={"items": [{"name": "Tea", "kcal": 40}]})        # something else, by hand
+    assert plan.draft()                                                                     # the photo still waits
+    client.post("/api/plan/say", json={"text": "add it"})
+    f = plan.view()["food"]; assert f["kcal"] == 760 and f["list"][1]["est"] and not plan.draft()
+    client.post("/api/plan/draft", json={"items": one}); assert not plan.draft()           # too late: nothing waits
+
+
+def test_yes_alone_is_only_for_the_page():
+    plan.draft({"items": plan.from_model(FOODS), "day": DAY})
+    assert plan.understand("yes", NOW) is None and plan.understand("save it", NOW) is None
+    assert plan.understand("yes", NOW, page=True)["do"] == "keep" == plan.understand("yes, add it", NOW)["do"]
+
+
+def test_habits_go_to_the_day_on_screen():
+    plan.act(plan.understand("2 glasses of water", NOW, day="2026-12-26", page=True), NOW)
+    assert val("water", "2026-12-26") == 2 and val("water", DAY) is None
+
+
+def test_the_number_for_exercise_is_the_number():
+    put("gym at 6am"); plan.change(plan.items(DAY, NOW)[0]["id"], NOW.replace(hour=9), done=True)
+    assert val("exercise", DAY) == 60
+    plan.habits.put("exercise", DAY, 90); assert val("exercise", DAY) == 90
+    plan.habits.put("exercise", DAY, add=10); assert val("exercise", DAY) == 100
+
+
+@pytest.mark.parametrize("text", ["a veg burger", "an aloo tikki burger", "a paneer sandwich", "a cheese sandwich"])
+def test_the_table_does_not_guess_about_meat(text): assert not plan.foods_in(text)[0]
+
+
+def test_burgers_with_meat():
+    assert [plan.foods_in(t)[0][0]["name"] for t in ("a burger", "a chicken burger", "a cheeseburger")] == ["burger", "chicken sandwich", "cheeseburger"]

@@ -36,7 +36,8 @@ def week_of(day: str) -> list[str]:
 
 def sport_minutes(day: str) -> int:
     """From the plan: what was ticked off there."""
-    return sum(r["mins"] for r in _c().execute("SELECT title, mins FROM plan_items WHERE day=? AND gone=0 AND done_at IS NOT NULL", (day,)).fetchall() if SPORT.search(r["title"]))
+    from core import plan                           # it owns the tasks, and makes their table on a new PC
+    return sum(r["mins"] for r in plan._c().execute("SELECT title, mins FROM plan_items WHERE day=? AND gone=0 AND done_at IS NOT NULL", (day,)).fetchall() if SPORT.search(r["title"]))
 
 
 def value(h: dict, day: str) -> float | None:

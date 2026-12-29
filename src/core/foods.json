@@ -1126,10 +1126,7 @@
 {
 "name": "burger",
 "aka": [
-"hamburger",
-"veg burger",
-"chicken burger",
-"aloo tikki burger"
+"hamburger"
 ],
 "protein": 16.5,
 "fibre": 1.7,
@@ -1137,7 +1134,23 @@
 "one": 150,
 "cup": null,
 "unit": "piece",
-"junk": true
+"junk": true,
+"not": [
+"veg",
+"veggie",
+"vegetable",
+"aloo",
+"tikki",
+"paneer",
+"cheese",
+"egg",
+"mushroom",
+"soya",
+"fish",
+"peanut",
+"jam",
+"grilled"
+]
 },
 {
 "name": "cheeseburger",
@@ -1150,7 +1163,22 @@
 "one": 150,
 "cup": null,
 "unit": "piece",
-"junk": true
+"junk": true,
+"not": [
+"veg",
+"veggie",
+"vegetable",
+"aloo",
+"tikki",
+"paneer",
+"egg",
+"mushroom",
+"soya",
+"fish",
+"peanut",
+"jam",
+"grilled"
+]
 },
 {
 "name": "fries",
@@ -1237,11 +1265,29 @@
 "kcal": 213,
 "one": 150,
 "cup": null,
-"unit": "piece"
+"unit": "piece",
+"not": [
+"veg",
+"veggie",
+"vegetable",
+"aloo",
+"tikki",
+"paneer",
+"cheese",
+"egg",
+"mushroom",
+"soya",
+"fish",
+"peanut",
+"jam",
+"grilled"
+]
 },
 {
 "name": "chicken sandwich",
-"aka": [],
+"aka": [
+"chicken burger"
+],
 "protein": 10.9,
 "fibre": 1.4,
 "kcal": 276,
@@ -1269,9 +1315,9 @@
 "milk chocolate",
 "dairy milk"
 ],
-"protein": 7.65,
-"fibre": 3.4,
-"kcal": 535,
+"protein": 3.9,
+"fibre": 5.5,
+"kcal": 507,
 "one": 40,
 "cup": null,
 "unit": "bar",

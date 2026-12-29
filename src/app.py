@@ -324,6 +324,7 @@ class Meal(BaseModel):
 class Meals(BaseModel):
     day: str = ""
     items: list[Meal] = Field(max_length=30)
+    seen: bool = False                              # the list from a photo, so nothing waits any more
 
 class Photo(BaseModel):
     images: list[str] = Field(min_length=1, max_length=4)
@@ -397,6 +398,9 @@ async def _plan_photo(images: list[str], text: str, day: str) -> str:
     if not found:
         plan.draft(clear=True)
         return "I see no food in this picture. Write what it was, for example “I ate 2 rotis and dal”."
+    return _wait_for_yes(found, day)
+
+def _wait_for_yes(found: list[dict], day: str) -> str:
     plan.draft({"items": found, "day": day or datetime.date.today().isoformat()})
     return "I see:\n" + plan.draft_text(found) + "\nAmounts in a photo are a guess. Say “add it” to count it, or write what is different."
 
@@ -412,9 +416,9 @@ async def _plan_do(u: dict) -> str:
         now = datetime.datetime.now()
         drafts = plan.read(u["text"], now, u["day"])
         if plan.is_prose(u["text"], drafts) and LOCAL and any(m["available"] for m in list_models()):
-            jid = activity.new_job("plan", "reading your day", model=_task_model(), mode="LOCAL")
+            jid = activity.new_job("plan", "reading your day", model=_plan_model(), mode="LOCAL")
             try:
-                req = GReq(system=plan.SYSTEM, messages=[{"role": "user", "content": u["text"]}], model=_task_model(), max_tokens=1200, temperature=0.1, schema=plan.SCHEMA)
+                req = GReq(system=plan.SYSTEM, messages=[{"role": "user", "content": u["text"]}], model=_plan_model(), max_tokens=1200, temperature=0.1, schema=plan.SCHEMA)
                 out = "".join([t async for t in activity.guard(jid, LOCAL.run(req))])
                 drafts = plan.checked(u["text"], json.loads(re.sub(r"<think>.*?</think>", "", out, flags=re.S)), now, u["day"]) or drafts
                 activity.end_job(jid)
@@ -478,7 +482,7 @@ def plan_uneat(id: str, day: str = ""):
 def plan_food(m: Meals):
     """From the small form, or the list seen in a photo after the user has looked at it."""
     plan.eat([{**x.model_dump(), "amount": x.amount or "your number", "junk": plan.is_junk(x.name) if x.junk is None else x.junk} for x in m.items], _date(m.day))
-    plan.draft(clear=True)
+    if m.seen: plan.draft(clear=True)
     return plan.view(_date(m.day))
 
 class Mark(BaseModel):
@@ -496,10 +500,11 @@ async def plan_photo(p: Photo):
     reply = await _plan_photo(p.images, p.text.strip(), _date(p.day))
     return {"reply": reply, "view": plan.view(_date(p.day))}
 
-@app.post("/api/plan/draft/clear")
-def plan_draft_clear():
-    plan.draft(clear=True)
-    return plan.view()
+@app.post("/api/plan/draft")
+def plan_draft(m: Meals):
+    """The list from the photo, as the user corrected it. Empty: not this."""
+    plan.correct([x.model_dump() for x in m.items])
+    return {"draft": plan.draft()}
 
 @app.post("/api/plan/total")
 def plan_total(m: Meal, day: str = ""):
@@ -852,6 +857,8 @@ async def chat(req: ChatRequest):
 async def agent_endpoint(req: ChatRequest):
     if not req.images and (u := plan.understand(req.message)):
         return StreamingResponse(_plan_stream(u), media_type="text/event-stream")
+    if meal := await _meal_in(req):
+        return meal
     r, adapter = _pick(req.model, req.message, req.images)
     if not adapter or not r["model"]:
         return StreamingResponse(_err_stream(f"No usable model ({r.get('reason', 'none')})."), media_type="text/event-stream")
@@ -886,13 +893,21 @@ async def _plan_stream(u: dict):
         yield _sse(str(e), "error")
     yield _sse({}, "done")
 
-async def _photo_stream(req: ChatRequest):
-    yield _sse({"model": _plan_model(True) or "", "mode": "LOCAL", "task": "plan", "reason": "your food, on this PC"}, "meta")
+async def _meal_in(req) -> StreamingResponse | None:
+    """“I ate this”, with a photo. When there is no food in it, or nothing here can look, the assistant answers as always."""
+    if not req.images or getattr(req, "make", None) or not plan.ate_this(req.message) or any(watch.is_video(p) for p in req.images):
+        return None
     try:
-        yield _sse(await _plan_photo(req.images[:4], req.message[:300], ""))
-    except Exception as e:
-        yield _sse(str(e), "error")
-    yield _sse({}, "done")
+        found = await _food_model(req.message[:300], req.images[:4])
+    except Exception:
+        return None
+    if not found:
+        return None
+    async def told():
+        yield _sse({"model": _plan_model(True) or "", "mode": "LOCAL", "task": "plan", "reason": "your food, on this PC"}, "meta")
+        yield _sse(_wait_for_yes(found, ""))
+        yield _sse({}, "done")
+    return StreamingResponse(told(), media_type="text/event-stream")
 
 async def _action_stream(req: ChatRequest):
     model = _local_model()
@@ -1028,8 +1043,8 @@ async def ask(req: ChatRequest):
         return StreamingResponse(_command_stream(req.message), media_type="text/event-stream")
     if not req.images and not req.make and (u := plan.understand(req.message)):        # before “move …” and “make …” mean something else
         return StreamingResponse(_plan_stream(u), media_type="text/event-stream")
-    if req.images and not req.make and not any(watch.is_video(p) for p in req.images) and plan.ATE_THIS.search(req.message):      # a photo of your lunch
-        return StreamingResponse(_photo_stream(req), media_type="text/event-stream")
+    if meal := await _meal_in(req):                 # a photo of your lunch
+        return meal
     if not req.images and (seen := await asyncio.to_thread(watch.named, req.message)):      # "what happens in party.mp4?"
         req.images = [seen]
     if req.make in ("picture", "video") and req.message.strip() and maker.making:

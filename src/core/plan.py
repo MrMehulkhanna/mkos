@@ -509,6 +509,7 @@ def _find_food(text: str, sure: bool = False) -> dict | None:
     for f in mine + foods():
         for n in [f["name"], *f["aka"]]:
             for m in re.finditer(r"\b" + re.escape(n.lower()) + r"(?:s|es)?\b", low):
+                if f.get("not") and set(low[:m.start()].split()[-2:]) & set(f["not"]): continue       # a veg burger is not a hamburger
                 if best is None or (m.end(), len(n)) > best[0]: best = ((m.end(), len(n)), f)
     if best and sure and set(low[best[0][0]:].split()) - _AFTER: return None
     return best[1] if best else None
@@ -608,9 +609,9 @@ REST = "Rest of the day"
 
 def total(kcal: int, day: str, now: dt.datetime | None = None) -> str:
     """The user knows the sum of the day: what the list does not show becomes one line. Said again, it is worked out again."""
-    _c().execute("DELETE FROM plan_food WHERE day=? AND name=?", (day, REST)); _c().commit()
-    listed = eaten(day)["kcal"]
+    listed = round(sum(x["kcal"] or 0 for x in eaten(day)["list"] if x["name"] != REST))
     if kcal < listed: return f"The food on the list already has {listed} kcal, more than {kcal}. Take off what is wrong there, then say it again."
+    _c().execute("DELETE FROM plan_food WHERE day=? AND name=?", (day, REST)); _c().commit()
     if kcal > listed: eat([{"name": REST, "amount": "to reach your total", "protein": None, "fibre": None, "kcal": kcal - listed}], day, now)
     return f"{kcal} kcal for the day" + (f": {listed} from the list and {kcal - listed} more." if listed and kcal > listed else ".")
 
@@ -660,11 +661,29 @@ def draft(new: dict | None = None, clear: bool = False) -> dict | None:
     return d if d and d.get("items") and time.time() - d["at"] < 1800 else None
 
 
+def correct(items_: list[dict]) -> None:
+    """What the user changed in the list from the photo. Only while it still waits."""
+    if d := draft(): db.kv_set("plan_draft", {**d, "items": items_}) if items_ else draft(clear=True)
+
+
 def draft_text(items_: list[dict]) -> str:
     return "\n".join(f"{x['name']} ({x['amount']}): " + _nums(x) + (", estimated" if x["est"] else "") for x in items_)
 
 
-ATE_THIS = re.compile(r"\b(?:i|we) (?:just |have |'ve )*(?:ate|had|eaten|drank)\b|\b(?:log|track|count|add|note)\b.*\b(?:food|meal|breakfast|lunch|dinner|snack|calories|protein)\b|^(?:log|track|count) (?:this|it)[.! ]*$|\b(?:calories|protein|fib(?:re|er)|kcal)\b|^(?:my )?(?:food|meal|breakfast|lunch|dinner|snack)[.! ]*$", re.I)
+_MEAL = r"(?:food|meal|breakfast|lunch|dinner|snack|plate|thali|tiffin)"
+_ATE_THIS = re.compile(r"\b(?:i|we)(?:'ve| have)? (?:just |also |only )*(?:ate|eaten|drank)\b"
+                       r"|^(?:i|we)(?:'ve| have)? (?:just |also )*had (?:this|these|that|it)(?: (?:for|at|as|in) (?:my |the )?(?:breakfast|lunch|dinner|snack|morning|evening|afternoon|work|home))?(?: (?:today|now|just now))*[.! ]*$"
+                       rf"|\bhad (?:this |it )?(?:for )?(?:my )?{_MEAL}\b"
+                       rf"|^(?:please )?(?:log|track|count|add|note)\b.{{0,30}}\b(?:{_MEAL[3:-1]}|calories|protein)\b|^(?:please )?(?:log|track|count) (?:this|it)[.! ]*$"
+                       rf"|\b(?:how (?:much|many)|estimate|count|what(?:'s| is| are) the) (?:the )?(?:\w+ )?(?:calories|kcal|protein|fib(?:re|er))\b.*\b(?:this|these|here|my|{_MEAL[3:-1]})\b"
+                       rf"|^(?:my |this is my |here is my )?{_MEAL}[.! ]*$", re.I)
+
+
+def ate_this(words: str) -> bool:
+    """Said with a photo: is it about the meal in it? Any other question about a picture belongs to the assistant."""
+    m = _ATE_THIS.search(words.strip())
+    return bool(m) and ("?" not in words or bool(re.search(r"\bhow (?:much|many)\b|\bcalories\b|\bprotein\b", words, re.I)))
+
 
 
 def learn(name: str, protein: float, fibre: float, kcal: float | None):
@@ -753,13 +772,13 @@ def understand(text: str, now: dt.datetime | None = None, day: str = "", page: b
         if not rest.strip() or re.search(r"\b(i|my|today|left|so far)\b", rest, re.I): return {"do": "food?"}
         return None
     back = (now.date() - dt.timedelta(1)).isoformat() if re.search(r"\byesterday\b|\blast night\b", t, re.I) else here
-    if re.match(r"^(?:yes,? )?(?:please )?(?:add|save|log|count) (?:it|them|that|these|this|all)(?: all)?(?: (?:to|in|for) (?:my )?(?:day|food|today|plan))?[.! ]*$|^yes[.! ]*$", t, re.I) and draft(): return {"do": "keep"}
+    if re.match(r"^(?:yes,? )?(?:please )?add (?:it|them|that|these|this|all)(?: all)?(?: (?:to|in|for) (?:my )?(?:day|food|today|plan))?[.! ]*$" + (r"|^yes[.! ]*$|^(?:yes,? )?(?:save|log|count) (?:it|them|that|these|this|all)[.! ]*$" if page else ""), t, re.I) and draft(): return {"do": "keep"}
     if (m := _TOTAL.match(t)) and (page or re.search(r"\bmy\b|\bi\b|today|yesterday|cal", t, re.I)):
         return {"do": "total", "kcal": int((m[1] or m[2] or m[3]).replace(",", "")), "day": back}
     if m := _JUNKQ.match(t): return {"do": "junk?", "week": "week" in (m["w"] or m["v"] or "")}
     if (m := _JUNKSET.match(t)) and (n := (m["t"] or m["u"]).strip().lower()) and (_find_food(n) or any(n in x["name"].lower() for x in eaten(here)["list"])):
         return {"do": "junkset", "name": n, "on": not (m["n"] or m["m"] or m["o"])}
-    if (h := habits.understand(t, _late, page)): return h
+    if (h := habits.understand(t, _late, page)): return {**h, "day": here}
     if (m := _ENTRY.match(t)) and "?" not in t and len(t) < 160:
         name, verb = re.sub(r"^(?:a|an|some|my|of)\b\s*", "", m["a"].strip(" .,:"), flags=re.I), bool(re.match(r"^(?:please )?(?:i(?:'ve| have)? (?:just |also )*(?:ate|had|eaten|drank)\b|add|log|track|\+)", t, re.I))
         f = _facts(t[m.end("a"):])

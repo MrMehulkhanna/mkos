@@ -21,8 +21,10 @@ Flickable {
         const x = seen[i]; if (!x.grams || !grams || grams === x.grams) return
         const k = grams / x.grams, all = seen.slice()
         all[i] = Object.assign({}, x, { grams: grams, protein: x.protein * k, fibre: x.fibre * k, kcal: x.kcal * k, amount: "about " + grams + " g" })
-        seen = all
+        fix(all)
     }
+    function plain(all) { return all.map(x => ({ name: x.name, amount: x.amount, protein: x.protein, fibre: x.fibre, kcal: x.kcal, junk: x.junk, est: x.est })) }
+    function fix(all) { seen = all; Day.correct(plain(all)) }
 
     Column {
         id: col
@@ -61,13 +63,13 @@ Flickable {
                         Label { id: gramWord; anchors { right: nums.left; rightMargin: 12; verticalCenter: parent.verticalCenter } text: "g" }
                         Label { id: nums; anchors { right: off.left; rightMargin: 6; verticalCenter: parent.verticalCenter } width: 170; horizontalAlignment: Text.AlignRight; font.features: { "tnum": 1 }
                             text: Math.round(guess.modelData.protein) + " g protein · " + Math.round(guess.modelData.kcal) + " kcal" }
-                        IconButton { id: off; anchors { right: parent.right; verticalCenter: parent.verticalCenter } icon: "x"; iconSize: 10; implicitWidth: 24; implicitHeight: 24; onClicked: { const a = page.seen.slice(); a.splice(guess.index, 1); page.seen = a; if (!a.length) Day.forget() } }
+                        IconButton { id: off; anchors { right: parent.right; verticalCenter: parent.verticalCenter } icon: "x"; iconSize: 10; implicitWidth: 24; implicitHeight: 24; onClicked: { const a = page.seen.slice(); a.splice(guess.index, 1); page.fix(a) } }
                     }
                 }
                 Row {
                     topPadding: 6; spacing: 6
-                    Pill { icon: "check"; label: Day.isToday ? "Add to today" : "Add to this day"; active: true; onClicked: { forceActiveFocus(); Day.eat(page.seen.map(x => ({ name: x.name, amount: x.amount, protein: x.protein, fibre: x.fibre, kcal: x.kcal, junk: x.junk, est: x.est }))) } }
-                    Pill { label: "Not this"; onClicked: Day.forget() }
+                    Pill { icon: "check"; label: Day.isToday ? "Add to today" : "Add to this day"; active: true; onClicked: { forceActiveFocus(); Day.eat(page.plain(page.seen), true) } }
+                    Pill { label: "Not this"; onClicked: page.fix([]) }
                 }
             }
         }
