@@ -317,10 +317,10 @@ def test_unknown_food_is_estimated_and_marked(client, monkeypatch):
 
 def test_pictures_are_checked_and_made_small(tmp_path):
     import app as a, base64, subprocess
-    with pytest.raises(ValueError): a._small_picture("/etc/passwd")
     with pytest.raises(ValueError): a._small_picture("https://example.com/a.jpg")
-    p = tmp_path / "big.png"
     if subprocess.run(["sh", "-c", "command -v ffmpeg"], capture_output=True).returncode: pytest.skip("no ffmpeg")
+    with pytest.raises(ValueError): a._small_picture("/etc/passwd")
+    p = tmp_path / "big.png"
     subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=3000x2000", "-frames:v", "1", str(p)], check=True)
     for src in (str(p), "data:image/png;base64," + base64.b64encode(p.read_bytes()).decode()):
         out = a._small_picture(src)
