@@ -107,7 +107,7 @@ OverlayWindow {
                         Text {
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                             text: Updates.checking ? "Looking for updates…"
-                                : (Updates.upToDate ? "Up to date" : (Updates.incomingCommits.length + (Updates.incomingCommits.length === 1 ? " change is ready" : " changes are ready")))
+                                : (Updates.upToDate ? "Up to date" : !Updates.incomingCommits.length ? "A new version is ready" : (Updates.incomingCommits.length + (Updates.incomingCommits.length === 1 ? " change is ready" : " changes are ready")))
                             color: Updates.upToDate ? Theme.green : Theme.accent
                             font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
                         }

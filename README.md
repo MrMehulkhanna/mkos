@@ -77,6 +77,7 @@ panel. Each fix became part of the system.
 | **Control Center** | `Super+O`: Wi-Fi, Bluetooth, sound, brightness, night light, power profile, focus modes, media. |
 | **Widget board** | `Super+B`: a calm, glanceable board. Click a day in the calendar and its plan opens. |
 | **Your day** | Say or type "study 2 hours, gym at 6, important: finish the report" and it becomes a timetable: what matters most first, routines every day, and what is left over moves on. It asks how it went, out loud if you like, and one click fixes a day that went wrong. `Super+Y` or a click on the date opens it. All of it stays on your PC. |
+| **Several days, and your evening** | "Gym on Monday, Wednesday and Friday at 6", "study for the next 5 days", "run 3 times this week": it picks the days and names them. Tell it when you sleep: two hours before, it asks how the day went, and one hour before, it reminds you. One answer does it all: "finished the report, 6 glasses of water, bed at 11:30, the rest tomorrow". |
 | **Food and habits** | "I ate 2 rotis and dal", or a photo of the plate: a model on this PC lists what it sees, you correct the weights, and it counts only after your yes. Protein, fibre, calories, junk food today and this week. Exercise, water, sleep and whatever you want to track, as yes or no or a number, with the whole week in one table. What a model estimated is marked. |
 | **Open any file** | MKOS Opener, one small app for ZIP and other archives, pictures, PDF, Word, Excel, slides, text, video and sound. Copy anything you see: part of a picture, the words in a picture or a scan, a frame of a video, text with its look. Change cells in an Excel file and the totals follow. |
 | **Wallpapers** | 47 pictures, 30 of them our own 3D scenes, and 18 that move. Live ones pause on battery. All 30 scenes are free to download in the [gallery](https://mrmehulkhanna.github.io/mkos/wallpapers/). |
@@ -160,7 +161,7 @@ off. The live desktop starts on its own, so you can try everything before touchi
 Choose **btrfs** (a bootable snapshot before every update) or **ext4**. Full details:
 **[installation guide](docs/INSTALLATION.md)**.
 
-**Updating:** Settings › Update, or `mkos-update`. It shows what is coming, keeps your own settings,
+**Updating:** a notification tells you when a new version is out. Then Settings › Update, or `mkos-update`. It shows what is coming, keeps your own settings,
 and offers a one-click restart only when one is needed.
 
 <a id="shortcuts"></a>

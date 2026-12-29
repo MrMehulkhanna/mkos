@@ -4,7 +4,8 @@
 # Started without root — by an older update window, or by hand — it used to
 # carry on anyway, and every step that writes to the system quietly failed.
 # If sudo allows this command without a password, take it.
-if [ "$(id -u)" -ne 0 ] && sudo -n -l "$(readlink -f "$0")" >/dev/null 2>&1; then
+# The small look for a new version (--check-new) only reads and needs none.
+if [ "${1:-}" != "--check-new" ] && [ "$(id -u)" -ne 0 ] && sudo -n -l "$(readlink -f "$0")" >/dev/null 2>&1; then
     exec sudo -n "$(readlink -f "$0")" "$@"
 fi
 if [ "${1:-}" = "--dismiss-restart" ]; then
@@ -63,7 +64,7 @@ as_root() { if [ "$EUID" -eq 0 ]; then "$@"; else sudo "$@"; fi; }
 # Kept, the service started below would wait for a lock its own parent holds.
 exec 9>&-
 SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
-case "${1:-}" in --check|--check-json|-n|--dismiss-restart) MKOS_UPDATE_DETACHED=inline ;; esac
+case "${1:-}" in --check|--check-json|--check-new|-n|--dismiss-restart) MKOS_UPDATE_DETACHED=inline ;; esac
 if [ "$EUID" -eq 0 ] && [ -z "${MKOS_UPDATE_DETACHED:-}" ] && [ -d /run/systemd/system ] \
    && command -v systemd-run >/dev/null 2>&1 && command -v systemd-inhibit >/dev/null 2>&1 \
    && grep -q "MKOS rolling updater" "$SELF" 2>/dev/null; then
@@ -108,7 +109,7 @@ fi
 # started in that moment was refused. Their check may still be running here,
 # so wait a while before concluding that a real update holds the lock.
 case "${1:-}" in
-    --check|--check-json|-n) ;;
+    --check|--check-json|--check-new|-n) ;;
     *)
         if exec 9>"$MKOS_UPDATE_LOCK" 2>/dev/null && command -v flock >/dev/null 2>&1 && ! flock -n 9; then
             info "Waiting for another update or update check to finish…"
@@ -182,6 +183,11 @@ try:
         pacman_count = len([l for l in pout.split('\n') if l.strip()])
 except Exception:
     pass
+if not cur_hash:                    # the checkout is root's: what the last update wrote down, against GitHub
+    try: cur_hash = open('/usr/local/share/aios/version').read().strip()[:7]
+    except OSError: pass
+    try: latest_hash = subprocess.check_output(['git', 'ls-remote', os.environ.get('MKOS_UPDATE_REPO') or 'https://github.com/MrMehulkhanna/mkos.git', 'refs/heads/main'], stderr=subprocess.DEVNULL, text=True, timeout=15)[:7]
+    except Exception: pass
 up_to_date = (len(incoming) == 0 and (cur_hash == latest_hash or not latest_hash))
 print(json.dumps({
     'current': cur_hash,
@@ -191,6 +197,33 @@ print(json.dumps({
     'pacman_count': pacman_count
 }))
 " "${r:-}"
+    exit 0
+fi
+
+MKOS_VERSION="${MKOS_VERSION:-/usr/local/share/aios/version}"
+# Is there a newer MKOS? One word for the desktop's notice, and the version it
+# is about. It only asks GitHub which version is the newest and writes nothing,
+# so it needs no rights at all and costs a few kilobytes.
+#   new <version> · current · offline · live
+if [ "${1:-}" = "--check-new" ]; then
+    [ -d /run/archiso ] && { echo live; exit 0; }
+    r=$(find_repo)
+    git_r() { git -c safe.directory='*' -C "$r" "$@" 2>/dev/null; }
+    url="${MKOS_UPDATE_REPO:-https://github.com/MrMehulkhanna/mkos.git}"
+    latest=$(GIT_TERMINAL_PROMPT=0 timeout 20 git ls-remote "$url" refs/heads/main 2>/dev/null | cut -f1)
+    [[ "$latest" =~ ^[0-9a-f]{40}$ ]] || { echo offline; exit 0; }
+    # An installed PC may keep the checkout in root's home, out of reach here: the
+    # last update wrote down which version it put in place.
+    have=$(cat "$MKOS_VERSION" 2>/dev/null || true)
+    [ -n "$r" ] && [ -e "$r/.mkos-dev" ] && have=""
+    # ours, or already part of ours (a developer's PC can be ahead)
+    if [ -n "$have" ] && [ "$have" = "$latest" ]; then
+        echo current
+    elif [ -z "$have" ] && [ -n "$r" ] && { [ "$(git_r rev-parse HEAD)" = "$latest" ] || git_r merge-base --is-ancestor "$latest" HEAD; }; then
+        echo current
+    else
+        echo "new $latest"
+    fi
     exit 0
 fi
 
@@ -1145,6 +1178,12 @@ fi
 if command -v mkos-restart-shell >/dev/null 2>&1; then
     mkos-restart-shell &
     success "Quickshell restarted with all new components"
+fi
+
+# what is installed now, for the notice about the next version
+ver=$(git -c safe.directory='*' -C "$SRC_REPO" rev-parse HEAD 2>/dev/null || true)
+if [ -n "$ver" ] && as_root mkdir -p /usr/local/share/aios; then
+    echo "$ver" | as_root tee /usr/local/share/aios/version >/dev/null && as_root chmod 644 /usr/local/share/aios/version || true
 fi
 
 echo -e "\n\033[1;32m====================================================\033[0m"

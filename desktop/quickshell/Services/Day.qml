@@ -116,11 +116,16 @@ Singleton {
         question = q
         if (q.speak) call("POST", "/api/plan/speak", { text: q.say }, null)
     }
+    // answered on the card itself: the reply takes its place for a moment
+    function quick(q, text) { call("POST", "/api/plan/say", { text: text, asking: q.key }, r => { question = { key: "", title: r.reply, text: "", buttons: [], brief: true }; show(r.view) }) }
     function answer(how) {
         const q = question; question = null
         if (!q) return
         if (how === "done") call("POST", "/api/plan/say", { text: "yes", asking: q.key }, r => show(r.view))
         else if (how === "later") call("POST", "/api/plan/say", { text: "not yet", asking: q.key }, r => show(r.view))
+        else if (how === "defer") quick(q, "move the rest to tomorrow")
+        else if (how === "bedok") quick(q, "yes")
+        else if (how === "bedlate") quick(q, "30 minutes later")
         else if (how === "answer") open("", q)
         else if (how === "open") { if (q.tab) tab = q.tab; open("") }
     }

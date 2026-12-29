@@ -31,6 +31,7 @@
 set -uo pipefail
 ISO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$ISO_DIR/.." && pwd)
+TESTED=$(git -C "$REPO" rev-parse HEAD)       # the commit under test: the files in the folder may change while this runs
 W=${MKOS_TEST_DIR:-/var/tmp/mkos-upgrade-test}
 OUT=$W/out
 LOG=${W}.log
@@ -101,7 +102,7 @@ if [ "$VIA" != button ]; then
     SRV=$(mktemp -d /var/tmp/mkos-upgrade-srv.XXXX)
     git clone -q --bare "$REPO" "$SRV/mkos.git"
     git -C "$SRV/mkos.git" symbolic-ref HEAD refs/heads/main 2>/dev/null
-    git -C "$SRV/mkos.git" update-ref refs/heads/main "$(git -C "$REPO" rev-parse HEAD)"
+    git -C "$SRV/mkos.git" update-ref refs/heads/main "$TESTED"
     cp "$REPO/iso/airootfs/usr/local/bin/mkos-update" "$SRV/mkos-update"
     git daemon --reuseaddr --export-all --base-path="$SRV" --listen=127.0.0.1 --port=9418 "$SRV" >/dev/null 2>&1 &
     DAEMON_PID=$!
@@ -191,9 +192,11 @@ check "every installed package's files are there" guest '! pacman -Qk 2>/dev/nul
 check "the new default wallpaper is set"        guest 'grep -q "^still=.*/mk-contour-ember.jpg" /home/alex/.config/mkos/wallpaper.state'
 check "retired wallpapers are gone"             guest '! ls /home/alex/.local/share/wallpapers/deep-purple.png'
 check "the new wallpapers arrived"              guest 'ls /home/alex/.local/share/wallpapers/live/live-mk-ripple.mp4'
-check "the new AI and voice code arrived"       guest "echo '$(sha256sum <"$REPO/src/app.py" | cut -d' ' -f1)  /home/alex/aios/src/app.py' | sha256sum -c"
+check "the new AI and voice code arrived"       guest "echo '$(git -C "$REPO" show "$TESTED:src/app.py" | sha256sum | cut -d' ' -f1)  /home/alex/aios/src/app.py' | sha256sum -c"
+check "the installed version is written down"  guest "grep -qx '$TESTED' /usr/local/share/aios/version"
+check "a user's PC knows whether it is current" guest "su alex -c 'MKOS_UPDATE_REPO=git://10.0.2.2/mkos.git mkos-update --check-new' | grep -qx current"
 check "the engine for AI models is installed"   guest 'llama-server --version'
-check "the new boot screen is in place"         guest "echo '$(sha256sum <"$REPO/iso/airootfs/usr/share/mkos/boot-1080.png" | cut -d' ' -f1)  /boot/grub/mkos.png' | sha256sum -c"
+check "the new boot screen is in place"         guest "echo '$(git -C "$REPO" show "$TESTED:iso/airootfs/usr/share/mkos/boot-1080.png" | sha256sum | cut -d' ' -f1)  /boot/grub/mkos.png' | sha256sum -c"
 check "the boot menu file is valid"             guest 'grub-script-check /boot/grub/grub.cfg'
 check "the boot menu uses the MKOS theme"       guest 'grep -q "^set theme=.*/themes/mkos/theme.txt" /boot/grub/grub.cfg && test -s /boot/grub/themes/mkos/background.png && test -f /boot/grub/x86_64-efi/gfxmenu.mod'
 check "nothing was skipped with a warning"      bash -c '! sed "s/\x1b\[[0-9;]*m//g" "$0" | grep -E "^ *! "' "$OUT/update.out"

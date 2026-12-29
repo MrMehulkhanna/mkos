@@ -153,6 +153,8 @@ sed -i '/^\[options\]/a NoExtract = usr/share/doc/* usr/share/gtk-doc/* usr/shar
 # ----------------------------------------------------------------------------
 log "5/6  overlay, desktop defaults, AIOS backend (stage.sh)"
 "$ISO_DIR/stage.sh" "$AIROOT" "$AURREPO"
+# which version this image carries: the desktop compares it with GitHub (mkos-update --check-new)
+install -d "$AIROOT/usr/local/share/aios"; git -C "$REPO" rev-parse HEAD > "$AIROOT/usr/local/share/aios/version"
 
 # ----------------------------------------------------------------------------
 log "6/6  permissions + mkarchiso"

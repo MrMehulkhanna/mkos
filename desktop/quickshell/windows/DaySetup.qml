@@ -44,6 +44,13 @@ Flickable {
                     onAccepted: page.put(modelData[0], parseInt(text) || 0); input.onActiveFocusChanged: if (!input.activeFocus && (parseInt(text) || 0) !== page.set[modelData[0]]) page.put(modelData[0], parseInt(text) || 0) }
             }
         }
+        Title { text: "Evening" }
+        Line {
+            name: "Bedtime"; about: page.set.bed_ask && page.set.remind ? "I ask about your day at " + Day.time((page.set.bed - 120) % 1440) + " and remind you at " + Day.time((page.set.bed - 60) % 1440) : ""
+            Field { id: bedField; width: 96; hint: "11:00 pm"; text: Day.time((page.set.bed || 1380) % 1440); input.horizontalAlignment: TextInput.AlignRight
+                function put() { if (text.trim() && text !== Day.time((page.set.bed || 1380) % 1440)) Day.set({ bed_at: text }) }
+                onAccepted: put(); input.onActiveFocusChanged: if (!input.activeFocus) put() }
+        }
         Title { text: "AI model for your day" }
         Label { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; bottomPadding: 6; text: "It reads long sentences, looks at photos of food and estimates food that is not in the table. It always runs on this PC." }
         Repeater {
@@ -65,7 +72,7 @@ Flickable {
         }
         Title { text: "Questions" }
         Repeater {
-            model: [["remind", "Remind me of tasks"], ["food_ask", "Ask what I ate"], ["speak", "Ask aloud"]]
+            model: [["remind", "Remind me of tasks"], ["food_ask", "Ask what I ate"], ["bed_ask", "Ask about my day before bed"], ["speak", "Ask aloud"]]
             Line { required property var modelData; name: modelData[1]; Toggle { checked: !!page.set[modelData[0]]; onToggled: v => page.put(modelData[0], v) } }
         }
     }

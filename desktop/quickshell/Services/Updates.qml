@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "root:/Config"
 
 // System updates, with the terminal taken out of the loop.
 //
@@ -116,6 +117,36 @@ Singleton {
             root.checkRestart()
             root.checkForUpdates()
         }
+    }
+
+    // ── a notice when a new version is out ─────────────────────────────
+    // Every few hours one small question to GitHub. The clock on the wall
+    // counts, so a PC that slept looks soon after it wakes; without a
+    // connection it tries again ten minutes later. Each version is told once.
+    property double lookedAt: 0
+    readonly property int every: 3 * 3600 * 1000
+    function look() { if (Settings.updateNotice && !root.running && !lookProc.running && !told.running) lookProc.running = true }
+    Timer { interval: 90 * 1000; running: true; onTriggered: root.look() }
+    Timer { interval: 10 * 60 * 1000; running: true; repeat: true; onTriggered: if (Date.now() - root.lookedAt >= root.every || Date.now() < root.lookedAt) root.look() }
+    Process {
+        id: lookProc
+        command: ["mkos-update", "--check-new"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const t = this.text.trim().split(" ")
+                if (["new", "current", "live"].includes(t[0])) root.lookedAt = Date.now()
+                if (t[0] !== "new" || !t[1] || t[1] === Settings.updateTold || root.running) return
+                Settings.updateTold = t[1]
+                told.running = true
+                root.checkForUpdates()
+            }
+        }
+    }
+    Process {
+        id: told
+        command: ["timeout", "3600", "notify-send", "-a", "MKOS", "-i", "mkos-update", "-t", "0", "--wait", "--action=open=See the update",
+                  "A new MKOS update is ready", "New features and fixes. It takes a few minutes, and you can keep working."]
+        stdout: StdioCollector { onStreamFinished: if (this.text.trim() === "open") Shell.open("update") }
     }
 
     Component.onCompleted: {

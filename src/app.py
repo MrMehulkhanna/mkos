@@ -309,6 +309,8 @@ class PlanSet(BaseModel):
     remind: bool | None = None
     food_ask: bool | None = None
     speak: bool | None = None
+    bed_ask: bool | None = None
+    bed_at: str | None = Field(None, max_length=20)  # “11:30 pm”
     kcal: int | None = None                         # 0: no goal
     model: str | None = None                        # “auto” or a model on this PC
 
@@ -470,7 +472,11 @@ def plan_carry():
 
 @app.post("/api/plan/settings")
 def plan_settings(s: PlanSet):
-    plan.configure(**s.model_dump())
+    if s.bed_at is not None:
+        at = plan.evening.parse(s.bed_at)
+        if at is None: raise HTTPException(400, "I could not read that bedtime. Write it like 11:30 pm.")
+        plan.evening.set_bed(at, datetime.datetime.now(), tonight=False)
+    plan.configure(**s.model_dump(exclude={"bed_at"}))
     return plan.view()
 
 @app.delete("/api/plan/food/{id}")

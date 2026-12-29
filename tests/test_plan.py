@@ -341,7 +341,8 @@ def test_the_forms(client):
     assert client.post("/api/plan/habit", json={"id": "nothing", "set": 1}).status_code == 404
 
 
-def test_the_evening_asks_for_habits_once():
+def test_without_the_bedtime_card_eight_o_clock_asks_for_habits_once():
+    plan.configure(bed_ask=False)
     say("i ate dal"); put("call mom at 9am")
     plan.change(plan.items(DAY, NOW)[0]["id"], NOW, done=True)
     at = NOW.replace(hour=20, minute=10)

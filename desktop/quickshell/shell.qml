@@ -42,5 +42,5 @@ ShellRoot {
     }
 
     // singletons that must be alive from the start
-    Component.onCompleted: { Shell.overlay; Aios.online; Notifs.count; Net.icon; Audio.icon; Power.profile; Wallpaper.files; HyprOpts.blur; Modes.ai; Pad.here; Day.view }
+    Component.onCompleted: { Shell.overlay; Aios.online; Notifs.count; Net.icon; Audio.icon; Power.profile; Wallpaper.files; HyprOpts.blur; Modes.ai; Pad.here; Day.view; Updates.running }
 }

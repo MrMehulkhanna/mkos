@@ -326,6 +326,11 @@ OverlayWindow {
                         onClicked: Shell.open("update")
                     }
                 }
+                SettingRow { icon: "bell"
+                    label: "Tell me about new versions"
+                    description: "A notification when an update is ready. MKOS looks every few hours and installs nothing by itself."
+                    Toggle { checked: Settings.updateNotice; onToggled: v => { Settings.updateNotice = v; if (v) Updates.look() } }
+                }
             }
             Group { title: "Start-up"
                 SettingRow { icon: "lock"

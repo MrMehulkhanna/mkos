@@ -12,13 +12,13 @@ estimates; such lines are marked, and a photo counts only after a yes.
 """
 import datetime as dt, json, pathlib, re, threading, time
 
-from core import habits
+from core import evening, habits, span
 from core.store import db
 
 STEP, BREATH = 15, 10                       # the grid of the day, and the pause between two tasks (minutes)
 TOP, NORMAL, LOW = 1, 2, 3
 # goals until the user sets their own: the daily values on US food labels (FDA)
-DEFAULTS = {"start": 7 * 60, "end": 22 * 60 + 30, "protein": 50, "fibre": 28, "kcal": 0, "model": "auto", "remind": True, "food_ask": True, "speak": False}
+DEFAULTS = {"start": 7 * 60, "end": 22 * 60 + 30, "protein": 50, "fibre": 28, "kcal": 0, "model": "auto", "remind": True, "food_ask": True, "speak": False, "bed": 23 * 60, "bed_ask": True}
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
 
@@ -63,6 +63,7 @@ def configure(**new) -> dict:
         s[k] = bool(v) if isinstance(DEFAULTS[k], bool) else str(v)[:120] if isinstance(DEFAULTS[k], str) else int(v)
     s["start"] = max(0, min(s["start"], 22 * 60)); s["end"] = max(s["start"] + 60, min(s["end"], 24 * 60))
     s["protein"] = max(1, min(s["protein"], 500)); s["fibre"] = max(1, min(s["fibre"], 200)); s["kcal"] = max(0, min(s["kcal"], 20000))      # 0: no goal for calories
+    s["bed"] = max(evening.EARLIEST, min(s["bed"], evening.LATEST))
     db.kv_set("plan", s)
     return s
 
@@ -129,6 +130,10 @@ def _day(text: str, now: dt.datetime) -> tuple[str | None, str]:
             except ValueError: pass
     if m := re.search(r"\b(?:on |for |this |next |coming )+(" + "|".join(DAYS) + r")\b", low):
         return out(today + dt.timedelta((DAYS.index(m[1]) - today.weekday()) % 7 or 7), m)
+    if m := re.search(r"(?<=\w )(" + "|".join(DAYS) + r")(?=\s*(?:$|[,.;!]|(?:at|by|from|around|after|before|for)\b|\d|(?:morning|afternoon|evening|night)\b))", low):      # “study tuesday at 5”
+        return out(today + dt.timedelta((DAYS.index(m[1]) - today.weekday()) % 7 or 7), m)
+    if m := re.search(r"\b(?:on |for |in )?next week\b", low): return out(today + dt.timedelta(7 - today.weekday()), m)
+    if m := re.search(r"\b(?:on |for |at )?(?:this|the) weekend\b", low): return out(today if today.weekday() > 4 else today + dt.timedelta(5 - today.weekday()), m)
     return None, text
 
 
@@ -140,7 +145,7 @@ def _repeat(text: str) -> tuple[str, str]:
     if m := re.search(r"\b(?:every|each) (?:single )?day\b|\bdaily\b", low): return "0123456", text[:m.start()] + " " + text[m.end():]
     if m := re.search(r"\b(?:every|each) (?=morning|afternoon|evening|night)", low): return "0123456", text[:m.start()] + " in the " + text[m.end():]
     one = "(?:" + "|".join(DAYS) + ")"
-    if m := re.search(rf"\b(?:every|each) ({one}(?:(?:,| and|, and) {one})*)\b", low):
+    if (m := re.search(rf"\b(?:every|each) ({one}s?(?:(?:,| and|, and| &) (?:every )?{one}s?)*)\b", low)) or (m := re.search(rf"\b(?:on )?({one}s(?:(?:,| and|, and| &) (?:on )?{one}s)*)\b", low)):
         return "".join(sorted(str(DAYS.index(d)) for d in set(re.findall(one, m[1])))), text[:m.start()] + " " + text[m.end():]
     return "", text
 
@@ -157,7 +162,7 @@ _VERBS = (r"study|read|write|finish|complete|submit|call|phone|email|reply|buy|g
 
 def _pieces(text: str) -> list[str]:
     text = re.sub(r"\b(a|p)\.m\.?", r"\1m", text, flags=re.I)
-    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
+    text = span.glue(re.sub(r"(?<=\d),(?=\d{3}\b)", "", text))
     out = []
     for part in re.split(r"[\n;]+|,|\.\s+|\bafter that\b|\bthen\b", text, flags=re.I):
         halves = re.split(r"\s+and\s+(?=(?:also\s+|then\s+|i\s+|to\s+|a\s+|my\s+)*(?:" + _VERBS + r")\b)", part, flags=re.I)
@@ -181,8 +186,11 @@ def _title(piece: str) -> str:
 def _one(piece: str, now: dt.datetime, day: str) -> dict:
     t = " " + _say_numbers(piece.strip()) + " "
     days, t = _repeat(t)
-    named, t = _day(t, now)
-    day = named or day
+    many, t = span.read(t, days, now, day, _load)
+    if many: days, day = many["days"], many["since"]
+    else:
+        named, t = _day(t, now)
+        day = named or day
     pr = NORMAL
     if _LOWP.search(t): pr, t = LOW, _LOWP.sub(" ", t)
     elif _TOP.search(t): pr, t = TOP, _TOP.sub(" ", t)
@@ -225,16 +233,42 @@ def _one(piece: str, now: dt.datetime, day: str) -> dict:
     title = title[:1].upper() + title[1:120]
     if mins is None:
         mins = next((m for pat, m in _USUAL if re.search(r"\b(?:" + pat + ")", title, re.I)), 30)
-    return {"title": title, "start": start, "mins": max(5, min(int(mins), 720)), "priority": pr, "days": days, "day": day, "lo": lo, "hi": hi}
+    until = many["until"] if many else None
+    if until and day == now.date().isoformat() and start is not None and start < clock:       # that time is over today
+        first = now.date() + dt.timedelta(1)
+        if many.get("list"): until = max(until, (first + dt.timedelta(7)).isoformat())         # “monday and friday” still means both
+        day = first.isoformat()
+        if day >= until: until = (first + dt.timedelta(1)).isoformat()
+    return {"title": title, "start": start, "mins": max(5, min(int(mins), 720)), "priority": pr, "days": days, "day": day, "lo": lo, "hi": hi, "until": until, **({"picked": True} if many and many.get("picked") else {})}
+
+
+def _load(d: dt.date) -> int:
+    """Minutes already planned for a day, repeating tasks that nobody has opened yet included."""
+    c, day = _c(), d.isoformat()
+    n = c.execute("SELECT COALESCE(SUM(mins),0) n FROM plan_items WHERE day=? AND gone=0", (day,)).fetchone()["n"]
+    for s in c.execute("SELECT id, days, mins FROM plan_series WHERE since<=? AND (until IS NULL OR until>?)", (day, day)).fetchall():
+        if str(d.weekday()) in s["days"] and not c.execute("SELECT 1 FROM plan_items WHERE series=? AND day=?", (s["id"], day)).fetchone(): n += s["mins"]
+    return n
 
 
 def read(text: str, now: dt.datetime | None = None, day: str = "") -> list[dict]:
     """The tasks in a sentence or a list, by rules alone."""
     now = now or dt.datetime.now()
     day = day or now.date().isoformat()
-    named, rest = _day(text, now) if re.match(r"\s*(?:for |on )?(?:today|tomorrow|this|next|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b", text, re.I) else (None, text)
-    if named: day, text = named, rest               # a day at the very start is for all of it
-    got = [_one(p, now, day) for p in _pieces(text)]
+    text, names = span.glue(text), "|".join(DAYS)
+    several = len(re.findall(rf"\b(?:{names})\b", text, re.I)) > 1
+    head = re.match(rf"\s*(?P<l>(?:on )?(?:today|tomorrow|{names})(?: & (?:today|tomorrow|{names}))+)\s*[:,\-–]\s*(?=\S)", text, re.I)
+    if head:                                        # “monday & friday: gym, study”: for each of them
+        got = [_one(f"{p} on {re.sub('^on ', '', head['l'].strip(), flags=re.I)}" if not re.search(rf"\b(?:every|daily|{names})\b", p, re.I) else p, now, day) for p in _pieces(text[head.end():])]
+        return [g for g in got if re.search(r"\w{2}", g["title"])][:40]
+    head = re.match(rf"\s*(?:(?:for|on|this|next|coming) )*(?:(?:the )?day after tomorrow|today|tomorrow|(?P<w>{names})(?P<c>\s*:(?=\s))?)(?:'?s)?(?!\w)(?! &)(?!{span._TO}{span._ONE})", text, re.I)
+    if head and (not head["w"] or head["c"] or not several and re.match(r"\s*(?:for|on|this|next|coming) ", head[0], re.I)):      # a day at the very start is for all of it
+        named, _ = _day("x " + head[0].rstrip(" :"), now)
+        if named and not re.match(r"\s*(?:and|&)\s+(?:on )?(?:today|tomorrow)", text[head.end():], re.I): day, text = named, re.sub(r"^\s*[:,]\s*", "", text[head.end():])
+    got = []
+    for p in _pieces(text):
+        if several and (m := re.match(rf"\s*(?P<w>{names})\s*[:\-–]?\s+(?=\w)(?!(?:to|till|until|and|at|by)\b)", p, re.I)) and " & " not in p: p = p[m.end():] + " on " + m["w"]       # “monday gym, tuesday study”
+        got.append(_one(p, now, day))
     return [g for g in got if re.search(r"\w{2}", g["title"])][:40]
 
 
@@ -245,7 +279,7 @@ SYSTEM = """You take the tasks out of what a person says about their day. Anothe
 
 For each thing the person still has to do, give:
 - title: two to six words, starting with what to do. "Finish the lab report", "Call the bank".
-- words: the exact part of their text about this task, copied word for word, with every time, duration, day, "every day", and word like important or urgent that belongs to it.
+- words: the exact part of their text about this task, copied word for word, with every time, duration, day or list of days ("on Monday and Friday", "for the next 5 days", "every day until 10 January"), and word like important or urgent that belongs to it.
 
 Rules:
 - Only things they say they want or need to do. Never add ideas, breaks, meals or advice of your own.
@@ -303,7 +337,8 @@ def fill(day: str, now: dt.datetime | None = None):
     clock = now.hour * 60 + now.minute if day == now.date().isoformat() else -1
     if day < now.date().isoformat(): return
     first = max(s["start"], -(-(clock + 1) // STEP) * STEP) if clock >= 0 else s["start"]
-    last = s["end"] if first < s["end"] else 24 * 60        # planning late at night still works
+    bed = min(evening.bedtime(day), 24 * 60)
+    last = next((x for x in (min(s["end"], bed), bed) if first < x), 24 * 60)        # planning late at night still works, up to bedtime
     all_ = [_row(r) for r in c.execute("SELECT * FROM plan_items WHERE day=? AND gone=0 ORDER BY created_at, rowid", (day,)).fetchall()]
     stays = lambda i: i["start"] is not None and (i["fixed"] or i["done_at"] or i["start"] <= clock < i["start"] + i["mins"])
     busy = [(i["start"], i["start"] + i["mins"]) for i in all_ if stays(i) and not i["done_at"]]      # done early: that time is free
@@ -340,11 +375,15 @@ def add(drafts: list[dict], now: dt.datetime | None = None) -> list[str]:
         start, day, series = g.get("start"), g["day"], None
         if g.get("days"):
             series = db.nid()
-            c.execute("INSERT INTO plan_series (id,title,start,mins,priority,lo,hi,days,since) VALUES (?,?,?,?,?,?,?,?,?)",
-                      (series, g["title"], start, g["mins"], g["priority"], g.get("lo"), g.get("hi"), g["days"], day))
+            c.execute("INSERT INTO plan_series (id,title,start,mins,priority,lo,hi,days,since,until) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                      (series, g["title"], start, g["mins"], g["priority"], g.get("lo"), g.get("hi"), g["days"], day, g.get("until")))
             while str(dt.date.fromisoformat(day).weekday()) not in g["days"] or (day == today and start is not None and start < clock):      # its first day still to come
                 day = (dt.date.fromisoformat(day) + dt.timedelta(1)).isoformat()
-            c.execute("UPDATE plan_series SET since=? WHERE id=?", (day, series))
+                if g.get("until") and day >= g["until"]: break
+            if g.get("until") and day >= g["until"]:                                       # none of its days is left: once, then
+                c.execute("DELETE FROM plan_series WHERE id=?", (series,)); series, day = None, max(g["day"], today)
+            else:
+                c.execute("UPDATE plan_series SET since=? WHERE id=?", (day, series)); g["day"] = day
         if day == today and start is not None and start < clock: start = None              # that time is over: a free slot instead
         same = next((i for i in c.execute("SELECT id, title FROM plan_items WHERE day=? AND gone=0 AND done_at IS NULL", (day,)).fetchall() if _core(i["title"]) == _core(g["title"])), None)
         if same:                                                                           # said again, with a new time: the same task
@@ -468,7 +507,7 @@ def view(day: str = "", now: dt.datetime | None = None) -> dict:
             except ValueError: break
             if d.isoformat() > today and d.isoformat() >= s["since"] and (not s["until"] or d.isoformat() < s["until"]) and str(d.weekday()) in s["days"]: marks.setdefault(d.isoformat(), [1, 0])
     return {"day": day, "today": today, "now": now.hour * 60 + now.minute, "items": its, "clashes": clashes(its), "left": open_before(today) if day == today else [],
-            "marks": marks, "streak": streak(today), "food": eaten(day), "habits": habits.view(day), "week": week(day), "draft": draft(), "settings": settings()}
+            "marks": marks, "streak": streak(today), "food": eaten(day), "habits": habits.view(day), "week": week(day), "draft": draft(), "settings": settings(), "bed": evening.bedtime(evening.night(now)[0])}
 
 
 def week(day: str) -> dict:
@@ -711,8 +750,8 @@ def _named(words: str, day: str, now: dt.datetime, done: bool | None = False) ->
     return best[0][1] if best and (len(best) == 1 or best[0][0] > best[1][0]) else None
 
 
-_NOUN = r"(?:day|today|tomorrow|week ?day|timetable|time table|routine|schedule|to-?dos?(?: list)?|tasks?(?: list)?|calendar|plan(?:ner)?)"
-_PLAN = re.compile(rf"^(?:please |can you |could you |help me )*(?:plan|organi[sz]e|arrange|schedule|make|create|set up|build|fill)\s+(?:me )?(?:a |an |the |my )?(?:daily |new |proper |better )*(?:plan |timetable |schedule |routine )?(?:for |of )?(?:my )?(?P<d>today'?s? |tomorrow'?s? )?(?P<n>{_NOUN})(?P<rest>\s*(?:$|[:,.\-–]|for (?:today|tomorrow)\b|with\b|i (?:have|need|want|must|will)\b|i'?ll\b).*)$", re.I | re.S)
+_NOUN = r"(?:day|(?:this |next |whole )?week(?! ?day)|today|tomorrow|week ?day|timetable|time table|routine|schedule|to-?dos?(?: list)?|tasks?(?: list)?|calendar|plan(?:ner)?)"
+_PLAN = re.compile(rf"^(?:please |can you |could you |help me )*(?:plan|organi[sz]e|arrange|schedule|make|create|set up|build|fill)\s+(?:me )?(?:a |an |the |my )?(?:daily |weekly |new |proper |better )*(?:plan |timetable |schedule |routine )?(?:for |of )?(?:my )?(?P<d>today'?s? |tomorrow'?s? )?(?P<n>{_NOUN})(?P<rest>\s*(?:$|[:,.\-–]|for (?:today|tomorrow)\b|with\b|i (?:have|need|want|must|will)\b|i'?ll\b).*)$", re.I | re.S)
 _ADD = re.compile(rf"^(?:please |can you )*(?:add|put|schedule|note|insert|write)\s+(?P<t>.+?)\s+(?:to|in|into|on|onto|for)\s+(?:my |the )?(?:today'?s |tomorrow'?s |daily )?(?P<n>{_NOUN})\b(?P<rest>.*)$", re.I | re.S)
 _TASK = re.compile(r"^(?:please )?(?:(?:add|create|make|new|set)\s+)?(?:a |an |my )?(?:new )?(?:tasks?|to-?dos?|reminder)(?: for (?P<d>today|tomorrow))?\s*(?:are|is)?\s*(?::|to\b|-|–)\s*(?P<t>.+)$", re.I | re.S)
 _REMIND = re.compile(r"^(?:please |can you )*remind me\b\s*(?P<t>.+)$", re.I | re.S)
@@ -740,6 +779,9 @@ _FACT = re.compile(r"^(?:my |one |a |1 )?(?P<f>[a-z][a-z '\-]{2,40}?)\s+(?:has|h
 _HOW = re.compile(r"^how (?:do|can|to|should) (?:i |you )?(?:use|work with) (?:the |my )?(?:planner|day planner|my day|today page|timetable)[?. ]*$", re.I)
 
 
+_WEEKQ = re.compile(r"^(?:please |can you )*(?:(?:show|open|read|tell|list)(?: me)? |what(?:'?s| is| are) (?:on |in |left )?|how(?:'?s| is) )?(?:my |the )?(?:(?:plan|schedule|tasks|calendar|timetable)(?: for)? )?(?:my |the |this |(next |coming ))*week(?: (?:look(?:ing)? like|plan|schedule))?[?.! ]*$", re.I)
+
+
 def _late(s: str | None) -> int:
     m = _LONG.search(_say_numbers(s or ""))
     return 0 if not m else int(m["m"]) if m["m"] else int(float(m["h"]) * 60) + int(m["hm"] or 0)
@@ -760,6 +802,8 @@ def understand(text: str, now: dt.datetime | None = None, day: str = "", page: b
     named = lambda w, done=False: next((i for d in dict.fromkeys((here, today, tomorrow)) if (i := _named(w, d, now, done))), None)
     if not t or len(t) > 3000 or "```" in t: return None
     if _HOW.match(t): return {"do": "how"}
+    if u := evening.understand(t, page): return u
+    if m := _WEEKQ.match(t): return {"do": "days", "next": bool(m[1])}
     if m := _GOAL.match(t): return {"do": "goal", "what": {"f": "fibre", "p": "protein"}.get(m["n"][0].lower(), "kcal"), "to": int(m["g"])}
     if re.match(r"^what(?:'?s| is) next[?. ]*$|^what now[?. ]*$", t, re.I) and items(today, now): return {"do": "show", "day": today, "next": True}
     if _SHOW.match(t): return {"do": "show", "day": when(t), "done": bool(re.search(r"\b(done|finish|complete|did i|have i)", t, re.I)), "next": bool(re.search(r"\b(next|now|first|priorit)", t, re.I))}
@@ -797,7 +841,7 @@ def understand(text: str, now: dt.datetime | None = None, day: str = "", page: b
     if m := _REMIND.match(t): return {"do": "plan", "day": here, "text": m["t"]}
     if (m := _TASK.match(t)): return {"do": "plan", "day": when(m["d"]), "text": m["t"]}
     if (m := _ADD.match(t)) and not re.search(r"\w\.\w{2,4}\b", t): return {"do": "plan", "day": when(t), "text": m["t"] + " " + re.sub(r"^\W+", "", m["rest"])}
-    if m := re.match(r"^(?:please )?(?:add|schedule)\s+(?P<t>.+)$", t, re.I | re.S):
+    if m := re.match(r"^(?:please )?(?:add|schedule|plan)\s+(?P<t>.+)$", t, re.I | re.S):
         got = read(m["t"], now)                     # “add gym at 7”: a time makes it a task
         if got and all(g["start"] is not None or g["days"] for g in got) and not re.search(r"\w\.\w{2,4}\b", t): return {"do": "plan", "day": here, "text": m["t"]}
     if m := _TODAY.match(t): return {"do": "plan", "day": when(m["t"][:9]), "text": m["t"]}
@@ -835,7 +879,11 @@ Your own: “track reading”, then “reading done” or “reading no”. “H
 When the day goes wrong: “fix my day” or “I'm 30 minutes late”
 Yesterday's rest: “bring over unfinished tasks”
 
-Routine: add “every day”, “every weekday” or “every monday” to a task."""
+Several days: “gym on monday, wednesday and friday at 6”, “study for the next 5 days”, “run 3 times this week”
+Routine: add “every day”, “every weekday” or “every monday until 20 january”. “My week” shows it.
+
+Evening: “I sleep at 11”. Two hours before, I ask how the day went. One hour before, I remind you.
+Answer in one go: “I finished the report, 6 glasses of water, bed at 11:30”, or “move the rest to tomorrow”"""
 
 
 def _line(i: dict) -> str:
@@ -873,8 +921,12 @@ def act(u: dict, now: dt.datetime | None = None, drafts: list[dict] | None = Non
         ids = add(got, now)
         new = [i for i in (get(x) for x in ids) if i]
         out = []
-        for d in sorted({i["day"] for i in new}):
-            mine = sorted((i for i in new if i["day"] == d), key=lambda i: (i["start"] is None, i["start"] or 0))
+        for g, i in zip(got, new):
+            if not g["days"] or not i["series"]: continue
+            out.append(f"{i['title']}: {span.name(g, now.date())}" + (f", {clock(g['start'])}" if g["start"] is not None else "") + "." + (" I took the days with the least on them." if g.get("picked") else ""))
+        once = [i for g, i in zip(got, new) if not (g["days"] and i["series"])]
+        for d in sorted({i["day"] for i in once}):
+            mine = sorted((i for i in once if i["day"] == d), key=lambda i: (i["start"] is None, i["start"] or 0))
             out.append(f"Added for {name(d)}:\n" + "\n".join(_line(i) for i in mine if i["start"] is not None))
             if none := [i["title"] for i in mine if i["start"] is None]: out.append("No free time left for: " + ", ".join(none) + ". Kept on the list without a time.")
             if c := clashes(items(d, now)): out.append("At the same time: " + "; ".join(c) + ".")
@@ -892,6 +944,20 @@ def act(u: dict, now: dt.datetime | None = None, drafts: list[dict] | None = Non
             i = next((i for i in left if i["start"] is not None and i["start"] + i["mins"] > minute), left[0])
             return f"Next: {i['title']}, {clock(i['start'])} for {i['mins']} minutes." + (f" {len(left) - 1} more after that." if len(left) > 1 else "")
         return f"Your plan for {name(u['day'])}:\n" + "\n".join(_line(i) for i in its)
+    if do == "bed":
+        evening.set_bed(u["at"], now, u["tonight"])
+        s = settings()
+        return f"Bedtime {'tonight ' if u['tonight'] else ''}is {clock(u['at'] % 1440)}." + ("" if u["tonight"] or not s["bed_ask"] or not s["remind"] else f" I ask about your day at {clock((u['at'] - 120) % 1440)} and remind you at {clock((u['at'] - 60) % 1440)}.")
+    if do == "bed?": return f"Tonight at {clock(evening.bedtime(evening.night(now)[0]) % 1440)}. Say “I sleep at 11:30” to change it."
+    if do == "defer":
+        got = evening.defer(now)
+        return f"Moved to tomorrow: {', '.join(got)}." if got else "Nothing is left to move."
+    if do == "days":
+        a = now.date() + dt.timedelta(7 - now.weekday() if u["next"] else 0)
+        n, out = 7 if u["next"] else 7 - now.weekday() or 7, []
+        for d in (a + dt.timedelta(k) for k in range(n)):
+            if its := items(d.isoformat(), now): out.append(d.strftime("%A, %-d %B") + ":\n" + "\n".join(_line(i) for i in its))
+        return "\n\n".join(out) or ("Nothing is planned for next week." if u["next"] else "Nothing is planned for this week.")
     if do == "tick":
         i = change(u["id"], now, done=u["done"])
         left = [x for x in items(today, now) if not x["done_at"]]
@@ -1008,6 +1074,7 @@ def answer(asking: str, text: str, now: dt.datetime | None = None) -> str | None
     if kind == "end" and (i := get(id)):
         if yes: return act({"do": "tick", "id": id, "done": True}, now)
         if no: change(id, now, free=True); i = get(id); return f"No problem. {i['title']} moved to {clock(i['start'])}." if i["start"] is not None else f"No problem. There is no free time left for {i['title']} today; it stays on the list."
+    if kind in ("night", "bed"): return evening.answer(kind, id, text, now or dt.datetime.now())
     if kind == "food":
         if no: return "All right."
         if not understand(text, now): return act({"do": "ate", "text": text}, now)
@@ -1020,6 +1087,8 @@ def due(now: dt.datetime | None = None, mark: bool = True) -> dict | None:
     now, s = now or dt.datetime.now(), settings()
     day, clock_ = now.date().isoformat(), now.hour * 60 + now.minute
     if not s["remind"] or not used(): return None
+    late = evening.due(now, mark)
+    if not late and evening.busy(now): return None
     memo = db.kv_get("plan_asked", {}) or {}
     asked = set(memo.get("keys", [])) if memo.get("day") == day else set()
     its, new = items(day, now), []
@@ -1030,13 +1099,15 @@ def due(now: dt.datetime | None = None, mark: bool = True) -> dict | None:
         for kind, at in (("start", i["start"]), ("end", end)):
             if at <= clock_ and f"{kind}:{i['id']}:{at}" not in asked: new.append((at, kind, i, f"{kind}:{i['id']}:{at}"))
     if s["food_ask"] and s["start"] <= clock_ < s["end"] + 30:
-        for at in (14 * 60, 21 * 60):
+        for at in (14 * 60,) if s["bed_ask"] else (14 * 60, 21 * 60):          # the evening question asks about food too
             if at <= clock_ < at + 90 and f"food:{at}" not in asked: new.append((at, "food", None, f"food:{at}"))
-    todo = [h for h in habits.view(day) if h["value"] is None] if 20 * 60 <= clock_ < 21 * 60 and "habits" not in asked else []
+    todo = [h for h in habits.view(day) if h["value"] is None] if not s["bed_ask"] and 20 * 60 <= clock_ < 21 * 60 and "habits" not in asked else []
     if todo: new.append((20 * 60, "habits", None, "habits"))
     if not its and s["start"] <= clock_ < s["start"] + 180 and "morning" not in asked: new.append((s["start"], "morning", None, "morning"))
-    if not new: return None
+    if late: new = [n for n in new if n[1] == "end"]                  # its card names what is open; a task that begins now still says so after it
+    if not new and not late: return None
     if mark: db.kv_set("plan_asked", {"day": day, "keys": sorted(asked | {n[3] for n in new})})
+    if late: return late
     fresh = [n for n in new if clock_ - n[0] <= 5 or n[1] in ("food", "morning", "habits")]
     ends = [n[2] for n in new if n[1] == "end"]
     if len(ends) > 1: return {"key": "many", "title": "How did it go?", "text": ", ".join(i["title"] for i in ends[:4]) + (" and more" if len(ends) > 4 else ""), "say": f"{len(ends)} tasks are over. How did it go?", "buttons": ["open"]}

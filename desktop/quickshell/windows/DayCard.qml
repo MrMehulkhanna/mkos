@@ -22,7 +22,7 @@ PanelWindow {
     onShownChanged: { if (shown) away.restart(); else leaving.restart() }
     mask: Region { item: win.shown ? card : null }
     Timer { id: leaving; interval: Theme.normal + 40 }
-    Timer { id: away; interval: 45000; running: win.shown && !over.hovered; onTriggered: Day.question = null }
+    Timer { id: away; interval: win.q.brief ? 6000 : 45000; running: win.shown && !over.hovered; onTriggered: Day.question = null }
 
     Glass {
         id: card
@@ -44,7 +44,7 @@ PanelWindow {
                     model: win.q.buttons || []
                     IconButton {
                         required property string modelData
-                        readonly property var say: ({ done: ["check", "Done"], later: ["clock", "Not yet"], answer: ["mic", "Answer"], open: ["arrow-right", "Open my day"], skip: ["", "Skip"] })[modelData] || ["", modelData]
+                        readonly property var say: ({ done: ["check", "Done"], later: ["clock", "Not yet"], answer: ["mic", "Answer"], open: ["arrow-right", win.q.buttons.length > 2 ? "My day" : "Open my day"], defer: ["arrow-right", "Rest tomorrow"], bedok: ["check", "Yes"], bedlate: ["clock", "30 min later"], skip: ["", "Skip"] })[modelData] || ["", modelData]
                         icon: say[0]; label: say[1]; iconSize: 13; implicitHeight: 28; padding: 11; radius: 9; weight: Font.Medium
                         active: modelData === "done"; restColor: Theme.alpha(Theme.text, 0.07)
                         onClicked: Day.answer(modelData)
