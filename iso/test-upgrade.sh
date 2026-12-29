@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-#  test-upgrade.sh OLD.iso [--via latest|button|button-local] [--reuse] [--age YYYY/MM/DD] — the update an installed PC
+#  test-upgrade.sh OLD.iso [--via latest|button|button-local] [--reuse] [--setup-first] [--age YYYY/MM/DD] — the update an installed PC
 #  gets, rehearsed in QEMU before it ships.
 #
 #    sudo iso/test-upgrade.sh ~/.cache/mkos-iso/out/mkos-2026.11.18-x86_64.iso
@@ -9,6 +9,8 @@
 #
 #  --reuse  skip step 1 when an earlier run already installed the old release
 #           (the VM writes to an overlay, so that disk stays as installed)
+#  --setup-first  the user pressed "Set up the AI" before updating (12.30 left the
+#           backend without its code then; the update has to repair that)
 #  --age    first put every package back to that day (Arch Linux Archive), so
 #           the update makes the jump of a PC that was not updated since. The
 #           installer always fetches today's packages, which hides that jump.
@@ -37,11 +39,12 @@ OUT=$W/out
 LOG=${W}.log
 OVMF_CODE=/usr/share/edk2/x64/OVMF_CODE.4m.fd
 OVMF_VARS=/usr/share/edk2/x64/OVMF_VARS.4m.fd
-ISO="" VIA=latest REUSE=0 AGE=""
+ISO="" VIA=latest REUSE=0 AGE="" SETUP=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --via) VIA=$2; shift 2 ;;
         --reuse) REUSE=1; shift ;;
+        --setup-first) SETUP=1; shift ;;
         --age) AGE=$2; shift 2 ;;
         *) ISO=$1; shift ;;
     esac
@@ -165,6 +168,15 @@ guest 'sed -i "/^CacheServer/d" /etc/pacman.conf'
 pkgs_before=$(guest 'pacman -Q | sort' | base64 -w0)
 kern_before=$(guest 'pacman -Q linux | cut -d" " -f2')
 echo "    kernel before: $kern_before   wallpaper: $(guest 'sed -n "s/^still=//p" /home/alex/.config/mkos/wallpaper.state 2>/dev/null | xargs -r basename')"
+
+if [ "$SETUP" = 1 ]; then
+    # as the first-boot button runs it, after the desktop has been up for a while
+    guest 'for i in $(seq 60); do pgrep -x quickshell >/dev/null && break; sleep 2; done; sleep 30' >/dev/null
+    guest 'uid=$(id -u alex); cd /; export uid; setsid -f bash -c "runuser -u alex -- env HOME=/home/alex XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus AIOS_SETUP_UNATTENDED=1 aios-setup > /root/setup.out 2>&1; echo exit \$? >> /root/setup.out" </dev/null >/dev/null 2>&1' >/dev/null
+    for _ in $(seq 90); do guest 'grep -q "^exit " /root/setup.out' >/dev/null 2>&1 && break; sleep 5; done
+    guest 'cat /root/setup.out' >"$OUT/setup-before.out"
+    echo "    AI setup before the update: $(tail -n1 "$OUT/setup-before.out"), code $(guest 'test -f /home/alex/aios/src/app.py' && echo there || echo missing), engine $(guest 'test -x /home/alex/aios/.venv/bin/python' && echo there || echo missing)"
+fi
 
 echo "━━ 3. update ($VIA) ━━"
 t0=$SECONDS

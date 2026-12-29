@@ -19,17 +19,28 @@ step() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 [ -d "$SRC" ] || { echo "!! $SRC not found — this is not a MKOS system." >&2; exit 1; }
 
 step "1/6  Backend working copy"
-if [ -d "$DEST" ]; then
-    echo "   $DEST exists — keeping it"
+if [ -f "$DEST/run.sh" ] && [ -f "$DEST/src/app.py" ]; then
+    echo "   $DEST is complete, keeping it"
 else
     # Not the system copy's aios.env: only root can read it, and that one file
     # used to end the whole setup here. Step 2 writes the user's own.
     # Not its Python environment either: that one only works in /opt. Copied
     # beside and then renamed, so an interrupted copy is never taken for a finished one.
     rm -rf "$DEST.new"; mkdir -p "$DEST.new"
-    tar -C "$SRC" --exclude=./config/aios.env --exclude=./.venv -cf - . | tar -C "$DEST.new" --no-same-owner -xf -
-    mv "$DEST.new" "$DEST"
-    echo "   copied to $DEST"
+    tar -C "$SRC" --exclude=./config/aios.env --exclude=./.venv --exclude=./.previous -cf - . | tar -C "$DEST.new" --no-same-owner -xf -
+    if [ -d "$DEST" ]; then
+        # Only part of it is there: looking for models used to create ~/aios/models,
+        # and this step then took the folder for a finished one. Add what is missing,
+        # keep every file that exists, run.sh last: it marks a complete copy.
+        mv "$DEST.new/run.sh" "$DEST.run.sh"
+        cp -a --update=none "$DEST.new/." "$DEST/"
+        mv "$DEST.run.sh" "$DEST/run.sh"
+        rm -rf "$DEST.new"
+        echo "   added what was missing in $DEST"
+    else
+        mv "$DEST.new" "$DEST"
+        echo "   copied to $DEST"
+    fi
 fi
 
 # images built before this was fixed ship these without the right to run

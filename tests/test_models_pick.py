@@ -12,6 +12,7 @@ TOOL = pathlib.Path(__file__).resolve().parents[1] / "iso/airootfs/usr/local/bin
 @pytest.fixture
 def mm(tmp_path, monkeypatch):
     monkeypatch.setenv("AIOS_HOME", str(tmp_path))
+    (tmp_path / "models").mkdir(exist_ok=True)
     loader = importlib.machinery.SourceFileLoader("mkos_models", str(TOOL))
     mod = importlib.util.module_from_spec(importlib.util.spec_from_loader("mkos_models", loader))
     loader.exec_module(mod)

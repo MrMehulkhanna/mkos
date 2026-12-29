@@ -905,7 +905,8 @@ if [ -d /opt/aios ] && command -v aios-setup >/dev/null 2>&1; then
     for udir in /home/*; do
         [ -d "$udir" ] || continue
         # there and really its own: one copied from /opt cannot install anything
-        [ -x "$udir/aios/.venv/bin/python" ] && head -n1 "$udir/aios/.venv/bin/pip" 2>/dev/null | grep -qF "$udir/aios/.venv/" && continue
+        # and complete: 12.30 could leave ~/aios with an engine but no code
+        [ -f "$udir/aios/run.sh" ] && [ -f "$udir/aios/src/app.py" ] && [ -x "$udir/aios/.venv/bin/python" ] && head -n1 "$udir/aios/.venv/bin/pip" 2>/dev/null | grep -qF "$udir/aios/.venv/" && continue
         u=$(stat -c %U "$udir"); uid=$(id -u "$u" 2>/dev/null) || continue
         [ "$uid" -ge 1000 ] || continue
         info "Setting up voice typing and the AI backend for $u (one-time, downloads ~1 GB)…"

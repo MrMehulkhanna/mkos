@@ -35,7 +35,7 @@ try:
 except ImportError:                                     # an older system part: everything else still works
     making = None
 MODELS = pathlib.Path(os.environ.get("AIOS_HOME", HOME / "aios")) / "models"
-MODELS.mkdir(parents=True, exist_ok=True)
+# not created here: an ~/aios holding nothing but models looks installed to aios-setup
 
 # ── colours (skip when piped) ───────────────────────────────────────────────
 _C = sys.stdout.isatty()
@@ -689,7 +689,8 @@ def detect_hardware() -> dict:
         pass
     # Disk free (models dir)
     try:
-        s = shutil.disk_usage(str(MODELS))
+        # the folder comes with the first download: until then ask the one it will be in
+        s = shutil.disk_usage(next(d for d in (MODELS, *MODELS.parents) if d.is_dir()))
         hw["disk_free_gb"] = round(s.free / (1024 ** 3), 1)
     except OSError:
         pass
