@@ -821,6 +821,7 @@ def cmd_get(mid: str) -> None:
     Told.id = mid
     Told.say("loading", why="")
     r = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", f"--unit={unit(mid)}", f"--setenv=AIOS_HOME={MODELS.parent}",
+                        *(["systemd-inhibit", "--what=sleep", "--who=MKOS", "--why=Downloading a model"] if shutil.which("systemd-inhibit") else []),      # a locked PC waits for it, then sleeps
                         sys.executable, os.path.realpath(__file__), "download", mid, "--force", "--told"], capture_output=True, text=True)
     if r.returncode and "already" not in r.stderr:
         Told.say("failed", why=(r.stderr.strip() or "It could not be started.")[:200])
