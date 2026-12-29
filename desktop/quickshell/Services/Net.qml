@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Networking
 import Quickshell.Bluetooth
 
@@ -35,65 +36,79 @@ Singleton {
     readonly property string icon: wired ? "ethernet" : (!wifiEnabled || !wifiConnected) ? "wifi-off" : "wifi"
     readonly property string label: wired ? "Wired" : !wifiEnabled ? "Wi-Fi off" : wifiConnected ? ssid : "Not connected"
 
-    property bool scanning: false
-    property int wifiScanRemaining: 0
-    readonly property bool wifiScanning: wifiScanRemaining > 0 || scanning
+    // ── the list of networks in Settings ───────────────────────────────
+    // A snapshot: it is looked up once when the page opens and again only when "Scan" is pressed.
+    // It never moves by itself, and not at all while `holdWifi` is set (a password is being typed).
+    property var  wifiList: []          // [{ ssid, signal 0…100, open }]
+    property var  _newList: null        // found while the list was held: shown afterwards
+    property bool holdWifi: false
+    readonly property bool wifiScanning: scanProc.running
+    onHoldWifiChanged: if (!holdWifi && _newList) { wifiList = _newList; _newList = null }
 
-    Timer {
-        id: wifiScanCountdown
-        interval: 1000
-        repeat: true
-        running: root.wifiScanRemaining > 0
-        onTriggered: {
-            root.wifiScanRemaining--
-            if (root.wifiScanRemaining % 6 === 0 && root.wifiScanRemaining > 0) {
-                Quickshell.execDetached(["nmcli", "dev", "wifi", "rescan"])
-            }
-            if (root.wifiScanRemaining <= 0) {
-                root.stopWifiScan()
-            }
+    function wifi(name) { for (const n of wifiNetworks) if (n.name === name) return n; return null }
+
+    function _read(text) {
+        const best = {}
+        for (const line of text.split("\n")) {
+            const m = /^([^:]*):(\d+):([^:]*):(.*)$/.exec(line)
+            if (!m) continue
+            const ssid = m[4].replace(/\\(.)/g, "$1"), signal = parseInt(m[2])
+            if (ssid && (!best[ssid] || best[ssid].signal < signal)) best[ssid] = { ssid: ssid, signal: signal, open: m[3].trim() === "" || m[3].trim() === "--" }
+        }
+        const on = root.ssid
+        if (on && !best[on]) best[on] = { ssid: on, signal: Math.round(root.strength * 100), open: false }
+        const list = Object.values(best).sort((x, y) => ((y.ssid === on) - (x.ssid === on)) || (y.signal - x.signal))
+        if (!list.length && wifiList.length) return
+        if (holdWifi) _newList = list
+        else { wifiList = list; _newList = null }
+    }
+
+    Process {
+        id: scanProc
+        property bool again: false      // first what is known already, at once; then one real scan
+        command: ["nmcli", "-t", "-e", "yes", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "dev", "wifi", "list", "--rescan", again ? "yes" : "no"]
+        stdout: StdioCollector { onStreamFinished: root._read(this.text) }
+        onExited: if (!again) { again = true; Qt.callLater(() => scanProc.running = true) }
+    }
+    function scan(fresh) {
+        if (scanProc.running || !wifiEnabled) return
+        savedProc.running = true
+        scanProc.again = !!fresh
+        scanProc.running = true
+    }
+
+    // networks whose password this PC has. The live list above only holds the connected one while nothing scans
+    property var wifiSaved: []
+    Process {
+        id: savedProc
+        command: ["nmcli", "-t", "-e", "yes", "-f", "TYPE,NAME", "con", "show"]
+        stdout: StdioCollector {
+            onStreamFinished: root.wifiSaved = this.text.split("\n").filter(l => l.startsWith("802-11-wireless:")).map(l => l.slice(16).replace(/\\(.)/g, "$1"))
         }
     }
+    Process { id: forgetProc; onExited: savedProc.running = true }
+    function forgetWifi(ssid) { forgetProc.command = ["nmcli", "con", "delete", "id", ssid]; forgetProc.running = true }
 
-    function setWifi(on) {
-        Networking.wifiEnabled = on
-        if (on) startWifiScan(30)
-        else stopWifiScan()
-    }
+    function setWifi(on) { Networking.wifiEnabled = on }
 
-    function scan() {
-        startWifiScan(30)
-    }
-
-    function startWifiScan(seconds) {
-        if (wifiDevice) {
-            wifiDevice.scannerEnabled = true
+    property string joining: ""         // the network being connected to
+    property string joinFailed: ""      // the one that did not work
+    signal joined(string ssid)
+    Process {
+        id: joinProc
+        onExited: code => {
+            const name = root.joining
+            root.joining = ""
+            savedProc.running = true
+            if (code === 0) root.joined(name)
+            else root.joinFailed = name
         }
-        root.scanning = true
-        root.wifiScanRemaining = seconds || 30
-        Quickshell.execDetached(["nmcli", "dev", "wifi", "rescan"])
     }
-
-    function stopWifiScan() {
-        root.wifiScanRemaining = 0
-        root.scanning = false
-        if (wifiDevice) wifiDevice.scannerEnabled = false
-    }
-
     function connectWifi(ssid, password) {
-        if (!ssid) return
-        if (password) {
-            Quickshell.execDetached(["nmcli", "dev", "wifi", "connect", ssid, "password", password])
-        } else {
-            Quickshell.execDetached(["nmcli", "dev", "wifi", "connect", ssid])
-        }
-        connectRefreshTimer.restart()
-    }
-
-    Timer {
-        id: connectRefreshTimer
-        interval: 3500
-        onTriggered: root.scan()
+        if (!ssid || joinProc.running) return
+        joinFailed = ""; joining = ssid
+        joinProc.command = ["nmcli", "-w", "40", "dev", "wifi", "connect", ssid].concat(password ? ["password", password] : [])
+        joinProc.running = true
     }
 
     // ── bluetooth ──────────────────────────────────────────────────────

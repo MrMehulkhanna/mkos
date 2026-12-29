@@ -12,7 +12,7 @@ OverlayWindow {
     id: win
     name: "settings"
     onOpened: { HyprOpts.refresh(); Power.refreshProfile(); Wallpaper.refresh(); Aios.refreshWanted++; Aios.refresh(); sysinfo.running = true; binds.running = true }
-    onOpenChanged: if (!open) { Aios.refreshWanted = Math.max(0, Aios.refreshWanted - 1); Net.stopWifiScan(); Net.setDiscovering(false); win.wifiPskFor = "" }
+    onOpenChanged: if (!open) { Aios.refreshWanted = Math.max(0, Aios.refreshWanted - 1); Net.setDiscovering(false); win.wifiPskFor = "" }
 
     property string wifiPskFor: ""
     property int aiTab: 0
@@ -1137,22 +1137,26 @@ OverlayWindow {
         id: network
         Column {
             spacing: 0
-            Component.onCompleted: if (Net.wifiEnabled) Net.startWifiScan(30)
-            Connections { target: Net; function onWifiEnabledChanged() { if (Net.wifiEnabled) Net.startWifiScan(30) } }
+            // one look when the page opens, then only when "Scan" is pressed; a field in use holds the list still
+            Component.onCompleted: { win.wifiPskFor = ""; Net.joinFailed = ""; Net.scan() }
+            Component.onDestruction: Net.holdWifi = false
+            Binding { target: Net; property: "holdWifi"; value: win.wifiPskFor !== "" || Net.joining !== "" || overNets.hovered }
+            Timer { id: wifiUp; interval: 2500; onTriggered: Net.scan(true) }        // the card needs a moment after it is switched on
+            Connections { target: Net
+                function onWifiEnabledChanged() { if (Net.wifiEnabled) wifiUp.restart(); else win.wifiPskFor = "" }
+                function onJoined(ssid) { if (win.wifiPskFor === ssid) win.wifiPskFor = "" }
+                function onJoinFailedChanged() { if (Net.joinFailed) win.wifiPskFor = Net.joinFailed }
+            }
             Group {
                 SettingRow { icon: "wifi"
                     label: "Wi-Fi"
-                    description: Net.wifiScanning
-                        ? "Scanning for networks (" + (Net.wifiScanRemaining > 0 ? Net.wifiScanRemaining + "s" : "active") + ")…"
-                        : Net.label
+                    description: Net.wifiScanning ? "Looking for networks…" : Net.label
                     Row {
                         spacing: 8
                         Btn {
-                            enabled: Net.wifiEnabled
-                            icon: Net.wifiScanning ? "refresh-cw" : "search"
-                            label: Net.wifiScanning ? "Scanning (" + (Net.wifiScanRemaining > 0 ? Net.wifiScanRemaining + "s" : "active") + ")…" : "Scan (30s)"
-                            active: Net.wifiScanning
-                            onClicked: Net.startWifiScan(30)
+                            enabled: Net.wifiEnabled && !Net.wifiScanning
+                            icon: "search"; label: "Scan"
+                            onClicked: Net.scan(true)
                         }
                         Toggle { anchors.verticalCenter: parent.verticalCenter; checked: Net.wifiEnabled; onToggled: v => Net.setWifi(v) }
                     }
@@ -1228,27 +1232,44 @@ OverlayWindow {
                     }
                 }
             }
-            Group { title: "Networks"
+            Group { title: "Networks"; visible: Net.wifiEnabled && Net.wifiList.length > 0
+                HoverHandler { id: overNets }
                 Repeater {
-                    model: Net.wifiNetworks.slice().sort((a, b) => (b.connected - a.connected) || (b.signalStrength - a.signalStrength))
+                    model: ScriptModel { values: Net.wifiList; objectProp: "ssid" }
                     Column {
+                        id: netRow
                         required property var modelData
+                        readonly property string ssid: modelData.ssid
+                        readonly property var  live: Net.wifi(ssid)
+                        readonly property bool on: Net.ssid === ssid
+                        readonly property bool known: Net.wifiSaved.includes(ssid) || !!live && live.known
+                        readonly property bool asking: win.wifiPskFor === ssid && !on
+                        function join() { if (psk.text.length > 0) Net.connectWifi(ssid, psk.text) }
                         width: parent.width
-                        SettingRow { icon: "wifi"; tint: modelData.connected ? Theme.green : Theme.text2
-                            label: modelData.name || "(hidden)"
-                            description: (modelData.connected ? "Connected · " : modelData.known ? "Saved · " : "") + Math.round(Net.level(modelData) * 100) + "% signal"
+                        SettingRow { icon: "wifi"; tint: netRow.on ? Theme.green : Theme.text2
+                            label: netRow.ssid
+                            description: Net.joining === netRow.ssid ? "Connecting…"
+                                : (netRow.on ? "Connected · " : netRow.known ? "Saved · " : netRow.modelData.open ? "Open · " : "") + (netRow.on ? Math.round(Net.strength * 100) : netRow.modelData.signal) + "% signal"
                             Row {
                                 spacing: 6
-                                Btn { visible: modelData.connected; icon: "x"; label: "Disconnect"; onClicked: { modelData.disconnect(); Qt.callLater(Net.scan) } }
-                                Btn { visible: !modelData.connected && modelData.known; icon: "check"; label: "Connect"; onClicked: { Net.connectWifi(modelData.name); Qt.callLater(Net.scan) } }
-                                Btn { visible: !modelData.connected && !modelData.known; icon: "lock"; label: "Join"; onClicked: win.wifiPskFor = (win.wifiPskFor === modelData.name ? "" : modelData.name) }
-                                Btn { visible: modelData.known && !modelData.connected; icon: "trash"; onClicked: { modelData.forget(); Qt.callLater(Net.scan) } }
+                                Btn { visible: netRow.on; icon: "x"; label: "Disconnect"; onClicked: if (netRow.live) netRow.live.disconnect() }
+                                Btn { visible: !netRow.on && !netRow.asking; enabled: Net.joining === ""
+                                    readonly property bool free: netRow.known || netRow.modelData.open
+                                    icon: free ? "check" : "lock"; label: free ? "Connect" : "Join"
+                                    onClicked: { Net.joinFailed = ""; if (free) Net.connectWifi(netRow.ssid); else win.wifiPskFor = netRow.ssid } }
+                                Btn { visible: netRow.asking && Net.joining === ""; icon: "x"; label: "Cancel"; onClicked: { Net.joinFailed = ""; win.wifiPskFor = "" } }
+                                Btn { visible: netRow.known && !netRow.on && Net.joining === ""; icon: "trash"; onClicked: Net.forgetWifi(netRow.ssid) }
                             }
                         }
                         Rectangle {
-                            visible: win.wifiPskFor === modelData.name && !modelData.connected
+                            visible: netRow.asking
+                            onVisibleChanged: { psk.text = ""; if (visible) { psk.forceActiveFocus(); Qt.callLater(inSight) } }
+                            function inSight() {         // opened at the lower edge: bring the whole field up
+                                const y = mapToItem(flick.contentItem, 0, 0).y
+                                flick.contentY = Math.max(0, Math.min(Math.max(flick.contentY, y + height + 40 - flick.height), Math.max(0, flick.contentHeight - flick.height)))
+                            }
                             width: parent.width - 36; x: 18; height: 46; radius: 14
-                            color: Theme.alpha(Theme.text, 0.06); border.width: 1; border.color: Theme.alpha(Theme.accent, 0.5)
+                            color: Theme.alpha(Theme.text, 0.06); border.width: 1; border.color: Theme.alpha(Net.joinFailed === netRow.ssid ? Theme.red : Theme.accent, 0.5)
                             Row {
                                 anchors.fill: parent
                                 anchors.leftMargin: 14; anchors.rightMargin: 8
@@ -1258,27 +1279,24 @@ OverlayWindow {
                                     width: parent.width - joinBtn.width - showPassBtn.width - 24
                                     height: parent.height
                                     verticalAlignment: TextInput.AlignVCenter
+                                    clip: true
+                                    readOnly: Net.joining !== ""        // not disabled: that would take the cursor away
                                     echoMode: showPassBtn.active ? TextInput.Normal : TextInput.Password
                                     color: Theme.text
                                     font.family: Theme.font
                                     font.pixelSize: Theme.fontSm
-                                    focus: visible
+                                    onTextEdited: Net.joinFailed = ""
                                     Text {
                                         anchors.fill: parent
                                         verticalAlignment: Text.AlignVCenter
+                                        elide: Text.ElideRight
                                         visible: !psk.text
-                                        text: "Enter password for " + modelData.name
+                                        text: "Password for " + netRow.ssid
                                         color: Theme.muted
                                         font: psk.font
                                     }
-                                    Keys.onReturnPressed: {
-                                        if (psk.text.length > 0) {
-                                            Net.connectWifi(modelData.name, psk.text)
-                                            try { modelData.connectWithPsk(psk.text) } catch (e) {}
-                                        }
-                                        psk.text = ""
-                                        win.wifiPskFor = ""
-                                    }
+                                    Keys.onReturnPressed: netRow.join()
+                                    Keys.onEnterPressed: netRow.join()
                                 }
                                 IconButton {
                                     id: showPassBtn
@@ -1290,17 +1308,17 @@ OverlayWindow {
                                 Btn {
                                     id: joinBtn
                                     anchors.verticalCenter: parent.verticalCenter
-                                    icon: "check"; label: "Connect"; active: true; iconColor: Theme.onAccent
-                                    onClicked: {
-                                        if (psk.text.length > 0) {
-                                            Net.connectWifi(modelData.name, psk.text)
-                                            try { modelData.connectWithPsk(psk.text) } catch (e) {}
-                                        }
-                                        psk.text = ""
-                                        win.wifiPskFor = ""
-                                    }
+                                    enabled: Net.joining === ""
+                                    icon: "check"; label: Net.joining === netRow.ssid ? "Connecting…" : "Connect"; active: true; iconColor: Theme.onAccent
+                                    onClicked: netRow.join()
                                 }
                             }
+                        }
+                        Text {
+                            visible: netRow.asking && Net.joinFailed === netRow.ssid
+                            x: 32; topPadding: 6; bottomPadding: 4
+                            text: "That did not work. Check the password and try again."
+                            color: Theme.red; font.family: Theme.font; font.pixelSize: Theme.fontXs
                         }
                     }
                 }
