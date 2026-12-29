@@ -4,6 +4,7 @@
 #
 #    iso/build.sh
 #    MKOS_BUILD_DIR=/mnt/big/mkos iso/build.sh      # custom work location
+#    MKOS_VERSION=2026.12.30.1 iso/build.sh         # a second image on the same day
 #
 #  Requirements: Arch Linux, internet, sudo (archiso and mkarchiso need root).
 #  Everything that ships comes from the repository itself:
@@ -96,6 +97,8 @@ sed -i \
     -e 's/^iso_publisher=.*/iso_publisher="MKOS Linux <https:\/\/github.com\/MrMehulkhanna\/mkos>"/' \
     -e 's/^iso_application=.*/iso_application="MKOS Linux live and installer"/' \
     "$PROFILE/profiledef.sh"
+# a second image on the same day gets its own number instead of replacing the first: MKOS_VERSION=2026.12.30.1
+[ -z "${MKOS_VERSION:-}" ] || sed -i "s/^iso_version=.*/iso_version=\"$MKOS_VERSION\"/" "$PROFILE/profiledef.sh"
 
 # ----------------------------------------------------------------------------
 log "4/6  packages + live services"

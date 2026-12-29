@@ -102,6 +102,7 @@ check "desktop package list is on the ISO" guest 'test "$(wc -l < /usr/local/sha
 check "bundled [mkos] repo is on the ISO" guest 'test -f /opt/mkos-repo/mkos.db.tar.gz'
 check "the probe runs as the installer runs it" guest 'runuser -u mkos -- sudo -n /usr/local/bin/mkos-install-engine --probe | python3 -c "import json,sys; d=json.load(sys.stdin); assert d[\"uefi\"]"'
 check "swaync is drawn in software"       guest 'tr "\0" "\n" < /proc/$(pgrep -x swaync)/environ | grep -q GSK_RENDERER=cairo'
+check "looking for AI models leaves no half-made AI folder (live)" guest 'sleep 15; runuser -u mkos -- env HOME=/home/mkos mkos-models recommend --json >/dev/null; ! test -e /home/mkos/aios'
 failed=$(guest 'systemctl --failed --no-legend --plain | cut -d" " -f1' | paste -sd' ')
 [ -z "$failed" ] && ok "no failed units in the live session" || bad "failed units: $failed"
 shot live-desktop && ok "screenshot: $OUT/live-desktop.png" || bad "no screenshot of the live desktop"
@@ -182,6 +183,12 @@ EXTRA_CMDLINE=console=ttyS0,115200"
     [ -z "$failed" ] && ok "no failed units on the installed system" || bad "failed units: $failed"
     sleep 25
     shot installed-desktop alex && ok "screenshot: $OUT/installed-desktop.png" || bad "no screenshot of the installed desktop"
+    # the first-boot button "Set up the AI", as the user presses it: it has to end with an AI that answers
+    guest 'uid=$(id -u alex); cd /; export uid; setsid -f bash -c "runuser -u alex -- env HOME=/home/alex XDG_RUNTIME_DIR=/run/user/$uid DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus AIOS_SETUP_UNATTENDED=1 aios-setup > /root/setup.out 2>&1; echo exit \$? >> /root/setup.out" </dev/null >/dev/null 2>&1' >/dev/null
+    for _ in $(seq 90); do guest 'grep -q "^exit " /root/setup.out' >/dev/null 2>&1 && break; sleep 5; done
+    guest 'cat /root/setup.out' >"$OUT/ai-setup.out" 2>/dev/null
+    check "\"Set up the AI\" finishes and brings the code" guest 'grep -qx "exit 0" /root/setup.out && test -f /home/alex/aios/src/app.py && test -x /home/alex/aios/run.sh'
+    check "the AI answers on the fresh install" guest 'for i in $(seq 40); do curl -s -o /dev/null -m 2 http://127.0.0.1:8778/ && exit 0; sleep 2; done; exit 1'
     if [ "$mode" = alongside ]; then
         check "boot menu finds Windows (os-prober)" guest 'os-prober | grep -q "Windows"'
     fi
