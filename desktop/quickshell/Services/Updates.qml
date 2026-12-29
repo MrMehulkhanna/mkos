@@ -130,7 +130,9 @@ Singleton {
     Timer { interval: 10 * 60 * 1000; running: true; repeat: true; onTriggered: if (Date.now() - root.lookedAt >= root.every || Date.now() < root.lookedAt) root.look() }
     Process {
         id: lookProc
-        command: ["mkos-update", "--check-new"]
+        // An older updater does not know this word and would start a whole update: then nothing is asked.
+        // Nor while an update runs that was started somewhere else.
+        command: ["bash", "-c", 'grep -q -- --check-new "$(command -v mkos-update)" || exit 0; systemctl is-active -q "mkos-update-*.service" && exit 0; exec mkos-update --check-new']
         stdout: StdioCollector {
             onStreamFinished: {
                 const t = this.text.trim().split(" ")

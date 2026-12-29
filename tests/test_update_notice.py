@@ -37,3 +37,15 @@ def test_a_developers_checkout_that_is_ahead(pc):
     git(home, "clone", "-q", str(hub), "aios"); (home / "aios/.mkos-dev").touch(); version.write_text("0" * 40)
     git(home / "aios", "commit", "-q", "--allow-empty", "-m", "mine"); assert ask() == "current"
     git(hub, "commit", "-q", "--allow-empty", "-m", "two"); assert ask().startswith("new ")
+
+
+def test_an_older_updater_is_never_started_by_the_look(tmp_path):
+    """It does not know --check-new and would run a whole update."""
+    import re
+    qml = (UPDATER.parents[5] / "desktop/quickshell/Services/Updates.qml").read_text()
+    look = re.search(r"'(grep -q -- .+?)'\]", qml)[1]
+    old = tmp_path / "mkos-update"; old.write_text(f"#!/bin/bash\ntouch {tmp_path}/updated\n"); old.chmod(0o755)
+    run = lambda: subprocess.run(["bash", "-c", look], env={"PATH": f"{tmp_path}:/usr/bin:/bin"}, capture_output=True, text=True)
+    run(); assert not (tmp_path / "updated").exists()
+    old.write_text('#!/bin/bash\n[ "$1" = --check-new ] && echo current\n'); assert run().stdout.strip() == "current"
+    assert "--check-new" in UPDATER.read_text()

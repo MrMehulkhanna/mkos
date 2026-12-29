@@ -62,7 +62,7 @@ Singleton {
     function go(d) { day = d === view.today ? "" : d; reply = ""; asking = ""; removed = null; refresh() }
     function say(text) {
         busy = true; reply = ""; removed = null
-        call("POST", "/api/plan/say", { text: text, day: day, asking: asking }, r => { reply = r.reply; asking = ""; show(r.view) })
+        call("POST", "/api/plan/say", { text: text, day: day, asking: asking }, r => { reply = r.reply; if (!r.again) asking = ""; show(r.view) })
     }
     function change(id, what) { call("POST", "/api/plan/task", Object.assign({ id: id }, what), () => refresh()) }
     function remove(i) { removed = i; change(i.id, { gone: true }) }

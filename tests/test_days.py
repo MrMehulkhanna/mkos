@@ -73,6 +73,23 @@ def test_stopping_a_series_ends_it():
     put("study for the next 5 days"); say("stop study"); assert days("Study") == []
 
 
+def test_said_again_it_moves_and_does_not_double():
+    put("gym on monday, wednesday and friday at 6pm"); days("Gym"); r = say("gym on monday, wednesday and friday at 7pm")
+    assert "replaces the one at 6:00 PM" in r
+    for d in ("2026-12-30", "2027-01-01", "2027-01-04"): assert [i["start"] for i in plan.items(d, WED)] == [19 * 60]
+
+
+def test_other_days_keep_the_old_time():
+    put("gym every day at 6pm"); put("gym for the next 2 days at 8pm"); put("gym on 4 january at 7am")
+    at_ = lambda d: [i["start"] // 60 for i in plan.items(d, WED)]
+    assert [at_(d) for d in (DAY, NEXT, "2027-01-01", "2027-01-04", "2027-01-05")] == [[20], [20], [18], [7], [18]]
+
+
+def test_twice_a_day_stays_twice():
+    put("medicine every day at 9 am, medicine every day at 9 pm"); put("walk at 10am, walk at 6pm")
+    assert [(i["title"], i["start"] // 60) for i in plan.items(NEXT, WED)] == [("Medicine", 9), ("Medicine", 21)] and [i["start"] // 60 for i in plan.items(DAY, WED) if i["title"] == "Walk"] == [10, 18]
+
+
 # ── bedtime ──
 @pytest.mark.parametrize("text,bed,tonight", [
     ("i sleep at 11 pm", 1380, False), ("my bedtime is 11:30", 1410, False), ("i go to bed at midnight", 1440, False), ("remind me to sleep at 11", 1380, False), ("set my sleep time to 12:30", 1470, False),
@@ -97,6 +114,22 @@ def test_the_evening_with_everything_at_once():
     assert all(plan.due(at(21, m)) is None for m in (1, 2, 5, 30, 59))
     q = plan.due(at(22)); assert q["key"] == "bed:" + DAY and q["title"] == "Bed in one hour" and "Gym at 7:00 AM" in q["text"]
     assert plan.due(at(22, 1)) is None and plan.due(at(23, 30)) is None
+
+
+def test_what_ends_at_the_last_reminder_is_asked_after_it():
+    put("movie at 9:30 pm for 30 minutes"); plan.due(at(20)); plan.due(at(21)); plan.due(at(21, 30))
+    assert plan.due(at(22))["key"].startswith("bed:") and plan.due(at(22, 1)) is None and "Movie" in plan.due(at(22, 3))["title"]
+
+
+@pytest.mark.parametrize("text", ["next week", "this week", "week"])
+def test_a_bare_week_is_only_for_the_page(text): assert plan.understand(text, WED) is None and plan.understand(text, WED, page=True)["do"] == "days" and plan.understand("show my week", WED)["do"] == "days"
+
+
+def test_the_question_stays_until_it_is_answered(client_):
+    n = lambda: len(plan.items(dt.date.today().isoformat())); before, key = n(), "night:" + evening.night(dt.datetime.now())[0]
+    r = client_.post("/api/plan/say", json={"text": "it was good", "asking": key}).json(); assert r["again"] and "finish" in r["reply"]
+    r = client_.post("/api/plan/say", json={"text": "blue elephants", "asking": key}).json(); assert r["again"]
+    r = client_.post("/api/plan/say", json={"text": "6 glasses of water, bed at 11:30", "asking": key}).json(); assert not r["again"] and "11:30" in r["reply"] and n() == before
 
 
 def test_a_look_does_not_use_the_question_up():

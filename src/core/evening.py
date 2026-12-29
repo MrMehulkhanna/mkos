@@ -135,6 +135,7 @@ def busy(now: dt.datetime) -> bool:
 
 
 _ALL = re.compile(r"^\s*(?:yes,? )?(?:(?:i(?:'ve| have)? )?(?:did|done|finished|completed)(?: with)? )?(?:(?:all|everything)(?: of (?:it|them))?(?: (?:is |are )?(?:done|finished))?|(?:all )?(?:done|finished))(?:,? (?:except|but(?: not)?|apart from|not)(?: for)? (?P<x>.+?))?[.! ]*$", re.I)
+AGAIN = ("Thanks. What did you finish, and did you eat, drink or do anything that is not noted yet?",)
 HELP = "I did not get that. Say what you finished, what you ate or drank, or when you go to bed, for example: “I finished the report, 6 glasses of water, bed at 11:30”."
 
 
@@ -149,6 +150,8 @@ def answer(kind: str, day: str, text: str, now: dt.datetime) -> str:
         n = 30 if m["half"] else 60 if m["one"] else int(m["n"]) * (60 if m["u"][0].lower() == "h" else 1)
         at = max(EARLIEST, min(bed + (-n if m["w"].lower() == "earlier" else n), LATEST))
     if at is not None: return plan.act({"do": "bed", "at": at, "tonight": True}, now)
+    if re.match(r"^\s*(?:it was |it'?s been |my day was |today was )?(?:a |an )?(?:very |really |so |quite |pretty )*(?:good|great|nice|fine|okay|ok|amazing|awesome|productive|normal|busy|long|tiring|bad|awful|terrible|hard|boring|not (?:so |that |too )?(?:good|bad|great))(?: day| one)?[.! ]*$", text, re.I) and kind == "night":
+        return AGAIN[0]
     yes = re.match(r"^\s*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|right|haan?|fine|good|great)[.! ]*$", text, re.I)
     if kind == "bed" and yes: return f"Good. Bed at {plan.clock(bed % 1440)}."
     if m := _ALL.match(text):

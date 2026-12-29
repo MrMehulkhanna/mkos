@@ -22,7 +22,7 @@ PanelWindow {
     onShownChanged: { if (shown) away.restart(); else leaving.restart() }
     mask: Region { item: win.shown ? card : null }
     Timer { id: leaving; interval: Theme.normal + 40 }
-    Timer { id: away; interval: win.q.brief ? 6000 : 45000; running: win.shown && !over.hovered; onTriggered: Day.question = null }
+    Timer { id: away; interval: win.q.brief ? 6000 : /^(night|bed):/.test(win.q.key || "") ? 8 * 60000 : 45000; running: win.shown && !over.hovered; onTriggered: Day.question = null }
 
     Glass {
         id: card

@@ -317,7 +317,9 @@ def _unfold(day: str, today: str):
     """Put what repeats onto this day, once. Not onto days that are over."""
     if day < today: return
     c, wd = _c(), str(dt.date.fromisoformat(day).weekday())
-    for s in c.execute("SELECT * FROM plan_series WHERE since<=? AND (until IS NULL OR until>?)", (day, day)).fetchall():
+    for s in c.execute("SELECT * FROM plan_series WHERE since<=? AND (until IS NULL OR until>?) ORDER BY rowid DESC", (day, day)).fetchall():
+        # said again for some days, with another time: there the newer one counts
+        if wd in s["days"] and not _DOSE.search(s["title"]) and any(_core(i["title"]) == _core(s["title"]) for i in c.execute("SELECT title FROM plan_items WHERE day=? AND gone=0 AND COALESCE(series,'')<>?", (day, s["id"])).fetchall()): continue
         if wd in s["days"] and not c.execute("SELECT 1 FROM plan_items WHERE series=? AND day=?", (s["id"], day)).fetchone():
             c.execute("INSERT INTO plan_items (id,day,title,start,mins,priority,fixed,lo,hi,series,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                       (db.nid(), day, s["title"], s["start"], s["mins"], s["priority"], int(s["start"] is not None), s["lo"], s["hi"], s["id"], time.time()))
@@ -361,6 +363,9 @@ def fill(day: str, now: dt.datetime | None = None):
     c.commit()
 
 
+_DOSE = re.compile(r"\b(?:medicines?|medication|tablets?|pills?|insulin|drops|syrup|antibiotics?|vitamins?|dose|brush)\b", re.I)      # several times a day on purpose
+
+
 def _core(title: str) -> tuple:
     """What makes a title the same task: “Gym” and “Go to the gym”."""
     w = re.findall(r"\w+", title.lower())
@@ -369,7 +374,7 @@ def _core(title: str) -> tuple:
 
 def add(drafts: list[dict], now: dt.datetime | None = None) -> list[str]:
     """Put tasks into their days. → their ids"""
-    now, c, ids, days = now or dt.datetime.now(), _c(), [], set()
+    now, c, ids, days, mine = now or dt.datetime.now(), _c(), [], set(), []
     today, clock = now.date().isoformat(), now.hour * 60 + now.minute
     for g in drafts:
         start, day, series = g.get("start"), g["day"], None
@@ -384,8 +389,15 @@ def add(drafts: list[dict], now: dt.datetime | None = None) -> list[str]:
                 c.execute("DELETE FROM plan_series WHERE id=?", (series,)); series, day = None, max(g["day"], today)
             else:
                 c.execute("UPDATE plan_series SET since=? WHERE id=?", (day, series)); g["day"] = day
+                for o in c.execute("SELECT * FROM plan_series WHERE id<>? AND (until IS NULL OR until>?)", (series, day)).fetchall():      # the same routine said again: the new one takes its place
+                    if o["id"] in mine or _core(o["title"]) != _core(g["title"]) or _DOSE.search(g["title"]) or not set(o["days"]) <= set(g["days"]): continue
+                    if g.get("until") and (not o["until"] or o["until"] > g["until"]): continue
+                    stop(o["id"], day); g["instead"] = o["start"]
+                mine.append(series)
         if day == today and start is not None and start < clock: start = None              # that time is over: a free slot instead
-        same = next((i for i in c.execute("SELECT id, title FROM plan_items WHERE day=? AND gone=0 AND done_at IS NULL", (day,)).fetchall() if _core(i["title"]) == _core(g["title"])), None)
+        c.commit(); _unfold(day, today)
+        same = next((i for i in c.execute("SELECT id, title, start, series FROM plan_items WHERE day=? AND gone=0 AND done_at IS NULL", (day,)).fetchall()
+                     if _core(i["title"]) == _core(g["title"]) and not (start is not None and i["start"] not in (None, start) and (i["id"] in ids or _DOSE.search(g["title"])))), None)
         if same:                                                                           # said again, with a new time: the same task
             c.execute("UPDATE plan_items SET start=COALESCE(?,start), fixed=MAX(fixed,?), mins=?, priority=?, series=COALESCE(?,series) WHERE id=?",
                       (start, int(start is not None), g["mins"], g["priority"], series, same["id"]))
@@ -803,7 +815,7 @@ def understand(text: str, now: dt.datetime | None = None, day: str = "", page: b
     if not t or len(t) > 3000 or "```" in t: return None
     if _HOW.match(t): return {"do": "how"}
     if u := evening.understand(t, page): return u
-    if m := _WEEKQ.match(t): return {"do": "days", "next": bool(m[1])}
+    if (m := _WEEKQ.match(t)) and (page or re.search(r"\b(?:my|show|plan|schedule|calendar|tasks|timetable)\b", t, re.I)): return {"do": "days", "next": bool(m[1])}
     if m := _GOAL.match(t): return {"do": "goal", "what": {"f": "fibre", "p": "protein"}.get(m["n"][0].lower(), "kcal"), "to": int(m["g"])}
     if re.match(r"^what(?:'?s| is) next[?. ]*$|^what now[?. ]*$", t, re.I) and items(today, now): return {"do": "show", "day": today, "next": True}
     if _SHOW.match(t): return {"do": "show", "day": when(t), "done": bool(re.search(r"\b(done|finish|complete|did i|have i)", t, re.I)), "next": bool(re.search(r"\b(next|now|first|priorit)", t, re.I))}
@@ -923,7 +935,7 @@ def act(u: dict, now: dt.datetime | None = None, drafts: list[dict] | None = Non
         out = []
         for g, i in zip(got, new):
             if not g["days"] or not i["series"]: continue
-            out.append(f"{i['title']}: {span.name(g, now.date())}" + (f", {clock(g['start'])}" if g["start"] is not None else "") + "." + (" I took the days with the least on them." if g.get("picked") else ""))
+            out.append(f"{i['title']}: {span.name(g, now.date())}" + (f", {clock(g['start'])}" if g["start"] is not None else "") + "." + (" I took the days with the least on them." if g.get("picked") else "") + (f" It replaces the one at {clock(g['instead'])}." if g.get("instead") is not None and g["instead"] != g["start"] else ""))
         once = [i for g, i in zip(got, new) if not (g["days"] and i["series"])]
         for d in sorted({i["day"] for i in once}):
             mine = sorted((i for i in once if i["day"] == d), key=lambda i: (i["start"] is None, i["start"] or 0))
@@ -1104,9 +1116,10 @@ def due(now: dt.datetime | None = None, mark: bool = True) -> dict | None:
     todo = [h for h in habits.view(day) if h["value"] is None] if not s["bed_ask"] and 20 * 60 <= clock_ < 21 * 60 and "habits" not in asked else []
     if todo: new.append((20 * 60, "habits", None, "habits"))
     if not its and s["start"] <= clock_ < s["start"] + 180 and "morning" not in asked: new.append((s["start"], "morning", None, "morning"))
-    if late: new = [n for n in new if n[1] == "end"]                  # its card names what is open; a task that begins now still says so after it
+    # the evening card names what is open, so those are asked with it; everything else waits its turn behind the card
+    if late: new = [n for n in new if n[1] == "end" and late["key"].startswith("night:")]
     if not new and not late: return None
-    if mark: db.kv_set("plan_asked", {"day": day, "keys": sorted(asked | {n[3] for n in new})})
+    if mark and new: db.kv_set("plan_asked", {"day": day, "keys": sorted(asked | {n[3] for n in new})})
     if late: return late
     fresh = [n for n in new if clock_ - n[0] <= 5 or n[1] in ("food", "morning", "habits")]
     ends = [n[2] for n in new if n[1] == "end"]

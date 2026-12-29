@@ -443,11 +443,13 @@ async def plan_say(s: Say):
         u = {"do": "ate", "text": text}
     elif s.asking:
         reply = plan.answer(s.asking, text)
+    # nothing was understood, or it asks on: the next sentence still answers this question
+    again = bool(s.asking) and reply in (plan.evening.HELP, *plan.evening.AGAIN)
     if reply is None:                               # on this page a bare list is a list of tasks
         if not u and (text.endswith("?") or re.match(r"(?:what|who|why|when|where|how|which)\b", text, re.I)):
             return {"reply": "Here I look after your day. For a question, open the assistant (Super+I).", "view": plan.view(day)}
         reply = await _plan_do(u or {"do": "plan", "day": day or datetime.date.today().isoformat(), "text": text})
-    return {"reply": reply, "view": plan.view(day)}
+    return {"reply": reply, "view": plan.view(day), "again": again}
 
 @app.post("/api/plan/task")
 def plan_task(t: Task):
