@@ -263,7 +263,7 @@ OverlayWindow {
     component JobCard: Rectangle {
         id: job
         property var pick: ({})
-        readonly property string kind: pick.kind || pick.id || ""
+        readonly property string kind: pick.kind || (pick.make ? "make-" + pick.make + "s" : pick.id) || ""
         readonly property var hints: ({
             chat: ["send", "Ask anything, or say what to do: “sort my downloads by type”."],
             code: ["terminal", "Ask for a script, or paste one and ask what is wrong with it."],

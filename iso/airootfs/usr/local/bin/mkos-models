@@ -589,27 +589,31 @@ def makers(hw: dict) -> list:
                 "room": not lack or not hw["disk_free_gb"] or hw["disk_free_gb"] * 1.074 >= size - here + SPARE_DISK_GB}
     for kind, tiers in (making.TIERS.items() if making else ()):
         which, last = making.suits(kind, vram, hw["ram_gb"]), tiers[-1][2]
-        std, alt = one(which, "standard"), one(which, "uncensored")
-        if which != last and not (std["room"] or alt["room"]):           # the disk is too full for the big one
+        std, alt = one(which, "standard"), one(which if which in making.UNCENSORED else last, "uncensored")
+        if which != last and not std["room"]:           # the disk is too full for the big one
             which = last
             std, alt = one(which, "standard"), one(which, "uncensored")
-        # GB on the card, below that it takes far too long. Measured: 3.4 GB for a picture, 5.3 for five seconds of video
-        need = 3.5 if kind == "picture" else 5.5
-        runs_ = ("Runs on your graphics card. The chat model steps aside while it works." if vram >= need
-                 else f"Needs a graphics card with {need + .5:.0f} GB or more to be any fun; without one it takes very long.")
+        # GB on the card, below that it takes far too long. Measured: 3.4 GB for a picture; for video 5.3, or 3.4 when it is cut into pieces
+        good, tried = vram >= 3.5, which == last
+        runs_ = ("Needs a graphics card with 4 GB or more to be any fun; without one it takes very long." if not good
+                 else "The strongest one, with sound. It shares the work between graphics card and memory. We have not tried it on a card like yours yet." if not tried
+                 else "Runs on your graphics card in small pieces, so a clip takes a few minutes." if kind == "video" and vram < 5.5
+                 else "Runs on your graphics card. The chat model steps aside while it works.")
         s = making.SETS[which]
         # a smaller one that is here does the job already
         done = any(not making.missing(w, e) for _, _, w in tiers for e in ("standard", "uncensored"))
-        out.append({**std, "make": kind, "title": s["title"], "what": s["what"], "runs": runs_, "good": vram >= need, "covered": done, "alt": alt})
+        out.append({**std, "make": kind, "title": s["title"], "what": s["what"], "runs": runs_, "good": good, "tried": tried, "covered": done, "alt": alt})
     return out
 
 
 def remember(rec: dict) -> None:
     """For mkos-make and the assistant, so that they name the right set when nothing is here yet."""
     try:
+        if not rec["vram_gb"] and making.FOUND.is_file() and json.loads(making.FOUND.read_text()).get("vram_gb"):
+            return                                          # the graphics card is switched off to save power, not gone
         making.FOUND.parent.mkdir(parents=True, exist_ok=True)
         making.FOUND.write_text(json.dumps({"gpu": rec["gpu"], "vram_gb": rec["vram_gb"], "ram_gb": rec["ram_gb"], "makers": {m["make"]: m["id"] for m in rec["makers"]}}))
-    except (OSError, AttributeError):
+    except (OSError, AttributeError, ValueError):
         pass
 
 
@@ -617,7 +621,9 @@ def cmd_welcome(hw: dict) -> None:
     """Once per PC, as soon as there is internet: say which models suit it. Another graphics card or more memory, and it says it again."""
     seen = pathlib.Path(os.environ.get("XDG_STATE_HOME", HOME / ".local/state")) / "mkos/models-told"
     now = f"{hw['gpu_name']} {hw['vram_gb']:.0f} {hw['ram_gb']}"
-    if pathlib.Path("/run/archiso").exists() or (seen.is_file() and seen.read_text().strip() == now):
+    told = seen.read_text().splitlines() if seen.is_file() else []
+    # no card, but there was one before: it is switched off to save power
+    if pathlib.Path("/run/archiso").exists() or now in told or (not hw["vram_gb"] and told):
         return
     while subprocess.run(["nm-online", "-q", "-t", "3600"], capture_output=True).returncode == 1:
         pass
@@ -629,7 +635,7 @@ def cmd_welcome(hw: dict) -> None:
         return f"{p['title']}: {p['label']}" + (" (never refuses)" if alt and alt.get("same") else " or its uncensored edition" if alt else "")
     card = f"{hw['gpu_name'].replace('NVIDIA GeForce ', '').replace(' Laptop GPU', '')}, {hw['vram_gb']:.0f} GB" if hw["vram_gb"] else "no strong graphics card"
     seen.parent.mkdir(parents=True, exist_ok=True)
-    seen.write_text(now)
+    seen.write_text("\n".join([*told, now]) + "\n")
     r = subprocess.run(["notify-send", "-a", "MKOS", "-t", "0", "--wait", "--action=open=See the models", "The best AI models for this PC",
                         f"{card} · {hw['ram_gb'] + 1} GB of memory\n" + "\n".join(map(line, jobs))], capture_output=True, text=True)
     if r.stdout.strip() == "open":
@@ -767,8 +773,9 @@ def cmd_recommend(hw: dict, as_json: bool = False) -> None:
         get = f"mkos-models download {p.get('kind') or p['id']}"
         edition("Standard", p, get)
         if p["alt"]:
-            edition("Uncensored", p["alt"], get + " --uncensored" * (not p["alt"].get("same")))
-            if p["alt"].get("same"):
+            same = p["alt"].get("same")
+            edition("Uncensored", p["alt"], f"mkos-models download {p['alt']['id']}" if same else get + " --uncensored")
+            if same and p["alt"]["id"] == p["id"]:
                 print(f"    {'':<12}{D}The same download does both: this model never refuses a wish.{X}")
         print(f"    {D}{p.get('why') or p['runs']}{X}\n")
     print(f"{B}More of the best open models{X}\n")

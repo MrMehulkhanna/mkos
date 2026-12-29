@@ -614,7 +614,7 @@ OverlayWindow {
                             spacing: 2
                             Text { width: parent.width; elide: Text.ElideRight; text: mk.m.label; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
                             Text { width: parent.width; elide: Text.ElideRight; color: Theme.muted; font.family: Theme.font; font.pixelSize: 10
-                                text: (mk.modelData.make === "picture" ? "Makes pictures" : "Makes videos") + (mk.modelData.good ? "  ·  recommended for this PC" : "  ·  very slow on this PC") + (Settings.modelEdition === "uncensored" ? "  ·  refuses nothing" : "") }
+                                text: (mk.modelData.make === "picture" ? "Makes pictures" : "Makes videos") + (!mk.modelData.good ? "  ·  very slow on this PC" : mk.modelData.tried === false && !mk.m.same ? "  ·  for strong PCs, not tried by us yet" : "  ·  recommended for this PC") + (Settings.modelEdition === "uncensored" ? "  ·  refuses nothing" : "") }
                         }
                         Text { id: mkState; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                             text: mk.sel ? "✓" : mk.busy ? Math.floor(100 * mk.dl.have / Math.max(1, mk.dl.size)) + " %" : mk.here ? "" : mk.m.room ? "Get, " + mk.m.get_gb.toFixed(1) + " GB" : "Needs space"

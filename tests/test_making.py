@@ -13,6 +13,7 @@ def mk(tmp_path, monkeypatch):
     monkeypatch.setenv("AIOS_HOME", str(tmp_path))
     spec = importlib.util.spec_from_file_location("making", LIB)
     mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    monkeypatch.setattr(mod, "SETTINGS", tmp_path / "settings.json")                # not the ones of whoever runs this
     return mod
 
 
@@ -283,7 +284,22 @@ def test_a_strong_pc_gets_the_bigger_video_model_and_uses_what_is_here(mk, monke
     assert mk.best("video") == "make-videos-ltx"                                    # nothing here yet: the one recommended
     monkeypatch.setattr(mk, "missing", lambda which, of="": [] if which == "make-videos" else ["model"])
     assert mk.best("video") == "make-videos"                                        # the smaller one is here: it is used, not refused
-    cmd = mk.command("video", "x", "/o.avi", "wide", "", 3, 1, "vulkan0", "uncensored", "make-videos-ltx")
+    cmd = mk.command("video", "x", "/o.avi", "wide", "", 3, 1, "vulkan0", "standard", "make-videos-ltx")
     at = lambda k: cmd[cmd.index(k) + 1]
-    assert int(at("--video-frames")) % 8 == 1 and int(at("-W")) % 32 == int(at("-H")) % 32 == 0 and "abliterated" in at("--llm") and "--audio-vae" in cmd
+    assert int(at("--video-frames")) % 8 == 1 and int(at("-W")) % 32 == int(at("-H")) % 32 == 0 and "--audio-vae" in cmd
     assert len(at("--sigmas").split(",")) == int(at("--steps")) + 1
+
+
+def test_who_chose_uncensored_gets_the_video_model_that_refuses_nothing(mk, monkeypatch):
+    monkeypatch.setattr(mk, "missing", lambda which, of="": [])                     # both are here
+    assert mk.best("video") == "make-videos-ltx"
+    monkeypatch.setattr(mk, "uncensored", lambda: True)
+    assert mk.best("video") == "make-videos" and "make-videos-ltx" not in mk.UNCENSORED        # its licence forbids that
+
+
+def test_a_small_card_works_in_pieces(mk, monkeypatch, tmp_path):
+    monkeypatch.setattr(mk, "FOUND", tmp_path / "found.json")
+    for vram, limit in ((4.0, "3.3"), (6.0, None), (0, None)):
+        mk.FOUND.write_text(f'{{"vram_gb": {vram}}}')
+        cmd = mk.command("video", "x", "/o.avi", on="vulkan0")
+        assert (cmd[cmd.index("--max-vram") + 1] if "--max-vram" in cmd else None) == limit

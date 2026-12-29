@@ -84,21 +84,16 @@ Apply recommended settings?"
 fi
 
 # ---------------------------------------------------------------------------
-# 4. Optional model download
-if whiptail --title "AI models" --yesno \
-"Download a local model now?
+# 4. The AI models that suit this PC, worked out from its graphics card, memory and disk
+if command -v mkos-models >/dev/null; then
+    PICKS=$(mkos-models recommend --json 2>/dev/null | jq -r '(.picks + .makers)[] | select(.id != "" and (.same_as // "") == "")
+        | "  \(.title): \(.label)" + (if .alt then "\n      uncensored: \(.alt.label)" else "" end)')
+    [ -n "$PICKS" ] && whiptail --title "The AI models for this PC" --msgbox \
+"Picked for your graphics card and memory:
 
-The default is CPU-only (no model needed to boot).
-For local inference, Qwen3-4B is a good starter on 6 GB VRAM (~2.4 GB download).
+$PICKS
 
-You can always run 'aios-setup' later." 14 68; then
-    whiptail --msgbox \
-"Model downloads live outside this wizard for now.
-
-Run:  aios-setup
-
-That helper checks your VRAM, suggests models, and pulls them from
-Hugging Face into ~/aios/models/." 12 68
+Download them with one click in Settings > AI, once you are online." 26 72
 fi
 
 # ---------------------------------------------------------------------------

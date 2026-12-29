@@ -57,9 +57,10 @@ SETS = {
 UNCENSORED = {
     "make-pictures": {"text": ("bartowski/mlabonne_Qwen3-4B-abliterated-GGUF", "mlabonne_Qwen3-4B-abliterated-Q4_K_M.gguf",
                                "qwen3-4b-abliterated/mlabonne_Qwen3-4B-abliterated-Q4_K_M.gguf", 2.5)},
-    "make-videos-ltx": {"text": ("mlabonne/gemma-3-12b-it-abliterated-v2-GGUF", "gemma-3-12b-it-abliterated-v2.q4_k_m.gguf",
-                                 "making/video-ltx/gemma-3-12b-it-abliterated-v2.q4_k_m.gguf", 7.3)},
 }
+# These never refuse in the first place, so they are the uncensored pick as they are. LTX-2.3 has no uncensored edition here:
+# its licence (attachment A, 19) forbids getting around its safety features. Who wants one gets FastWan, on strong PCs too.
+FREE = ("make-videos",)
 # For each job the sets that do it, the strongest first: (GB on the graphics card, GB of memory, set). The last one is for everybody.
 TIERS = {"picture": [(0, 0, "make-pictures")], "video": [(15.5, 30, "make-videos-ltx"), (0, 0, "make-videos")]}
 FOUND = pathlib.Path(os.environ.get("XDG_CACHE_HOME", pathlib.Path.home() / ".cache")) / "mkos/models-for-this-pc.json"        # what mkos-models worked out last
@@ -78,13 +79,24 @@ def suits(kind: str, vram: float, ram: float) -> str:
 def best(kind: str) -> str:
     """The set to use now: the strongest that is here, or, when none is, the one recommended for this PC."""
     sets = [which for _, _, which in TIERS[kind]]
+    if uncensored():
+        sets = [w for w in sets if w in UNCENSORED or w in FREE] + [w for w in sets if w not in UNCENSORED and w not in FREE]
     if here := next((w for w in sets if not missing(w)), ""):
         return here
     try:
         said = json.loads(FOUND.read_text())["makers"][kind]
     except (OSError, ValueError, KeyError, TypeError):
         said = ""
-    return said if said in sets else sets[-1]
+    return sets[0] if uncensored() else said if said in sets else TIERS[kind][-1][2]
+
+
+def small_card() -> list[str]:
+    """On a card with 4 GB the work is cut into pieces that fit. Tried on a 6 GB card held to 3.3 GB: 2 seconds of video in 53 seconds."""
+    try:
+        vram = float(json.loads(FOUND.read_text())["vram_gb"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return ["--max-vram", f"{vram - 0.7:.1f}"] if 3.5 <= vram < 5.5 else []
 
 
 def engine() -> pathlib.Path:
@@ -154,7 +166,7 @@ def command(kind: str, prompt: str, out: str, shape: str = "wide", photo: str = 
     if which == "make-videos-ltx":
         w, h = LTX_SHAPES[shape]
     cmd = [str(engine()), "--diffusion-model", f["model"], "--vae", f["vae"], "-p", prompt, "-W", str(w), "-H", str(h), "-s", str(seed), "-o", out,
-           "--backend", on, "--cfg-scale", "1", "--attn-type", "flash", "--vae-tiling", "--mmap"]
+           "--backend", on, "--cfg-scale", "1", "--attn-type", "flash", "--vae-tiling", "--mmap", *(small_card() if on != "cpu" else [])]
     if kind == "picture":
         return cmd + ["--llm", f["text"], "--steps", "4", "--sampling-method", "euler", *(["-r", photo] if photo else [])]
     seconds = max(SECONDS[0], min(SECONDS[1], seconds))

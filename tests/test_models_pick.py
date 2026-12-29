@@ -439,7 +439,8 @@ def test_every_pc_is_told_a_standard_and_an_uncensored_model_for_every_job(mm, v
     for p in jobs:
         assert p["label"] and p["alt"] and p["alt"]["label"] and (p["alt"].get("same") or p["alt"]["label"].endswith(("Uncensored", "Abliterated"))), p["title"]
     video = rec["makers"][1]
-    assert (video["id"], video["good"]) == ("make-videos-ltx" if vram > 15 and ram > 30 else "make-videos", vram >= 5.5)
+    strong = vram > 15 and ram > 30
+    assert (video["id"], video["good"], video["tried"], video["alt"]["id"]) == ("make-videos-ltx" if strong else "make-videos", vram >= 3.5, not strong, "make-videos")
 
 
 def test_a_full_disk_gets_the_smaller_video_model(mm):
@@ -451,7 +452,7 @@ def test_the_first_analysis_is_told_once_per_pc(mm, monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state")); monkeypatch.setattr(mm.making, "FOUND", tmp_path / "found.json")
     monkeypatch.setattr(mm, "detect_hardware", lambda: {**pc(5.7), "disk_free_gb": 500})
     monkeypatch.setattr(mm.subprocess, "run", lambda cmd, **k: (said.append(cmd), mm.subprocess.CompletedProcess(cmd, 0, "", ""))[1])
-    for card in ("RTX 4050", "RTX 4050", "RTX 5080"):
-        mm.cmd_welcome({**pc(5.7), "gpu_name": card})
+    for card, vram in (("RTX 4050", 5.7), ("RTX 4050", 5.7), ("", 0), ("RTX 4050", 5.7), ("RTX 5080", 15.9), ("RTX 4050", 5.7)):      # 0: switched off to save power
+        mm.cmd_welcome({**pc(vram), "gpu_name": card})
     told = [c for c in said if c[0] == "notify-send"]
     assert len(told) == 2 and "Video generation: FastWan 2.2 5B (never refuses)" in told[0][-1] and mm.making.FOUND.is_file()
