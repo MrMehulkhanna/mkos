@@ -57,7 +57,8 @@
 "one": 36,
 "cup": null,
 "unit": "piece",
-"fdc": 2707714
+"fdc": 2707714,
+"junk": true
 },
 {
 "name": "dal",
@@ -299,7 +300,8 @@
 "one": 100,
 "cup": null,
 "unit": "piece",
-"fdc": 2708730
+"fdc": 2708730,
+"junk": true
 },
 {
 "name": "pakora",
@@ -313,7 +315,8 @@
 "one": 12,
 "cup": null,
 "unit": "piece",
-"fdc": 2710066
+"fdc": 2710066,
+"junk": true
 },
 {
 "name": "paneer",
@@ -535,7 +538,8 @@
 "one": 160,
 "cup": 160,
 "unit": "bowl",
-"fdc": 2708352
+"fdc": 2708352,
+"junk": true
 },
 {
 "name": "pasta",
@@ -592,7 +596,8 @@
 "one": 25,
 "cup": 25,
 "unit": "cup",
-"fdc": 2709422
+"fdc": 2709422,
+"junk": true
 },
 {
 "name": "green beans",
@@ -1104,6 +1109,381 @@
 "one": 85,
 "cup": 248,
 "unit": "piece"
+},
+{
+"name": "pizza",
+"aka": [
+"cheese pizza"
+],
+"protein": 10.4,
+"fibre": 2.2,
+"kcal": 268,
+"one": 107,
+"cup": null,
+"unit": "slice",
+"junk": true
+},
+{
+"name": "burger",
+"aka": [
+"hamburger",
+"veg burger",
+"chicken burger",
+"aloo tikki burger"
+],
+"protein": 16.5,
+"fibre": 1.7,
+"kcal": 297,
+"one": 150,
+"cup": null,
+"unit": "piece",
+"junk": true
+},
+{
+"name": "cheeseburger",
+"aka": [
+"cheese burger"
+],
+"protein": 16.5,
+"fibre": 2,
+"kcal": 308,
+"one": 150,
+"cup": null,
+"unit": "piece",
+"junk": true
+},
+{
+"name": "fries",
+"aka": [
+"french fries",
+"finger chips"
+],
+"protein": 3.4,
+"fibre": 3.8,
+"kcal": 312,
+"one": 117,
+"cup": null,
+"unit": "portion",
+"junk": true
+},
+{
+"name": "nuggets",
+"aka": [
+"chicken nuggets"
+],
+"protein": 15.9,
+"fibre": 0.9,
+"kcal": 307,
+"one": 16,
+"cup": null,
+"unit": "piece",
+"junk": true
+},
+{
+"name": "fried chicken",
+"aka": [
+"kfc"
+],
+"protein": 21.1,
+"fibre": 0.5,
+"kcal": 267,
+"one": 75,
+"cup": null,
+"unit": "piece",
+"junk": true
+},
+{
+"name": "nachos",
+"aka": [],
+"protein": 4.3,
+"fibre": 3.2,
+"kcal": 343,
+"one": 80,
+"cup": null,
+"unit": "portion",
+"junk": true
+},
+{
+"name": "onion rings",
+"aka": [],
+"protein": 3.9,
+"fibre": 2.7,
+"kcal": 411,
+"one": 80,
+"cup": null,
+"unit": "portion",
+"junk": true
+},
+{
+"name": "hot dog",
+"aka": [
+"sausage"
+],
+"protein": 11.7,
+"fibre": 0,
+"kcal": 322,
+"one": 48,
+"cup": null,
+"unit": "sausage",
+"junk": true
+},
+{
+"name": "sandwich",
+"aka": [
+"sub"
+],
+"protein": 10.5,
+"fibre": 1.2,
+"kcal": 213,
+"one": 150,
+"cup": null,
+"unit": "piece"
+},
+{
+"name": "chicken sandwich",
+"aka": [],
+"protein": 10.9,
+"fibre": 1.4,
+"kcal": 276,
+"one": 152,
+"cup": null,
+"unit": "piece"
+},
+{
+"name": "ice cream",
+"aka": [
+"icecream",
+"kulfi"
+],
+"protein": 3.5,
+"fibre": 0.7,
+"kcal": 207,
+"one": 66,
+"cup": 132,
+"unit": "scoop",
+"junk": true
+},
+{
+"name": "chocolate",
+"aka": [
+"milk chocolate",
+"dairy milk"
+],
+"protein": 7.65,
+"fibre": 3.4,
+"kcal": 535,
+"one": 40,
+"cup": null,
+"unit": "bar",
+"junk": true
+},
+{
+"name": "kitkat",
+"aka": [
+"kit kat"
+],
+"protein": 6.5,
+"fibre": 1,
+"kcal": 518,
+"one": 42,
+"cup": null,
+"unit": "bar",
+"junk": true
+},
+{
+"name": "cookies",
+"aka": [
+"cookie",
+"biscuit"
+],
+"protein": 4.9,
+"fibre": 1.7,
+"kcal": 492,
+"one": 15,
+"cup": null,
+"unit": "piece",
+"junk": true
+},
+{
+"name": "cake",
+"aka": [
+"pastry",
+"cup cake",
+"cupcake"
+],
+"protein": 5,
+"fibre": 0.6,
+"kcal": 353,
+"one": 80,
+"cup": null,
+"unit": "piece",
+"junk": true
+},
+{
+"name": "cola",
+"aka": [
+"coke",
+"pepsi",
+"coca cola",
+"soft drink",
+"cold drink",
+"soda",
+"sprite",
+"fanta",
+"thums up"
+],
+"protein": 0,
+"fibre": 0,
+"kcal": 41,
+"one": 330,
+"cup": 250,
+"unit": "can",
+"junk": true
+},
+{
+"name": "orange juice",
+"aka": [
+"juice",
+"fruit juice"
+],
+"protein": 0.81,
+"fibre": 0.2,
+"kcal": 45,
+"one": 248,
+"cup": 248,
+"unit": "glass"
+},
+{
+"name": "butter",
+"aka": [
+"makhan"
+],
+"protein": 0.85,
+"fibre": 0,
+"kcal": 717,
+"one": 14,
+"cup": 227,
+"unit": "tablespoon"
+},
+{
+"name": "cheese",
+"aka": [
+"cheddar"
+],
+"protein": 23.3,
+"fibre": 0,
+"kcal": 408,
+"one": 20,
+"cup": 113,
+"unit": "slice"
+},
+{
+"name": "honey",
+"aka": [
+"shahad"
+],
+"protein": 0.3,
+"fibre": 0.2,
+"kcal": 304,
+"one": 21,
+"cup": 339,
+"unit": "tablespoon"
+},
+{
+"name": "jam",
+"aka": [],
+"protein": 0.37,
+"fibre": 1.1,
+"kcal": 278,
+"one": 20,
+"cup": null,
+"unit": "tablespoon"
+},
+{
+"name": "mayonnaise",
+"aka": [
+"mayo"
+],
+"protein": 0.96,
+"fibre": 0,
+"kcal": 680,
+"one": 14,
+"cup": 220,
+"unit": "tablespoon"
+},
+{
+"name": "ketchup",
+"aka": [
+"tomato sauce"
+],
+"protein": 1,
+"fibre": 0.3,
+"kcal": 101,
+"one": 17,
+"cup": 240,
+"unit": "tablespoon"
+},
+{
+"name": "sugar",
+"aka": [
+"cheeni"
+],
+"protein": 0,
+"fibre": 0,
+"kcal": 387,
+"one": 4,
+"cup": 200,
+"unit": "teaspoon"
+},
+{
+"name": "whey protein",
+"aka": [
+"protein powder",
+"whey"
+],
+"protein": 78.1,
+"fibre": 3.1,
+"kcal": 352,
+"one": 30,
+"cup": null,
+"unit": "scoop"
+},
+{
+"name": "granola",
+"aka": [
+"muesli"
+],
+"protein": 13.7,
+"fibre": 8.9,
+"kcal": 489,
+"one": 50,
+"cup": 122,
+"unit": "bowl"
+},
+{
+"name": "granola bar",
+"aka": [
+"cereal bar"
+],
+"protein": 10.1,
+"fibre": 5.3,
+"kcal": 471,
+"one": 25,
+"cup": null,
+"unit": "bar"
+},
+{
+"name": "corn",
+"aka": [
+"sweet corn",
+"bhutta"
+],
+"protein": 3.4,
+"fibre": 2.4,
+"kcal": 96,
+"one": 100,
+"cup": 164,
+"unit": "cob"
 },
 {
 "name": "buttermilk",

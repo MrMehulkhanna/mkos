@@ -6,17 +6,19 @@ The day planner: tasks in time slots, what is done, and what was eaten.
 Words are read by rules first. A local model helps only with long prose, and
 only to take the tasks out of it: nothing it says counts unless the user's own
 words say it too. Where a task goes in the day is worked out here, never by a
-model. Protein and fibre come from a table (foods.json, USDA FoodData Central)
-or from what the user told us about a food, never from a model.
+model. What is in a food comes from a table (foods.json, USDA FoodData Central)
+or from the user. Only for food that neither knows, and for photos, a local model
+estimates; such lines are marked, and a photo counts only after a yes.
 """
 import datetime as dt, json, pathlib, re, threading, time
 
+from core import habits
 from core.store import db
 
 STEP, BREATH = 15, 10                       # the grid of the day, and the pause between two tasks (minutes)
 TOP, NORMAL, LOW = 1, 2, 3
 # goals until the user sets their own: the daily values on US food labels (FDA)
-DEFAULTS = {"start": 7 * 60, "end": 22 * 60 + 30, "protein": 50, "fibre": 28, "remind": True, "food_ask": True, "speak": False}
+DEFAULTS = {"start": 7 * 60, "end": 22 * 60 + 30, "protein": 50, "fibre": 28, "kcal": 0, "model": "auto", "remind": True, "food_ask": True, "speak": False}
 DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
 
@@ -38,6 +40,12 @@ def _c():
         CREATE INDEX IF NOT EXISTS plan_food_day ON plan_food(day);
         CREATE TABLE IF NOT EXISTS plan_my_food (name TEXT PRIMARY KEY, protein REAL NOT NULL, fibre REAL NOT NULL, kcal REAL);
         """)
+        # tables from before calories, junk and estimates were kept
+        for table, cols in {"plan_food": ("junk INTEGER NOT NULL DEFAULT 0", "est INTEGER NOT NULL DEFAULT 0", "bare INTEGER NOT NULL DEFAULT 0")}.items():
+            have = {x["name"] for x in c.execute(f"PRAGMA table_info({table})").fetchall()}
+            for col in cols:
+                if col.split()[0] not in have: c.execute(f"ALTER TABLE {table} ADD COLUMN {col}")
+        c.execute("CREATE TABLE IF NOT EXISTS plan_junk (name TEXT PRIMARY KEY, junk INTEGER NOT NULL)")
         c.commit()
         _ready.c = c
     return c
@@ -52,9 +60,9 @@ def configure(**new) -> dict:
     for k, v in new.items():
         if k not in DEFAULTS or v is None:
             continue
-        s[k] = bool(v) if isinstance(DEFAULTS[k], bool) else int(v)
+        s[k] = bool(v) if isinstance(DEFAULTS[k], bool) else str(v)[:120] if isinstance(DEFAULTS[k], str) else int(v)
     s["start"] = max(0, min(s["start"], 22 * 60)); s["end"] = max(s["start"] + 60, min(s["end"], 24 * 60))
-    s["protein"] = max(1, min(s["protein"], 500)); s["fibre"] = max(1, min(s["fibre"], 200))
+    s["protein"] = max(1, min(s["protein"], 500)); s["fibre"] = max(1, min(s["fibre"], 200)); s["kcal"] = max(0, min(s["kcal"], 20000))      # 0: no goal for calories
     db.kv_set("plan", s)
     return s
 
@@ -460,7 +468,17 @@ def view(day: str = "", now: dt.datetime | None = None) -> dict:
             except ValueError: break
             if d.isoformat() > today and d.isoformat() >= s["since"] and (not s["until"] or d.isoformat() < s["until"]) and str(d.weekday()) in s["days"]: marks.setdefault(d.isoformat(), [1, 0])
     return {"day": day, "today": today, "now": now.hour * 60 + now.minute, "items": its, "clashes": clashes(its), "left": open_before(today) if day == today else [],
-            "marks": marks, "streak": streak(today), "food": eaten(day), "settings": settings()}
+            "marks": marks, "streak": streak(today), "food": eaten(day), "habits": habits.view(day), "week": week(day), "draft": draft(), "settings": settings()}
+
+
+def week(day: str) -> dict:
+    """Monday to Sunday around this day, one number a day."""
+    days, c = habits.week_of(day), _c()
+    marks = ",".join("?" * 7)
+    t = {r["day"]: r for r in c.execute(f"SELECT day, COUNT(*) n, SUM(done_at IS NOT NULL) d FROM plan_items WHERE gone=0 AND day IN ({marks}) GROUP BY day", days).fetchall()}
+    f = {r["day"]: r for r in c.execute(f"SELECT day, SUM(protein) p, SUM(fibre) f, SUM(COALESCE(kcal,0)) k, SUM(junk) j, SUM(junk*COALESCE(kcal,0)) jk FROM plan_food WHERE day IN ({marks}) GROUP BY day", days).fetchall()}
+    got = lambda src, k: [round(src[d][k] or 0) if d in src else None for d in days]
+    return {"days": days, "tasks": [[t[d]["d"], t[d]["n"]] if d in t else None for d in days], "protein": got(f, "p"), "fibre": got(f, "f"), "kcal": got(f, "k"), "junk": got(f, "j"), "junk_kcal": got(f, "jk")}
 
 
 def used() -> bool:
@@ -479,14 +497,30 @@ def foods() -> list[dict]:
     return _foods
 
 
-def _find_food(text: str) -> dict | None:
-    """The food named in the text: the longest name wins, so “dal rice” is not rice."""
+# words that may follow the name of a food without making it another one: “paneer cubes”, but not “chicken roll”
+_AFTER = set("piece pieces slice slices cube cubes stick sticks bowl plate cup glass small medium large big fresh hot cold cooked boiled fried roasted grilled baked raw plain sweet homemade home made style only each food juice water total or so".split()) - {"juice", "water"}
+
+
+def _find_food(text: str, sure: bool = False) -> dict | None:
+    """The food named in the text. The last name counts, then the longest: “paneer pizza” is a pizza, “dal rice” is not rice.
+    `sure`: nothing may follow that we do not know, else it is another food (“banana shake”)."""
     low, best = " " + re.sub(r"[^a-z ]+", " ", text.lower()) + " ", None
     mine = [{"name": r["name"], "aka": [], "own": True, "protein": r["protein"], "fibre": r["fibre"], "kcal": r["kcal"]} for r in _c().execute("SELECT * FROM plan_my_food").fetchall()]
     for f in mine + foods():
         for n in [f["name"], *f["aka"]]:
-            if re.search(r"\b" + re.escape(n.lower()) + r"(?:s|es)?\b", low) and (best is None or len(n) > best[0]): best = (len(n), f)
+            for m in re.finditer(r"\b" + re.escape(n.lower()) + r"(?:s|es)?\b", low):
+                if best is None or (m.end(), len(n)) > best[0]: best = ((m.end(), len(n)), f)
+    if best and sure and set(low[best[0][0]:].split()) - _AFTER: return None
     return best[1] if best else None
+
+
+_JUNK = re.compile(r"\b(?:junk|burgers?|pizzas?|fries|chips|crisps|nuggets?|nachos|samosas?|pakoras?|kachori|vada pav|pani ?puri|golgappa|chaat|momos?|cola|coke|pepsi|sprite|fanta|soda|soft drinks?|cold drinks?|energy drinks?|ice ?cream|chocolates?|cand(?:y|ies)|toffees?|cakes?|past(?:ry|ries)|do(?:ugh)?nuts?|cookies|brownies?|gulab jamuns?|jalebis?|laddoos?|barfi|maggi|instant noodles|hot ?dogs?|milk ?shakes?|kurkure|lays)\b", re.I)
+
+
+def is_junk(name: str, f: dict | None = None) -> bool:
+    """What the user called it last time, else what most people call it."""
+    r = _c().execute("SELECT junk FROM plan_junk WHERE name=?", (name.lower(),)).fetchone()
+    return bool(r["junk"]) if r else bool((f or {}).get("junk")) or bool(_JUNK.search(name))
 
 
 _AMT = re.compile(r"^\s*(?:about |around |some )?(?P<n>\d+(?:\.\d+)?|\d+/\d+|half(?: an?)?|an?|" + _WORDNUM + r")?\s*(?P<u>g|gm|gms|grams?|kg|ml|cups?|bowls?|katoris?|glass(?:es)?|plates?|slices?|pieces?|scoops?|tablespoons?|tbsps?|teaspoons?|tsps?|spoons?|handfuls?)?\b\s*(?:of )?", re.I)
@@ -494,7 +528,7 @@ _AMT = re.compile(r"^\s*(?:about |around |some )?(?P<n>\d+(?:\.\d+)?|\d+/\d+|hal
 
 def weigh(text: str) -> dict | None:
     """“2 rotis” → what is in it. The numbers are the table's; the amount is the user's."""
-    f = _find_food(text)
+    f = _find_food(text, True)
     if not f: return None
     m = _AMT.match(_say_numbers(text.strip()))
     raw, unit = (m["n"] or "1").lower(), (m["u"] or "").lower()
@@ -502,7 +536,7 @@ def weigh(text: str) -> dict | None:
     if n <= 0 or n > 5000: return None
     say = lambda x: f"{x:g}"
     if f.get("own"):
-        return {"name": f["name"], "amount": say(n) + " ×", "protein": n * f["protein"], "fibre": n * f["fibre"], "kcal": None if f["kcal"] is None else n * f["kcal"]}
+        return {"name": f["name"], "amount": say(n) + " ×", "protein": n * f["protein"], "fibre": n * f["fibre"], "kcal": None if f["kcal"] is None else n * f["kcal"], "junk": is_junk(f["name"])}
     if re.match(r"g|kg|ml", unit) and not unit.startswith("glass"): grams, amount = n * (1000 if unit == "kg" else 1), f"{say(n)} {'ml' if unit == 'ml' else 'kg' if unit == 'kg' else 'g'}"
     else:
         kind = "tbsp" if re.match(r"tab|tbsp|spoon", unit) else "tsp" if re.match(r"tea|tsp", unit) else "one" if unit.startswith(("katori", "bowl")) else "cup" if re.match(r"cup|glass|plate", unit) else "one"
@@ -511,7 +545,7 @@ def weigh(text: str) -> dict | None:
         word = unit or f.get("unit", "")
         if not unit and n > 1 and word: word += "s"
         amount = f"{say(n)} {word}".strip() + f", about {grams:.0f} g"
-    return {"name": f["name"], "amount": amount, "protein": grams * f["protein"] / 100, "fibre": grams * f["fibre"] / 100, "kcal": grams * f["kcal"] / 100}
+    return {"name": f["name"], "amount": amount, "protein": grams * f["protein"] / 100, "fibre": grams * f["fibre"] / 100, "kcal": grams * f["kcal"] / 100, "junk": is_junk(f["name"], f)}
 
 
 def foods_in(text: str) -> tuple[list[dict], list[str]]:
@@ -534,25 +568,107 @@ def _is_name(p: str) -> bool:
     return bool(f) and any(re.search(r"\b(?:and|with)\b", n) and n.lower() in p.lower() for n in [f["name"], *f["aka"]])
 
 
-def eat(list_: list[dict], day: str = "", now: dt.datetime | None = None):
-    now = now or dt.datetime.now()
+def eat(list_: list[dict], day: str = "", now: dt.datetime | None = None) -> list[str]:
+    now, ids = now or dt.datetime.now(), []
     for w in list_:
-        _c().execute("INSERT INTO plan_food VALUES (?,?,?,?,?,?,?,?,?)", (db.nid(), day or now.date().isoformat(), now.hour * 60 + now.minute, w["name"], w["amount"], w["protein"], w["fibre"], w["kcal"], time.time()))
+        ids.append(db.nid())
+        _c().execute("INSERT INTO plan_food (id,day,at,name,amount,protein,fibre,kcal,created_at,junk,est,bare) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                     (ids[-1], day or now.date().isoformat(), now.hour * 60 + now.minute, w["name"], w["amount"], w["protein"] or 0, w["fibre"] or 0, w["kcal"], time.time(),
+                      int(w.get("junk", False)), int(w.get("est", False)), int(w["protein"] is None)))
     _c().commit()
+    return ids
 
 
 def uneat(id: str):
     _c().execute("DELETE FROM plan_food WHERE id=?", (id,)); _c().commit()
 
 
+def junk(id: str, on: bool) -> bool:
+    """The user says what counts as junk, for this meal and for the next time."""
+    r = _c().execute("SELECT name FROM plan_food WHERE id=?", (id,)).fetchone()
+    if not r: return False
+    _c().execute("UPDATE plan_food SET junk=? WHERE id=?", (int(on), id))
+    _c().execute("INSERT OR REPLACE INTO plan_junk VALUES (?,?)", (r["name"].lower(), int(on))); _c().commit()
+    return True
+
+
 def eaten(day: str) -> dict:
-    rows, s = [dict(r) for r in _c().execute("SELECT * FROM plan_food WHERE day=? ORDER BY created_at", (day,)).fetchall()], settings()
+    rows, s = [dict(r) for r in _c().execute("SELECT * FROM plan_food WHERE day=? ORDER BY created_at, rowid", (day,)).fetchall()], settings()
+    days = habits.week_of(day)
+    wk = _c().execute("SELECT COUNT(*) n, SUM(COALESCE(kcal,0)) k FROM plan_food WHERE junk=1 AND day BETWEEN ? AND ?", (days[0], days[6])).fetchone()
+    bad = [r for r in rows if r["junk"]]
     return {"list": rows, "protein": round(sum(r["protein"] for r in rows), 1), "fibre": round(sum(r["fibre"] for r in rows), 1), "kcal": round(sum(r["kcal"] or 0 for r in rows)),
-            "goal": {"protein": s["protein"], "fibre": s["fibre"]}}
+            "nokcal": sum(r["kcal"] is None for r in rows), "bare": sum(r["bare"] for r in rows),
+            "junk": {"today": len(bad), "kcal": round(sum(r["kcal"] or 0 for r in bad)), "week": wk["n"], "week_kcal": round(wk["k"] or 0)},
+            "goal": {"protein": s["protein"], "fibre": s["fibre"], "kcal": s["kcal"]}}
+
+
+REST = "Rest of the day"
+
+
+def total(kcal: int, day: str, now: dt.datetime | None = None) -> str:
+    """The user knows the sum of the day: what the list does not show becomes one line. Said again, it is worked out again."""
+    _c().execute("DELETE FROM plan_food WHERE day=? AND name=?", (day, REST)); _c().commit()
+    listed = eaten(day)["kcal"]
+    if kcal < listed: return f"The food on the list already has {listed} kcal, more than {kcal}. Take off what is wrong there, then say it again."
+    if kcal > listed: eat([{"name": REST, "amount": "to reach your total", "protein": None, "fibre": None, "kcal": kcal - listed}], day, now)
+    return f"{kcal} kcal for the day" + (f": {listed} from the list and {kcal - listed} more." if listed and kcal > listed else ".")
+
+
+# ── a local model looks at a photo, or knows a food that the table does not ──
+FOOD_SCHEMA = {"type": "object", "properties": {"foods": {"type": "array", "maxItems": 12, "items": {"type": "object", "properties": {
+    "name": {"type": "string", "maxLength": 40}, "amount": {"type": "string", "maxLength": 40}, "grams": {"type": "number"},
+    "kcal_per_100g": {"type": "number"}, "protein_per_100g": {"type": "number"}, "fibre_per_100g": {"type": "number"}, "junk": {"type": "boolean"}},
+    "required": ["name", "amount", "grams", "kcal_per_100g", "protein_per_100g", "fibre_per_100g", "junk"]}}}, "required": ["foods"]}
+FOOD_SYSTEM = """You estimate what is in food, for somebody who tracks what they eat. Many meals are Indian home food.
+
+For each food or drink give:
+- name: its usual short name in the singular. "roti", "dal", "rice", "samosa", "veg burger". One entry per food, not per piece.
+- amount: how much of it, as people say it. "2 pieces", "1 bowl", "1 plate".
+- grams: the weight of that whole amount. A roti is about 50 g, a small bowl of dal 150 g, a samosa 100 g.
+- kcal_per_100g, protein_per_100g, fibre_per_100g: typical values for 100 g of it as eaten.
+- junk: true for fast food, deep-fried snacks, sweets, sweet drinks and packet snacks; false for ordinary meals.
+
+In a photo, list only what you can see, and count the pieces. Ignore plates, hands, menus and packets you cannot read. If the photo shows no food, give an empty list."""
+
+
+def from_model(answer: dict) -> list[dict]:
+    """The model says what and how much. What is in it comes from the table when the food is there; the model's own numbers are marked as estimates."""
+    out = []
+    for x in answer.get("foods", [])[:12]:
+        try: name, g, k, p, f = str(x["name"]).strip()[:40], float(x["grams"]), float(x["kcal_per_100g"]), float(x["protein_per_100g"]), float(x["fibre_per_100g"])
+        except (KeyError, TypeError, ValueError): continue
+        if not re.search(r"[a-z]{2}", name, re.I) or not 1 <= g <= 3000: continue
+        amount = re.sub(r"\s+", " ", str(x.get("amount", ""))).strip()[:40]
+        amount = (amount + ", " if amount and not re.fullmatch(r"\d+ ?g(?:rams?)?", amount) else "") + f"about {g:.0f} g"
+        words = lambda s: {re.sub(r"(?:es|s)$", "", w) for w in re.findall(r"[a-z]{3,}", s.lower())} - _AFTER
+        known = _find_food(name, True)
+        if known and not known.get("own") and any(words(name) == words(n) for n in [known["name"], *known["aka"]]):
+            out.append({"name": known["name"], "amount": amount, "protein": g * known["protein"] / 100, "fibre": g * known["fibre"] / 100, "kcal": g * known["kcal"] / 100, "junk": is_junk(known["name"], known), "est": False})
+        elif 0 <= k <= 900 and 0 <= p <= 90 and 0 <= f <= 50 and 4 * p <= k * 1.3 + 5:
+            out.append({"name": name.lower(), "amount": amount, "protein": g * p / 100, "fibre": g * f / 100, "kcal": g * k / 100, "junk": is_junk(name, {"junk": bool(x.get("junk"))}), "est": True})
+        else: continue
+        for n in ("protein", "fibre", "kcal"): out[-1][n] = round(out[-1][n], 1)
+    return out
+
+
+def draft(new: dict | None = None, clear: bool = False) -> dict | None:
+    """What was seen in a photo and waits for a yes. It is forgotten after half an hour."""
+    if clear: db.kv_set("plan_draft", None); return None
+    if new is not None: db.kv_set("plan_draft", {**new, "at": time.time()})
+    d = db.kv_get("plan_draft", None)
+    return d if d and d.get("items") and time.time() - d["at"] < 1800 else None
+
+
+def draft_text(items_: list[dict]) -> str:
+    return "\n".join(f"{x['name']} ({x['amount']}): " + _nums(x) + (", estimated" if x["est"] else "") for x in items_)
+
+
+ATE_THIS = re.compile(r"\b(?:i|we) (?:just |have |'ve )*(?:ate|had|eaten|drank)\b|\b(?:log|track|count|add|note)\b.*\b(?:food|meal|breakfast|lunch|dinner|snack|calories|protein)\b|^(?:log|track|count) (?:this|it)[.! ]*$|\b(?:calories|protein|fib(?:re|er)|kcal)\b|^(?:my )?(?:food|meal|breakfast|lunch|dinner|snack)[.! ]*$", re.I)
 
 
 def learn(name: str, protein: float, fibre: float, kcal: float | None):
-    _c().execute("INSERT OR REPLACE INTO plan_my_food VALUES (?,?,?,?)", (name.lower().strip()[:60], protein, fibre, kcal)); _c().commit()
+    _c().execute("INSERT OR REPLACE INTO plan_my_food (name,protein,fibre,kcal) VALUES (?,?,?,?)", (name.lower().strip()[:60], protein, fibre, kcal)); _c().commit()
 
 
 # ── what people say ────────────────────────────────────────────────────
@@ -592,9 +708,15 @@ _DROP = re.compile(rf"^(?:please )?(?:delete|remove|cancel|drop|skip|stop)\s+(?P
 _MEND = re.compile(r"^(?:please )?(?:(?:fix|repair|re-?plan|re-?do|re-?arrange|re-?fill|refill|rebuild|save|update)\s+(?:my |the )?(?:day|plan|timetable|time table|schedule|routine|today)|(?:my (?:day|plan|routine|flow|schedule) (?:is|got|has been) (?:broken|off|messed up|ruined|late))|(?:i(?:'?m| am) )?(?:running )?(?:late|behind)(?: (?:today|on my (?:plan|day|schedule)))?)(?:\s+by\s+(?P<l>.+?))?[.! ]*$|^i(?:'?m| am) (?:running )?(?P<k>\d+ ?\w+|half an hour|an hour) (?:late|behind)[.! ]*$", re.I)
 _CARRY = re.compile(r"^(?:bring|move|carry|take|add)\s+(?:over )?(?:yesterday'?s|the|my)?\s*(?:unfinished|undone|open|left ?over|missed|yesterday'?s)\s*(?:tasks?|things|work)?.*?(?:today|over)?[.! ]*$", re.I)
 _ATE = re.compile(r"^(?:for (?:breakfast|lunch|dinner|snacks?),? )?i(?:'ve| have)? (?:just |also )*(?P<v>ate|eaten|eat|drank|drunk|had|have had|have eaten|took|consumed)\s+(?P<t>.+?)[.! ]*$|^(?:log|track|note)(?: (?:my )?(?:food|meal|breakfast|lunch|dinner))?\s*:?\s+(?P<b>.+?)[.! ]*$|^(?:my )?(?:breakfast|lunch|dinner|snack)\s*(?:was|:)\s*(?P<c>.+?)[.! ]*$", re.I | re.S)
+_KCAL = r"(\d[\d,]*)\s*(?:k?cal(?:ories|orie|s)?)\b"
+_ENTRY = re.compile(rf"^(?:please )?(?:(?:i(?:'ve| have)? (?:just |also )*(?:ate|had|eaten|drank)|add|log|track|\+)\s*)?(?P<a>.*?)\s*(?:\(|with |of |was |is |had |has |:|,|-|=)*\s*{_KCAL}(?P<z>.*)$", re.I)
+_TOTAL = re.compile(r"^(?:please )?(?:set |make )?(?:my |the )?(?:(?:today'?s|yesterday'?s|day'?s) (?:total |calories |kcal |intake )*|total (?:calories |kcal |intake )*|calories )(?:(?:for|of) )?(?:today |yesterday |so far )*(?:is |was |are |were |to |= ?|: ?)*(\d[\d,]*)\s*(?:k?cal(?:ories|orie|s)?)?(?: (?:in total|today|yesterday|so far))*[.! ]*$|"
+                    r"^i (?:ate|had|have eaten|have had) (?:a total of (\d[\d,]*) k?cal\w*|(\d[\d,]*) k?cal\w* (?:in total|altogether|overall))(?: (?:today|yesterday|so far))*[.! ]*$", re.I)
+_JUNKQ = re.compile(r"^(?:how much|what|how many|show(?: me)?|any)?\s*(?:my )?junk(?: food)?(?: (?:did i|have i|i))?(?: (?:eat|eaten|ate|had|have))?(?P<w> (?:in )?this week| today)?[?. ]*$|^did i (?:eat|have) (?:any )?junk(?: food)?(?P<v> this week| today)?[?. ]*$", re.I)
+_JUNKSET = re.compile(r"^(?:please )?(?:mark|count|call) (?P<t>.+?) (?P<n>not )?as (?P<m>not )?junk(?: food)?[.! ]*$|^(?P<u>.+?) is (?P<o>not |n'?t |no )?junk(?: food)?[.! ]*$", re.I)
 _NUTRI = r"(?:protein|fib(?:re|er)|calories|kcal)"
 _HOWFOOD = re.compile(rf"^(?:how (?:much|many)|what(?:'s| is) my|show (?:me )?my)\s+{_NUTRI}(?:\s+and\s+{_NUTRI})*(?P<r>.*?)[?. ]*$|^what (?:have i eaten|did i eat)(?: today)?[?. ]*$", re.I)
-_GOAL = re.compile(rf"^(?:please )?(?:set|make|change)?\s*(?:my )?(?P<n>protein|fib(?:re|er)) (?:goal|target)\s*(?:to|is|=|:)\s*(?P<g>\d+)\s*(?:g|grams?)?[.! ]*$", re.I)
+_GOAL = re.compile(rf"^(?:please )?(?:set|make|change)?\s*(?:my )?(?:daily )?(?P<n>protein|fib(?:re|er)|calories|calorie|kcal) (?:goal|target|limit)\s*(?:to|is|=|:|of)?\s*(?P<g>\d+)\s*(?:g|grams?|kcal|calories)?[.! ]*$", re.I)
 _FACT = re.compile(r"^(?:my |one |a |1 )?(?P<f>[a-z][a-z '\-]{2,40}?)\s+(?:has|have|contains?|is|=|:)\s+(?P<x>.*\d.*)$", re.I)
 _HOW = re.compile(r"^how (?:do|can|to|should) (?:i |you )?(?:use|work with) (?:the |my )?(?:planner|day planner|my day|today page|timetable)[?. ]*$", re.I)
 
@@ -609,7 +731,7 @@ def _facts(x: str) -> dict:
     return {"protein": get_("protein"), "fibre": get_("fib(?:re|er)"), "kcal": get_(r"(?:k?cal(?:ories)?)")}
 
 
-def understand(text: str, now: dt.datetime | None = None, day: str = "") -> dict | None:
+def understand(text: str, now: dt.datetime | None = None, day: str = "", page: bool = False) -> dict | None:
     """What of the planner this sentence asks for, or None: then it is for someone else. `day` is the one on screen."""
     now, t = now or dt.datetime.now(), re.sub(r"\s+", " ", text.strip()) if "\n" not in text else text.strip()
     today = now.date().isoformat()
@@ -619,9 +741,10 @@ def understand(text: str, now: dt.datetime | None = None, day: str = "") -> dict
     named = lambda w, done=False: next((i for d in dict.fromkeys((here, today, tomorrow)) if (i := _named(w, d, now, done))), None)
     if not t or len(t) > 3000 or "```" in t: return None
     if _HOW.match(t): return {"do": "how"}
-    if m := _GOAL.match(t): return {"do": "goal", "what": "fibre" if m["n"][0].lower() == "f" else "protein", "to": int(m["g"])}
+    if m := _GOAL.match(t): return {"do": "goal", "what": {"f": "fibre", "p": "protein"}.get(m["n"][0].lower(), "kcal"), "to": int(m["g"])}
     if re.match(r"^what(?:'?s| is) next[?. ]*$|^what now[?. ]*$", t, re.I) and items(today, now): return {"do": "show", "day": today, "next": True}
     if _SHOW.match(t): return {"do": "show", "day": when(t), "done": bool(re.search(r"\b(done|finish|complete|did i|have i)", t, re.I)), "next": bool(re.search(r"\b(next|now|first|priorit)", t, re.I))}
+    if re.match(r"^how many tasks?\b.*\b(?:today|left|done|to do|open|finished)\b.*$|^(?:tasks? (?:left|done)|how was my day|my day so far|what(?:'s| is) my score)[?. ]*$", t, re.I): return {"do": "sum", "day": here}
     if m := _MEND.match(t): return {"do": "mend", "late": _late(m["l"] or m["k"])}
     if _CARRY.match(t) and open_before(today): return {"do": "carry"}
     if m := _HOWFOOD.match(t):
@@ -629,11 +752,25 @@ def understand(text: str, now: dt.datetime | None = None, day: str = "") -> dict
         if (k := re.search(r"\b(?:is |are )?(?:there )?in (.+)$", rest, re.I)) and _find_food(k[1]): return {"do": "infood", "text": k[1]}
         if not rest.strip() or re.search(r"\b(i|my|today|left|so far)\b", rest, re.I): return {"do": "food?"}
         return None
+    back = (now.date() - dt.timedelta(1)).isoformat() if re.search(r"\byesterday\b|\blast night\b", t, re.I) else here
+    if re.match(r"^(?:yes,? )?(?:please )?(?:add|save|log|count) (?:it|them|that|these|this|all)(?: all)?(?: (?:to|in|for) (?:my )?(?:day|food|today|plan))?[.! ]*$|^yes[.! ]*$", t, re.I) and draft(): return {"do": "keep"}
+    if (m := _TOTAL.match(t)) and (page or re.search(r"\bmy\b|\bi\b|today|yesterday|cal", t, re.I)):
+        return {"do": "total", "kcal": int((m[1] or m[2] or m[3]).replace(",", "")), "day": back}
+    if m := _JUNKQ.match(t): return {"do": "junk?", "week": "week" in (m["w"] or m["v"] or "")}
+    if (m := _JUNKSET.match(t)) and (n := (m["t"] or m["u"]).strip().lower()) and (_find_food(n) or any(n in x["name"].lower() for x in eaten(here)["list"])):
+        return {"do": "junkset", "name": n, "on": not (m["n"] or m["m"] or m["o"])}
+    if (h := habits.understand(t, _late, page)): return h
+    if (m := _ENTRY.match(t)) and "?" not in t and len(t) < 160:
+        name, verb = re.sub(r"^(?:a|an|some|my|of)\b\s*", "", m["a"].strip(" .,:"), flags=re.I), bool(re.match(r"^(?:please )?(?:i(?:'ve| have)? (?:just |also )*(?:ate|had|eaten|drank)\b|add|log|track|\+)", t, re.I))
+        f = _facts(t[m.end("a"):])
+        rest = re.sub(r"[\d.,;+&()]+|\b(?:g|gm|grams?|of|and|with|protein|fib(?:re|er)|today|yesterday|k?cal\w*|for|breakfast|lunch|dinner|snack|worth|in|junk)\b", "", m["z"], flags=re.I)
+        if not rest.strip(" !") and len(name.split()) < 8 and not re.search(r"\b(?:goal|target|limit|burn(?:t|ed)?|run|walk|workout|recipe|deficit|diet)\b", t, re.I) and (verb or page or not name) and not re.search(r"\b(?:has|have|contains?)\b", t[m.end("a"):m.end("a") + 12], re.I):
+            return {"do": "entry", "name": name or "Food", "kcal": float(m[2].replace(",", "")), "protein": f["protein"], "fibre": f["fibre"], "day": back}
     if m := _ATE.match(t):
         what = m["t"] or m["b"] or m["c"]
         sure = (m["v"] or "").lower() in ("ate", "eaten", "drank", "drunk", "have eaten") or bool(m["c"])
-        if re.search(r"[a-z]", what, re.I) and (_find_food(what) or (sure and len(what) < 120)) and "?" not in t: return {"do": "ate", "text": what}
-    if (m := _FACT.match(t)) and "?" not in t and _facts(m["x"])["protein"] is not None: return {"do": "learn", "name": m["f"], **_facts(m["x"])}
+        if re.search(r"[a-z]", what, re.I) and (_find_food(what) or (sure and len(what) < 120)) and "?" not in t: return {"do": "ate", "text": what, "day": back}
+    if (m := _FACT.match(t)) and "?" not in t and ((f := _facts(m["x"]))["protein"] is not None or f["kcal"] is not None) and not re.search(r"\b(?:goal|target|total)\b", m["f"], re.I): return {"do": "learn", "name": m["f"], **_facts(m["x"])}
     if "?" in t and not re.match(r"(?:can|could) you ", t, re.I): return None
     if (m := _PLAN.match(t)):
         rest = re.sub(r"^\s*(?:for (?:today|tomorrow)\b)?\s*(?:[:,.\-–]|with\b)?\s*", "", m["rest"], flags=re.I)
@@ -668,8 +805,13 @@ A task with a time keeps it. The others get free slots, what matters most first.
 
 During the day: “what's next”, “I finished the report”, “move gym to 7”, “make study top priority”
 
-Food: “I ate 2 rotis and dal”, then “how much protein today”
-A food I don't know: “my protein shake has 24 g protein, 2 g fibre”. I remember it.
+Food: “I ate 2 rotis and dal”, “I had 300 calories”, “my total today is 1800 calories”
+Or a photo: the picture button in the line. You see the list first and take off what is wrong.
+A food of your own: “my protein shake has 24 g protein, 150 kcal”. I remember it.
+“How much junk this week”, “samosa is not junk”
+
+Every day: “I exercised 30 minutes”, “I drank 2 glasses of water”, “I slept 7 hours”
+Your own: “track reading”, then “reading done” or “reading no”. “How was my day” sums it up.
 
 When the day goes wrong: “fix my day” or “I'm 30 minutes late”
 Yesterday's rest: “bring over unfinished tasks”
@@ -681,9 +823,16 @@ def _line(i: dict) -> str:
     return f"{clock(i['start'])}  {i['title']}" + (" (top priority)" if i["priority"] == TOP else "") + (" ✓" if i["done_at"] else "")
 
 
-def _food_line(f: dict) -> str:
+def _nums(x: dict) -> str:
+    """“8 g protein, 10 g fibre, 270 kcal”, and only what is known."""
+    out = [] if x.get("bare") or x["protein"] is None else [f"{x['protein']:.0f} g protein", f"{x['fibre'] or 0:.0f} g fibre"]
+    return ", ".join(out + ([f"{x['kcal']:.0f} kcal"] if x["kcal"] is not None else [])) or "nothing known about it"
+
+
+def _food_line(f: dict, word: str = "Today") -> str:
     g = f["goal"]
-    return f"Today: {f['protein']:.0f} of {g['protein']} g protein, {f['fibre']:.0f} of {g['fibre']} g fibre."
+    s = f"{word}: {f['protein']:.0f} of {g['protein']} g protein, {f['fibre']:.0f} of {g['fibre']} g fibre, {f['kcal']}" + (f" of {g['kcal']}" if g["kcal"] else "") + " kcal."
+    return s + (f" {f['nokcal']} without calories." if f["nokcal"] else "")
 
 
 def act(u: dict, now: dt.datetime | None = None, drafts: list[dict] | None = None) -> str:
@@ -694,7 +843,8 @@ def act(u: dict, now: dt.datetime | None = None, drafts: list[dict] | None = Non
     if do == "how": return HOW
     if do == "goal":
         configure(**{u["what"]: u["to"]})
-        return f"Your {u['what']} goal is {settings()[u['what']]} g a day now."
+        n = settings()[u["what"]]
+        return (f"Your calorie goal is {n} kcal a day now." if n else "No calorie goal any more.") if u["what"] == "kcal" else f"Your {u['what']} goal is {n} g a day now."
     if do == "plan":
         got = drafts if drafts is not None else read(u["text"], now, u["day"])
         if not got:
@@ -750,21 +900,84 @@ def act(u: dict, now: dt.datetime | None = None, drafts: list[dict] | None = Non
     if do == "carry":
         n = carry(today, now)
         return f"{n} unfinished task{'s' if n != 1 else ''} moved to today:\n" + "\n".join(_line(i) for i in items(today, now) if not i["done_at"])
+    if do == "sum":
+        its, f, hs = items(u["day"], now), eaten(u["day"]), habits.view(u["day"])
+        d = sum(bool(i["done_at"]) for i in its)
+        out = [f"{d} of {len(its)} tasks done" + "." if its else "No tasks planned."]
+        if left := [i["title"] for i in its if not i["done_at"]]: out.append("Still to do: " + ", ".join(left) + ".")
+        if f["list"]: out.append(_food_line(f, name(u["day"]).capitalize()))
+        return "\n".join(out + [habits.say(h) for h in hs if h["value"] is not None])
     if do == "learn":
-        learn(u["name"], u["protein"], u["fibre"] or 0, u["kcal"])
-        return f"Remembered: one {u['name'].lower()} has {u['protein']:g} g protein and {u['fibre'] or 0:g} g fibre. Now say “I had {u['name'].lower()}”."
+        learn(u["name"], u["protein"] or 0, u["fibre"] or 0, u["kcal"])
+        return f"Remembered: one {u['name'].lower()} has {_nums({**u, 'protein': u['protein'] or 0})}. Now say “I had {u['name'].lower()}”."
     if do == "food?":
         f = eaten(today)
-        return (_food_line(f) + "\n" + "\n".join(f"{x['name']} ({x['amount']}): {x['protein']:.0f} g protein, {x['fibre']:.0f} g fibre" for x in f["list"])) if f["list"] else "No food is noted for today. Say “I ate 2 rotis and dal”."
+        return (_food_line(f) + "\n" + "\n".join(f"{x['name']} ({x['amount']}): " + _nums(x) + (", estimated" if x["est"] else "") for x in f["list"])) if f["list"] else "No food is noted for today. Say “I ate 2 rotis and dal”."
     if do == "infood":
         k, _ = foods_in(u["text"])
         return "\n".join(f"{x['name']} ({x['amount']}): {x['protein']:.1f} g protein, {x['fibre']:.1f} g fibre" + (f", {x['kcal']:.0f} kcal" if x["kcal"] is not None else "") for x in k) or "I don't know that food."
-    if do == "ate":
-        known, unknown = foods_in(u["text"])
-        eat(known, now=now)
-        out = [f"Noted: {x['name']} ({x['amount']}): {x['protein']:.0f} g protein, {x['fibre']:.0f} g fibre" for x in known]
-        if unknown: out.append(f"I don't know what is in {', '.join(unknown)}, so it is not counted. Tell me from the packet: “{unknown[0]} has 10 g protein, 3 g fibre”.")
-        return "\n".join(out + ([_food_line(eaten(today))] if known else []))
+    if do in ("ate", "entry", "keep"):
+        day, unknown, est = u.get("day") or today, [], []
+        if do == "entry": known = [{"name": u["name"], "amount": "your number", "protein": u["protein"], "fibre": u["fibre"], "kcal": u["kcal"], "junk": is_junk(u["name"])}]
+        elif do == "keep":
+            d = draft() or {"items": [], "day": today}
+            known, day = d["items"], d["day"]
+            draft(clear=True)
+            if not known: return "There is nothing waiting to be added."
+        else:
+            known, unknown = foods_in(re.sub(r"\blast night\b", " ", u["text"], flags=re.I))
+            if any(re.fullmatch(r"(?:some )?junk(?: food)?", x, re.I) for x in unknown):       # said without saying what
+                known.append({"name": "junk food", "amount": "no details", "protein": None, "fibre": None, "kcal": None, "junk": True})
+                unknown = [x for x in unknown if not re.fullmatch(r"(?:some )?junk(?: food)?", x, re.I)]
+            if unknown and (est := u.get("est") or []): unknown = []
+        eat(known + est, day, now)
+        out = [f"Noted: {x['name']} ({x['amount']}): " + _nums(x) + (", estimated by the AI" if x.get("est") else "") + (" · junk" if x.get("junk") else "") for x in known + est]
+        if unknown: out.append(f"I don't know what is in {', '.join(unknown)}, so it is not counted. Tell me from the packet: “{unknown[0]} has 10 g protein, 3 g fibre, 200 kcal”.")
+        return "\n".join(out + ([_food_line(eaten(day), name(day).capitalize() if day != (now.date() - dt.timedelta(1)).isoformat() else "Yesterday")] if known or est else []))
+    if do == "total": return total(u["kcal"], u["day"], now)
+    if do == "junk?":
+        j, f = eaten(today)["junk"], eaten(today)
+        what = [x["name"] for x in f["list"] if x["junk"]]
+        return f"Junk today: {j['today']}" + (f" ({', '.join(what)}), {j['kcal']} kcal" if what else "") + f". This week: {j['week']}" + (f", {j['week_kcal']} kcal." if j["week"] else ".")
+    if do == "junkset":
+        hits = [x for x in eaten(today)["list"] if u["name"] in x["name"].lower()]
+        for x in hits: junk(x["id"], u["on"])
+        if not hits: _c().execute("INSERT OR REPLACE INTO plan_junk VALUES (?,?)", ((_find_food(u["name"]) or {"name": u["name"]})["name"].lower(), int(u["on"]))); _c().commit()
+        return f"{u['name'].capitalize()} counts as junk from now on." if u["on"] else f"{u['name'].capitalize()} no longer counts as junk."
+    back = lambda: (now.date() + dt.timedelta(u.get("back") or 0)).isoformat() if u.get("back") else u.get("day") or today
+    if do == "moved":
+        day, word = back(), u["word"].lower()
+        its = [i for i in items(day, now) if habits.SPORT.search(i["title"])]
+        general = bool(re.match(r"exercis|work|train", word))
+        same = [i for i in its if general or habits._root(re.sub(r"^played ", "", word))[:3] in i["title"].lower()]
+        open_ = [i for i in same if not i["done_at"]]
+        if len(open_) == 1 and not any(i["done_at"] for i in same):      # it was in the plan: that one is done, and counts
+            if u["mins"]: _c().execute("UPDATE plan_items SET mins=? WHERE id=?", (max(5, min(u["mins"], 720)), open_[0]["id"])); _c().commit()
+            change(open_[0]["id"], now, done=True)
+            return f"✓ {open_[0]['title']}. " + habits.say(next((h for h in habits.view(day) if h["id"] == "exercise"), {"name": "Exercise", "kind": "num", "value": habits.sport_minutes(day), "goal": None, "unit": "min"}), "that day" if day != today else "today")
+        ticked = [i for i in same if i["done_at"]]
+        if ticked and (not u["mins"] or u["mins"] <= sum(i["mins"] for i in ticked)): return f"That is already counted: {', '.join(i['title'] for i in ticked)}, {sum(i['mins'] for i in ticked)} minutes."
+        if not u["mins"]: return "How long? Say it with the time, for example “I exercised 30 minutes”."
+        habits.edit("exercise", gone=False)
+        h = habits.put("exercise", day, add=u["mins"] - sum(i["mins"] for i in ticked))
+        return habits.say(h, "that day" if day != today else "today")
+    if do == "habit":
+        h = habits.put(u["id"], back(), u.get("set"), u.get("add") or 0)
+        return habits.say(h, "yesterday" if u.get("back") else "today" if back() == today else "")
+    if do == "habit+":
+        h = habits.add(u["name"], u["kind"], u["unit"], u["goal"])
+        return f"{h['name']} is on your daily list now. Say “{h['name'].lower()} " + ("done” or “no”." if h["kind"] == "yes" else "20”.")
+    if do == "habit-":
+        h = next(h for h in habits.all_() if h["id"] == u["id"]); habits.edit(u["id"], gone=True)
+        return f"{h['name']} is off your daily list. Its past is kept."
+    if do == "habitgoal":
+        habits.edit(u["id"], goal=u["goal"]); h = next(h for h in habits.all_() if h["id"] == u["id"])
+        return f"{h['name']}: {u['goal']:g} {h['unit']} a day is the goal now."
+    if do == "habit?":
+        h = next(h for h in habits.view(today) if h["id"] == u["id"])
+        n = sum(bool(v) for v in h["week"])
+        if u["week"]: return f"{h['name']} this week: {n} day{'s' if n != 1 else ''}" + (f", {sum(v or 0 for v in h['week']):g} {h['unit']} in all." if h["kind"] == "num" else ".")
+        return habits.say(h, "today") + f" This week: {n} day{'s' if n != 1 else ''}."
     return ""
 
 
@@ -800,15 +1013,20 @@ def due(now: dt.datetime | None = None, mark: bool = True) -> dict | None:
     if s["food_ask"] and s["start"] <= clock_ < s["end"] + 30:
         for at in (14 * 60, 21 * 60):
             if at <= clock_ < at + 90 and f"food:{at}" not in asked: new.append((at, "food", None, f"food:{at}"))
+    todo = [h for h in habits.view(day) if h["value"] is None] if 20 * 60 <= clock_ < 21 * 60 and "habits" not in asked else []
+    if todo: new.append((20 * 60, "habits", None, "habits"))
     if not its and s["start"] <= clock_ < s["start"] + 180 and "morning" not in asked: new.append((s["start"], "morning", None, "morning"))
     if not new: return None
     if mark: db.kv_set("plan_asked", {"day": day, "keys": sorted(asked | {n[3] for n in new})})
-    fresh = [n for n in new if clock_ - n[0] <= 5 or n[1] in ("food", "morning")]
+    fresh = [n for n in new if clock_ - n[0] <= 5 or n[1] in ("food", "morning", "habits")]
     ends = [n[2] for n in new if n[1] == "end"]
     if len(ends) > 1: return {"key": "many", "title": "How did it go?", "text": ", ".join(i["title"] for i in ends[:4]) + (" and more" if len(ends) > 4 else ""), "say": f"{len(ends)} tasks are over. How did it go?", "buttons": ["open"]}
     if ends: return {"key": "end:" + ends[0]["id"], "title": f"Did you finish {ends[0]['title']}?", "text": "If not, it gets the next free time.", "say": f"Did you finish {ends[0]['title']}?", "buttons": ["done", "later", "answer"]}
     if begin := next((n[2] for n in fresh if n[1] == "start"), None):
         return {"key": "start:" + begin["id"], "title": begin["title"], "text": f"Now, until {clock(begin['start'] + begin['mins'])}", "say": f"Time for {begin['title']}.", "buttons": ["open"]}
+    if todo:
+        names = ", ".join(h["name"] for h in todo[:4])
+        return {"key": "habits:", "title": "What about today?", "text": names, "say": f"What about {names} today?", "buttons": ["open", "skip"], "tab": "habits"}
     if any(n[1] == "food" for n in fresh):
         f = eaten(day)
         return {"key": "food:", "title": "What did you eat?" if not f["list"] else "Anything else you ate?", "text": _food_line(f), "say": "What did you eat so far today?" if not f["list"] else "Did you eat anything else?", "buttons": ["answer", "skip"]}

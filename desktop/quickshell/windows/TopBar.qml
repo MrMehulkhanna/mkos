@@ -220,7 +220,7 @@ PanelWindow {
                     id: dayText
                     visible: bar.squeeze < 3
                     text: Qt.formatDateTime(clock.date, "ddd d MMM")
-                    color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
+                    color: clockMa.containsMouse && clockMa.mouseX < clockRow.x + timeText.x - clockRow.spacing / 2 ? Theme.accent : Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Text {
@@ -238,6 +238,8 @@ PanelWindow {
                 onClicked: mouse => {
                     if (mouse.button === Qt.RightButton) {
                         Quickshell.execDetached(["mkos-time", "auto"])
+                    } else if (dayText.visible && mouse.x < clockRow.x + timeText.x - clockRow.spacing / 2) {
+                        Day.toggle()              // the date: your day. The time: notifications
                     } else {
                         Notifs.togglePanel()
                     }

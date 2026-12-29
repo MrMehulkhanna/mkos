@@ -76,7 +76,8 @@ panel. Each fix became part of the system.
 | **Launcher** | Tap `Super`: apps, files, settings and actions; `>` runs a command, `?` asks the assistant. |
 | **Control Center** | `Super+O`: Wi-Fi, Bluetooth, sound, brightness, night light, power profile, focus modes, media. |
 | **Widget board** | `Super+B`: a calm, glanceable board. Click a day in the calendar and its plan opens. |
-| **Your day** | Say or type "study 2 hours, gym at 6, important: finish the report" and it becomes a timetable: what matters most first, routines every day, protein and fibre from "I ate 2 rotis and dal". It asks how it went, out loud if you like, and one click fixes a day that went wrong. All of it stays on your PC. |
+| **Your day** | Say or type "study 2 hours, gym at 6, important: finish the report" and it becomes a timetable: what matters most first, routines every day, and what is left over moves on. It asks how it went, out loud if you like, and one click fixes a day that went wrong. `Super+Y` or a click on the date opens it. All of it stays on your PC. |
+| **Food and habits** | "I ate 2 rotis and dal", or a photo of the plate: a model on this PC lists what it sees, you correct the weights, and it counts only after your yes. Protein, fibre, calories, junk food today and this week. Exercise, water, sleep and whatever you want to track, as yes or no or a number, with the whole week in one table. What a model estimated is marked. |
 | **Open any file** | MKOS Opener, one small app for ZIP and other archives, pictures, PDF, Word, Excel, slides, text, video and sound. Copy anything you see: part of a picture, the words in a picture or a scan, a frame of a video, text with its look. Change cells in an Excel file and the totals follow. |
 | **Wallpapers** | 47 pictures, 30 of them our own 3D scenes, and 18 that move. Live ones pause on battery. All 30 scenes are free to download in the [gallery](https://mrmehulkhanna.github.io/mkos/wallpapers/). |
 | **Window buttons** | Minimise, maximise and close in the bar — after the title or at the right end, your choice. Focus follows your click. |
@@ -174,6 +175,7 @@ and offers a one-click restart only when one is needed.
 | `Super+I` | Assistant | `Super+Shift+← / →` | Other monitor | `Super+Shift+C` | Colour picker |
 | `Super+L` | Lock | `Super+P` | Project | `Super+Shift+R` | Record screen |
 | `Ctrl+Shift+Esc` | Task manager | `Super+C` | Close | `Super+G` | Game mode |
+| `Super+Y` | Your day: tasks, food, habits | `Super+1…9` | Workspace | `Super+T` | Say it, and it is done |
 
 The full, searchable list lives in **Settings › Shortcuts**, read from the running session.
 
@@ -286,7 +288,7 @@ An issue with `mkos doctor` output attached is the fastest way to a fix.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 832 unit tests, 214 ISO checks
+.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 860 unit tests, 214 ISO checks
 bash iso/build.sh                                               # the ISO
 sudo iso/test-install.sh alongside-btrfs wipe-ext4              # real installs, booted in QEMU
 ```

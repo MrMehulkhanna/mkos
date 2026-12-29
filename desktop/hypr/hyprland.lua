@@ -461,6 +461,8 @@ hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("quickshell ipc call pad togg
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("quickshell ipc call shell toggle launcher"), { description = "MKOS: Search and launch" })
 -- Super+B → widget board (StandBy-style tiles: clock, calendar, battery, sys, media, weather)
 hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("quickshell ipc call shell toggle widgets"), { description = "MKOS: Widgets" })
+-- Super+Y → your day: tasks, food, habits
+hl.bind(mainMod .. " + Y", hl.dsp.exec_cmd("quickshell ipc call day toggle"), { description = "MKOS: Your day (tasks, food, habits)" })
 -- Super+D: share this screen with another MKOS machine.
 -- Not Shift+S — that is already the area screenshot, and binding it twice
 -- meant every attempt to share the screen fired slurp instead.

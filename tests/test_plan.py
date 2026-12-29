@@ -105,7 +105,7 @@ def test_food_table_is_sane():
     names = []
     for f in plan.foods():
         names += [f["name"], *f["aka"]]
-        assert 0 <= f["protein"] <= 40 and 0 <= f["fibre"] <= 15 and 0 <= f["kcal"] <= 900 and f["one"] > 0, f
+        assert 0 <= f["protein"] <= (80 if "whey" in f["name"] else 40) and 0 <= f["fibre"] <= 15 and 0 <= f["kcal"] <= 900 and f["one"] > 0, f
         assert 4 * f["protein"] <= f["kcal"] * 1.25 + 2, f            # protein alone cannot hold more energy than the food
     assert len(names) == len(set(names)) and len(plan.foods()) > 80
 
@@ -218,3 +218,130 @@ def test_the_microphone_ends_when_told(monkeypatch):
             if len(got) == 3: assert live.stop()
         return got
     for _ in range(2): assert asyncio.run(run())[-1] == ("done", "") and not live._now
+
+
+# ── calories, junk, photos, habits ──
+def ate(day=DAY): return plan.eaten(day)
+def val(id, day): return next(h for h in plan.habits.view(day) if h["id"] == id)["value"]
+
+
+def test_a_day_book_from_before_calories_is_kept(tmp_path, monkeypatch):
+    c = plan._c()
+    c.execute("DROP TABLE plan_food")
+    c.execute("CREATE TABLE plan_food (id TEXT PRIMARY KEY, day TEXT, at INTEGER, name TEXT, amount TEXT, protein REAL, fibre REAL, kcal REAL, created_at REAL)")
+    c.execute("INSERT INTO plan_food VALUES ('old',?,480,'roti','1 piece',4,5,155,1)", (DAY,)); c.commit()
+    plan._ready.__dict__.clear()
+    x = ate()["list"][0]
+    assert x["name"] == "roti" and x["kcal"] == 155 and not x["junk"] and not x["est"]
+
+
+def test_calories_by_number_and_by_total():
+    say("i had 300 calories"); say("i ate a thali 700 calories 20 g protein")
+    f = ate(); assert f["kcal"] == 1000 and f["protein"] == 20 and f["bare"] == 1
+    assert "800 more" in say("my total today is 1800 calories") and ate()["kcal"] == 1800
+    say("i ate a samosa"); say("my total today is 1900 calories")
+    assert ate()["kcal"] == 1900 and sum(x["name"] == plan.REST for x in ate()["list"]) == 1
+    assert "more than 500" in say("my total today is 500 calories") and all((x["kcal"] or 0) >= 0 for x in ate()["list"])
+
+
+def test_yesterday_goes_to_yesterday():
+    say("i ate pizza yesterday"); say("i walked for half an hour yesterday"); say("i had 200 calories yesterday")
+    assert not ate()["list"] and len(ate("2026-12-27")["list"]) == 2
+    assert val("exercise", "2026-12-27") == 30 and val("exercise", DAY) is None
+
+
+def test_junk_is_remembered_and_a_week_starts_on_monday():
+    say("i ate a samosa"); say("i ate pizza yesterday")          # yesterday was Sunday: last week
+    assert ate()["junk"]["today"] == 1 == ate()["junk"]["week"]
+    say("samosa is not junk"); assert ate()["junk"]["today"] == 0
+    say("i ate a samosa"); assert ate()["junk"]["today"] == 0
+    assert "Junk today: 0" in say("how much junk this week")
+
+
+def test_exercise_counts_once():
+    put("gym at 6am"); evening = NOW.replace(hour=20)
+    assert "✓ Gym" in say("i exercised 45 minutes", evening) and val("exercise", DAY) == 45
+    assert "already counted" in say("i exercised", evening) and val("exercise", DAY) == 45
+    say("i exercised 60 minutes", evening); assert val("exercise", DAY) == 60
+
+
+def test_yes_no_and_numbers():
+    [plan.act(plan.understand(t, NOW, page=True), NOW) for t in ("track reading", "track pushups, goal 20")]
+    assert plan.understand("reading done", NOW) is None         # only clear on the page itself
+    assert "yes" in plan.act(plan.understand("reading done", NOW, page=True), NOW)
+    assert "no" in say("i didn't do reading")
+    assert "25 of 20" in plan.act(plan.understand("pushups 25", NOW, page=True), NOW)
+    say("i drank 2 glasses of water"); assert "3 glasses" in say("i drank water")
+    assert "7.5 hours" in say("i slept 7 and a half hours")
+    said = say("how was my day"); assert "Reading: no" in said and "Water: 3" in said
+    say("stop tracking reading"); assert "Reading" not in [h["name"] for h in plan.habits.view(DAY)]
+
+
+@pytest.mark.parametrize("text", ["track my package", "i ran the script", "i trained a model for 3 hours", "i ran a benchmark for 10 minutes", "i need a 500 calorie recipe", "how many calories does running burn", "the total is 1800",
+                                  "is pizza junk food?", "delete junk files", "i slept badly, any tips?", "i ran out of memory", "yes", "save it", "add 300 to 500", "workout plan for beginners", "how much water is on mars"])
+def test_talk_that_is_not_a_diary(text): assert plan.understand(text, NOW) is None
+
+
+FOODS = {"foods": [{"name": "rotis", "amount": "2 pieces", "grams": 100, "kcal_per_100g": 999, "protein_per_100g": 99, "fibre_per_100g": 0, "junk": False},
+                   {"name": "momo", "amount": "6 pieces", "grams": 180, "kcal_per_100g": 200, "protein_per_100g": 8, "fibre_per_100g": 1, "junk": True},
+                   {"name": "stone", "amount": "1", "grams": 100, "kcal_per_100g": 5000, "protein_per_100g": 1, "fibre_per_100g": 1, "junk": False},
+                   {"name": "sea", "amount": "all", "grams": 1e9, "kcal_per_100g": 1, "protein_per_100g": 0, "fibre_per_100g": 0, "junk": False}]}
+
+
+def test_the_table_wins_over_the_model():
+    got = plan.from_model(FOODS)
+    assert [(x["name"], x["est"]) for x in got] == [("roti", False), ("momo", True)] and got[0]["protein"] < 12 and got[1]["kcal"] == 360 and got[1]["junk"]
+
+
+def test_a_photo_waits_for_a_yes(client, monkeypatch):
+    import app as a
+    seen = {}
+    async def model(text, images=()): seen["n"] = len(images); return plan.from_model(FOODS)
+    monkeypatch.setattr(a, "_food_model", model)
+    r = client.post("/api/ask", json={"message": "i ate this", "images": ["/tmp/x.jpg"]}).text
+    assert "add it" in r and seen["n"] == 1 and not plan.view()["food"]["list"] and len(plan.view()["draft"]["items"]) == 2
+    assert "momo" in client.post("/api/ask", json={"message": "yes, add it"}).text
+    v = plan.view(); assert len(v["food"]["list"]) == 2 and v["draft"] is None and v["food"]["junk"]["today"] == 1
+    assert plan.understand("add it") is None                     # nothing waits any more
+
+
+def test_unknown_food_is_estimated_and_marked(client, monkeypatch):
+    import app as a
+    async def model(text, images=()): assert text == "momos"; return plan.from_model({"foods": FOODS["foods"][1:2]})
+    monkeypatch.setattr(a, "_food_model", model); monkeypatch.setattr(a, "LOCAL", object())
+    r = client.post("/api/plan/say", json={"text": "i ate 2 rotis and momos"}).json()
+    assert "estimated" in r["reply"] and [x["est"] for x in r["view"]["food"]["list"]] == [False, True]
+
+
+def test_pictures_are_checked_and_made_small(tmp_path):
+    import app as a, base64, subprocess
+    with pytest.raises(ValueError): a._small_picture("/etc/passwd")
+    with pytest.raises(ValueError): a._small_picture("https://example.com/a.jpg")
+    p = tmp_path / "big.png"
+    if subprocess.run(["sh", "-c", "command -v ffmpeg"], capture_output=True).returncode: pytest.skip("no ffmpeg")
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=3000x2000", "-frames:v", "1", str(p)], check=True)
+    for src in (str(p), "data:image/png;base64," + base64.b64encode(p.read_bytes()).decode()):
+        out = a._small_picture(src)
+        assert out.startswith("data:image/jpeg;base64,") and len(out) < 60_000
+
+
+def test_the_forms(client):
+    v = client.post("/api/plan/food", json={"items": [{"name": "Dosa", "kcal": 200, "junk": True}, {"name": "Shake", "protein": 24}]}).json()
+    assert v["food"]["kcal"] == 200 and v["food"]["nokcal"] == 1 and v["food"]["junk"]["today"] == 1
+    v = client.post("/api/plan/food/" + v["food"]["list"][0]["id"], json={"junk": False}).json(); assert v["food"]["junk"]["today"] == 0
+    assert client.post("/api/plan/total", json={"name": "total", "kcal": 900}).json()["view"]["food"]["kcal"] == 900
+    v = client.post("/api/plan/habit", json={"name": "Read"}).json(); h = v["habits"][-1]
+    for body, want in (({"set": 1}, 1), ({"set": 0}, 0), ({"clear": True}, None)):
+        assert client.post("/api/plan/habit", json={"id": h["id"], **body}).json()["habits"][-1]["value"] == want
+    client.post("/api/plan/habit", json={"id": "water", "add": 1}); v = client.post("/api/plan/habit", json={"id": "water", "add": -5}).json()
+    assert next(x for x in v["habits"] if x["id"] == "water")["value"] in (0, None)
+    assert client.post("/api/plan/food", json={"items": [{"name": "x", "kcal": -5}]}).status_code == 422
+    assert client.post("/api/plan/habit", json={"id": "nothing", "set": 1}).status_code == 404
+
+
+def test_the_evening_asks_for_habits_once():
+    say("i ate dal"); put("call mom at 9am")
+    plan.change(plan.items(DAY, NOW)[0]["id"], NOW, done=True)
+    at = NOW.replace(hour=20, minute=10)
+    q = plan.due(at); assert q and q["tab"] == "habits" and "Water" in q["text"]
+    assert plan.due(at.replace(minute=20)) is None

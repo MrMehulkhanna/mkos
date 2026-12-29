@@ -1,9 +1,9 @@
 """AIOS — FastAPI server. One process, everything inside."""
-import asyncio, datetime, json, os, pathlib, re, sys, time
+import asyncio, base64, datetime, json, os, pathlib, re, subprocess, sys, time
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse, FileResponse, HTMLResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core.store  import db
 from core.context import engine
@@ -309,6 +309,38 @@ class PlanSet(BaseModel):
     remind: bool | None = None
     food_ask: bool | None = None
     speak: bool | None = None
+    kcal: int | None = None                         # 0: no goal
+    model: str | None = None                        # “auto” or a model on this PC
+
+class Meal(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    amount: str = Field("", max_length=60)
+    protein: float | None = Field(None, ge=0, le=1000)
+    fibre: float | None = Field(None, ge=0, le=1000)
+    kcal: float | None = Field(None, ge=0, le=20000)
+    junk: bool | None = None
+    est: bool = False
+
+class Meals(BaseModel):
+    day: str = ""
+    items: list[Meal] = Field(max_length=30)
+
+class Photo(BaseModel):
+    images: list[str] = Field(min_length=1, max_length=4)
+    text: str = Field("", max_length=300)
+    day: str = ""
+
+class Habit(BaseModel):
+    id: str = ""                                    # empty: a new one
+    day: str = ""
+    set: float | None = None
+    add: float = 0
+    clear: bool = False
+    name: str = Field("", max_length=40)
+    kind: str = "yes"
+    unit: str = Field("", max_length=16)
+    goal: float | None = Field(None, ge=0, le=100000)
+    gone: bool | None = None
 
 def _date(s: str) -> str:
     try:
@@ -316,9 +348,66 @@ def _date(s: str) -> str:
     except ValueError:
         raise HTTPException(400, "day must look like 2026-12-31")
 
+def _plan_model(sees: bool = False) -> str | None:
+    """The model the user chose for the planner, else the best one here. Always on this PC: what you eat is nobody's business."""
+    here = [m for m in registry(False) if m["provider"] == "local" and m["available"] and (m.get("vision") or not sees)]
+    want = plan.settings()["model"]
+    if any(m["id"] == want for m in here):
+        return want
+    if not sees:
+        return _task_model() if here else None
+    return router.choose("general", here, LOCAL._loaded if LOCAL else None, "ZERO_COST", False, needs_vision=True, free=maker.uncensored()).get("model")
+
+def _small_picture(p: str) -> str:
+    """A photo from a phone is far bigger than a model looks at: 1024 pixels are enough to count rotis."""
+    raw = base64.b64decode(p.split(",", 1)[1]) if p.startswith("data:image/") else None
+    path = None if raw else pathlib.Path(p.removeprefix("file://")).expanduser()
+    if not raw and not (p.startswith(("/", "~", "file://")) and path.is_file() and path.stat().st_size < 60_000_000):
+        raise ValueError("That picture is no longer there.")
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0" if raw else str(path), "-frames:v", "1", "-vf", "scale='min(1024,iw)':'min(1024,ih)':force_original_aspect_ratio=decrease", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "3", "pipe:1"],
+                       input=raw, capture_output=True, timeout=30)
+    if not r.stdout:
+        raise ValueError("That file is not a picture I can read.")
+    return "data:image/jpeg;base64," + base64.b64encode(r.stdout).decode()
+
+async def _food_model(text: str, images: list[str] = ()) -> list[dict]:
+    """What a local model sees in a photo or knows about a food. Numbers from the table where it can."""
+    model = _plan_model(bool(images)) if LOCAL else None
+    if not model:
+        raise ValueError("No model here can look at pictures yet. Settings › AI › Image analysis has the one for this PC." if images else "no local model")
+    jid = activity.new_job("plan", "looking at your food" if images else "estimating " + text[:60], model=model, mode="LOCAL")
+    try:
+        small = [await asyncio.to_thread(_small_picture, p) for p in images]
+        req = GReq(system=plan.FOOD_SYSTEM, messages=[{"role": "user", "content": ("What food is in this photo?" + (f" The person says: {text}" if text else "")) if images else "I ate: " + text}], model=model,
+                   max_tokens=1500, temperature=0.1, schema=plan.FOOD_SCHEMA, images=small)
+        out = "".join([t async for t in activity.guard(jid, LOCAL.run(req))])
+        found = plan.from_model(json.loads(re.sub(r"<think>.*?</think>", "", out, flags=re.S)))
+        activity.end_job(jid)
+        return found
+    except BaseException as e:
+        activity.end_job(jid, ok=False, msg=str(e))
+        raise
+
+async def _plan_photo(images: list[str], text: str, day: str) -> str:
+    """A photo becomes a list that waits for a yes."""
+    try:
+        found = await _food_model(text, images)
+    except (ValueError, KeyError) as e:
+        return str(e) if not isinstance(e, json.JSONDecodeError) else "The model gave no clear answer. Try once more, or write what it was."
+    if not found:
+        plan.draft(clear=True)
+        return "I see no food in this picture. Write what it was, for example “I ate 2 rotis and dal”."
+    plan.draft({"items": found, "day": day or datetime.date.today().isoformat()})
+    return "I see:\n" + plan.draft_text(found) + "\nAmounts in a photo are a guess. Say “add it” to count it, or write what is different."
+
 async def _plan_do(u: dict) -> str:
-    """Carry out what was understood. Only long prose needs a model, and only to find the tasks in it."""
+    """Carry out what was understood. A model helps with long prose, to find the tasks in it, and with food that the table does not know."""
     drafts = None
+    if u["do"] == "ate" and LOCAL:
+        unknown = [x for x in (await asyncio.to_thread(plan.foods_in, u["text"]))[1] if not re.fullmatch(r"(?:some )?junk(?: food)?", x, re.I)]
+        if unknown:
+            try: u = {**u, "est": await _food_model(", ".join(unknown))}
+            except Exception: pass                  # then it says that it does not know it
     if u["do"] == "plan" and u["text"]:
         now = datetime.datetime.now()
         drafts = plan.read(u["text"], now, u["day"])
@@ -342,9 +431,13 @@ async def plan_say(s: Say):
     day, text = _date(s.day), s.text.strip()[:3000]
     if not text:
         raise HTTPException(400, "nothing said")
-    reply = plan.answer(s.asking, text) if s.asking else None
+    u = plan.understand(text, day=day, page=True)
+    reply = None
+    if s.asking.startswith("food") and not u and not re.match(r"\s*(?:no|nope|nothing|not yet)\b", text, re.I):
+        u = {"do": "ate", "text": text}
+    elif s.asking:
+        reply = plan.answer(s.asking, text)
     if reply is None:                               # on this page a bare list is a list of tasks
-        u = plan.understand(text, day=day)
         if not u and (text.endswith("?") or re.match(r"(?:what|who|why|when|where|how|which)\b", text, re.I)):
             return {"reply": "Here I look after your day. For a question, open the assistant (Super+I).", "view": plan.view(day)}
         reply = await _plan_do(u or {"do": "plan", "day": day or datetime.date.today().isoformat(), "text": text})
@@ -380,6 +473,51 @@ def plan_settings(s: PlanSet):
 def plan_uneat(id: str, day: str = ""):
     plan.uneat(id)
     return plan.view(_date(day))
+
+@app.post("/api/plan/food")
+def plan_food(m: Meals):
+    """From the small form, or the list seen in a photo after the user has looked at it."""
+    plan.eat([{**x.model_dump(), "amount": x.amount or "your number", "junk": plan.is_junk(x.name) if x.junk is None else x.junk} for x in m.items], _date(m.day))
+    plan.draft(clear=True)
+    return plan.view(_date(m.day))
+
+class Mark(BaseModel):
+    junk: bool
+    day: str = ""
+
+@app.post("/api/plan/food/{id}")
+def plan_mark(id: str, m: Mark):
+    if not plan.junk(id, m.junk):
+        raise HTTPException(404, "that meal is not there")
+    return plan.view(_date(m.day))
+
+@app.post("/api/plan/photo")
+async def plan_photo(p: Photo):
+    reply = await _plan_photo(p.images, p.text.strip(), _date(p.day))
+    return {"reply": reply, "view": plan.view(_date(p.day))}
+
+@app.post("/api/plan/draft/clear")
+def plan_draft_clear():
+    plan.draft(clear=True)
+    return plan.view()
+
+@app.post("/api/plan/total")
+def plan_total(m: Meal, day: str = ""):
+    d = _date(day) or datetime.date.today().isoformat()
+    return {"reply": plan.total(round(m.kcal or 0), d), "view": plan.view(d)}
+
+@app.post("/api/plan/habit")
+def plan_habit(h: Habit):
+    day = _date(h.day) or datetime.date.today().isoformat()
+    if not h.id:
+        if not h.name.strip():
+            raise HTTPException(400, "it needs a name")
+        plan.habits.add(h.name, h.kind, h.unit, h.goal)
+    elif h.gone is not None or (h.goal is not None and h.set is None and not h.add):
+        plan.habits.edit(h.id, goal=h.goal, gone=h.gone)
+    elif not plan.habits.put(h.id, day, None if h.clear else h.set, h.add):
+        raise HTTPException(404, "no such habit")
+    return plan.view(day)
 
 @app.post("/api/plan/speak")
 async def plan_speak(s: Say):
@@ -748,6 +886,14 @@ async def _plan_stream(u: dict):
         yield _sse(str(e), "error")
     yield _sse({}, "done")
 
+async def _photo_stream(req: ChatRequest):
+    yield _sse({"model": _plan_model(True) or "", "mode": "LOCAL", "task": "plan", "reason": "your food, on this PC"}, "meta")
+    try:
+        yield _sse(await _plan_photo(req.images[:4], req.message[:300], ""))
+    except Exception as e:
+        yield _sse(str(e), "error")
+    yield _sse({}, "done")
+
 async def _action_stream(req: ChatRequest):
     model = _local_model()
     jid = activity.new_job("control", req.message, model=model, mode="LOCAL")
@@ -882,6 +1028,8 @@ async def ask(req: ChatRequest):
         return StreamingResponse(_command_stream(req.message), media_type="text/event-stream")
     if not req.images and not req.make and (u := plan.understand(req.message)):        # before “move …” and “make …” mean something else
         return StreamingResponse(_plan_stream(u), media_type="text/event-stream")
+    if req.images and not req.make and not any(watch.is_video(p) for p in req.images) and plan.ATE_THIS.search(req.message):      # a photo of your lunch
+        return StreamingResponse(_photo_stream(req), media_type="text/event-stream")
     if not req.images and (seen := await asyncio.to_thread(watch.named, req.message)):      # "what happens in party.mp4?"
         req.images = [seen]
     if req.make in ("picture", "video") and req.message.strip() and maker.making:
