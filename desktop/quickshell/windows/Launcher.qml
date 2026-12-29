@@ -217,8 +217,8 @@ OverlayWindow {
         id: card
         anchors.horizontalCenter: parent.horizontalCenter
         y: parent.height * 0.16
-        width: Math.min(640, parent.width - 80)
-        height: 64 + (win.tiles ? board.height + 28 : list.count ? list.contentHeight + 17 : win.mode !== "search" ? 64 : 0)
+        width: Math.min(560, parent.width - 80)
+        height: 52 + (win.tiles ? board.height + 28 : list.count ? list.contentHeight + 17 : win.mode !== "search" ? 64 : 0)
         radius: Theme.radiusXl
         color: Theme.glassStrong
         opacity: win.open ? 1 : 0
@@ -233,18 +233,18 @@ OverlayWindow {
         Item {
             id: field
             anchors { top: parent.top; left: parent.left; right: parent.right }
-            height: 64
+            height: 52
             Icon {
                 id: fieldIcon
-                anchors { left: parent.left; leftMargin: 22; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
                 name: win.mode === "control" ? "terminal" : win.mode === "ask" ? "sparkle" : "search"
-                size: 20; color: win.mode === "search" ? Theme.text2 : Theme.accent
+                size: 17; color: win.mode === "search" ? Theme.text2 : Theme.accent
             }
             TextInput {
                 id: input
                 anchors { left: fieldIcon.right; leftMargin: 14; right: hintTxt.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
                 color: Theme.text
-                font.family: Theme.font; font.pixelSize: 20; font.weight: Font.Medium
+                font.family: Theme.font; font.pixelSize: 16; font.weight: Font.Normal
                 selectionColor: Theme.alpha(Theme.accent, 0.4)
                 clip: true
                 Text {
@@ -307,18 +307,18 @@ OverlayWindow {
                         required property var modelData
                         required property int index
                         readonly property bool on: index === list.currentIndex
-                        width: board.width / win.across; height: 100; radius: 18
+                        width: board.width / win.across; height: 84; radius: 14
                         color: on ? Theme.alpha(Theme.accent, 0.16) : "transparent"
                         AppIcon {
-                            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 11 }
-                            size: 52; name: tile.modelData.name; icon: tile.modelData.entry ? tile.modelData.entry.icon : ""
+                            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 }
+                            size: 42; name: tile.modelData.name; icon: tile.modelData.entry ? tile.modelData.entry.icon : ""
                             scale: tileMa.pressed ? 0.93 : 1
                             Behavior on scale { NumberAnimation { duration: Theme.fast } }
                         }
                         Text {
-                            anchors { left: parent.left; right: parent.right; margins: 7; bottom: parent.bottom; bottomMargin: 11 }
+                            anchors { left: parent.left; right: parent.right; margins: 7; bottom: parent.bottom; bottomMargin: 9 }
                             text: tile.modelData.name; elide: Text.ElideRight; horizontalAlignment: Text.AlignHCenter
-                            color: tile.on ? Theme.text : Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
+                            color: tile.on ? Theme.text : Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.Medium
                         }
                         MouseArea {
                             id: tileMa
@@ -339,12 +339,12 @@ OverlayWindow {
                         required property var modelData
                         required property int index
                         readonly property bool on: index + win.apps === list.currentIndex
-                        width: (board.width - 24) / 4; height: 42; radius: 14
+                        width: (board.width - 24) / 4; height: 34; radius: 11
                         color: on ? Theme.alpha(Theme.accent, 0.2) : Theme.alpha(Theme.text, 0.05)
                         Row {
                             anchors.centerIn: parent; spacing: 9
-                            Icon { name: place.modelData.action ? place.modelData.action.icon : "grid"; size: 16; color: place.on ? Theme.accent : Theme.text2; anchors.verticalCenter: parent.verticalCenter }
-                            Text { text: place.modelData.name; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
+                            Icon { name: place.modelData.action ? place.modelData.action.icon : "grid"; size: 14; color: place.on ? Theme.accent : Theme.text2; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: place.modelData.name; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
                         }
                         MouseArea { anchors.fill: parent; hoverEnabled: true; onPositionChanged: list.currentIndex = place.index + win.apps; onClicked: win.activate(place.index + win.apps) }
                     }
@@ -366,7 +366,7 @@ OverlayWindow {
                 required property int index
                 id: line
                 readonly property string head: modelData.head || ""
-                width: list.width; height: 48 + (head ? 26 : 0)
+                width: list.width; height: 42 + (head ? 24 : 0)
                 color: "transparent"
                 Text {
                     visible: line.head !== ""
@@ -374,33 +374,33 @@ OverlayWindow {
                     text: line.head; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold
                 }
                 Rectangle {
-                    anchors.fill: hit; radius: 14
+                    anchors.fill: hit; radius: 11
                     color: index === list.currentIndex ? Theme.alpha(Theme.accent, 0.18) : rowMa.containsMouse ? Theme.hover : "transparent"
                     Behavior on color { ColorAnimation { duration: Theme.fast } }
                 }
-                Item { id: hit; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 48 }
+                Item { id: hit; anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: 42 }
                 Row {
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: hit.verticalCenter }
                     spacing: 13
                     Item {
-                        width: 34; height: 34; anchors.verticalCenter: parent.verticalCenter
-                        AppIcon { visible: modelData.kind === "app"; size: 34; name: modelData.name; icon: modelData.kind === "app" ? modelData.entry.icon : "" }
+                        width: 28; height: 28; anchors.verticalCenter: parent.verticalCenter
+                        AppIcon { visible: modelData.kind === "app"; size: 28; name: modelData.name; icon: modelData.kind === "app" ? modelData.entry.icon : "" }
                         Rectangle {
                             visible: modelData.kind !== "app"
-                            anchors.fill: parent; radius: 10; color: Theme.alpha(Theme.accent, 0.14)
+                            anchors.fill: parent; radius: 8; color: Theme.alpha(Theme.accent, 0.14)
                             Icon {
                                 anchors.centerIn: parent
                                 name: modelData.kind === "ask" ? "sparkle" : modelData.kind === "control" ? "bolt" : modelData.kind === "web" ? "search" : modelData.kind === "file" ? (modelData.dir ? "folder" : "file") : modelData.kind === "run" ? "terminal" : (modelData.action ? modelData.action.icon : "grid")
-                                size: 17; color: Theme.accent
+                                size: 14; color: Theme.accent
                             }
                         }
                     }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 1
+                        spacing: 0
                         Text {
                             text: modelData.name
-                            color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontBody; font.weight: Font.Medium
+                            color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontMd; font.weight: Font.Medium
                             elide: Text.ElideRight; width: list.width - 140
                         }
                         Text {

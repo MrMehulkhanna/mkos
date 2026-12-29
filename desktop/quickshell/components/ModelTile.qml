@@ -47,7 +47,7 @@ Rectangle {
         Text {
             width: parent.width; elide: Text.ElideRight
             text: (root.m.label || "").replace(/ (Uncensored|Abliterated)$/, "")
-            color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXl; font.weight: Font.Bold; font.letterSpacing: -0.2
+            color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold; font.letterSpacing: -0.2
         }
         Text {
             width: parent.width; elide: Text.ElideRight
@@ -74,7 +74,7 @@ Rectangle {
                 anchors.centerIn: parent
                 text: root.dl && root.dl.state === "checking" ? "Checking" : pause.containsMouse ? "Pause" : Math.floor(root.part * 100) + " %"
                 color: root.part > 0.55 ? Theme.onAccent : Theme.text
-                font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Bold; font.features: { "tnum": 1 }
+                font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; font.features: { "tnum": 1 }
             }
             MouseArea { id: pause; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Aios.pauseModel(root.m.id) }
         }

@@ -11,6 +11,7 @@ Rectangle {
     property color  activeColor: Theme.accent
     property color  iconColor: active ? Theme.onAccent : Theme.text2
     property string label: ""            // optional text next to the icon
+    property int    weight: Font.DemiBold
     property int    padding: 8
     property bool   badge: false
     property color  badgeColor: Theme.accent
@@ -49,7 +50,7 @@ Rectangle {
             visible: root.label !== ""
             text: root.label
             color: root.active ? Theme.onAccent : Theme.text
-            font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold
+            font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: root.weight
             anchors.verticalCenter: parent.verticalCenter
         }
     }

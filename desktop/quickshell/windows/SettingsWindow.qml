@@ -95,8 +95,8 @@ OverlayWindow {
         elevation: 3
         id: card
         anchors.centerIn: parent
-        width: Math.min(1120, parent.width - 60)
-        height: Math.min(734, parent.height - 56)
+        width: Math.min(1000, parent.width - 60)
+        height: Math.min(668, parent.height - 56)
         radius: Theme.radiusXl
         color: Theme.glassStrong
         opacity: win.open ? 1 : 0
@@ -109,7 +109,7 @@ OverlayWindow {
         Item {
             id: sidebar
             anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
-            width: 248
+            width: 204
             Rectangle {
                 anchors { fill: parent; margins: 1 }
                 topLeftRadius: Theme.radiusXl - 1; bottomLeftRadius: Theme.radiusXl - 1
@@ -119,15 +119,15 @@ OverlayWindow {
             // typing finds a page by its name or by what is on it; Enter opens the first
             Rectangle {
                 id: finder
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
-                height: 36; radius: 11
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+                height: 32; radius: 10
                 color: Theme.alpha(Theme.text, 0.05); border.width: 1; border.color: find.activeFocus ? Theme.alpha(Theme.accent, 0.6) : Theme.border
                 Icon { id: glass; name: "search"; size: 14; color: Theme.text2; anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter } }
                 TextInput {
                     id: find
                     anchors { left: glass.right; leftMargin: 9; right: parent.right; rightMargin: 12; top: parent.top; bottom: parent.bottom }
                     verticalAlignment: TextInput.AlignVCenter; clip: true; selectByMouse: true
-                    color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontMd
+                    color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm
                     readonly property var found: Shell.settingsPages.filter(p => !text || (p.id + " " + p.words + " " + p.about).toLowerCase().indexOf(text.trim().toLowerCase()) >= 0)
                     Keys.onReturnPressed: if (found.length) { Shell.settingsSection = found[0].id; text = "" }
                     Text { anchors.fill: parent; verticalAlignment: Text.AlignVCenter; visible: !find.text; text: "Search settings"; color: Theme.text2; font: find.font }
@@ -135,7 +135,9 @@ OverlayWindow {
             }
             // the list scrolls on short screens
             Flickable {
-                anchors { top: finder.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 14; topMargin: 12; bottomMargin: 10 }
+                id: side
+                function show(y, h) { contentY = Math.max(0, Math.min(Math.max(contentY, y + h - height), y, contentHeight - height)) }     // the open page stays in sight
+                anchors { top: finder.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12; topMargin: 10; bottomMargin: 10 }
                 contentHeight: sideCol.height; clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 Column {
@@ -150,24 +152,25 @@ OverlayWindow {
                             readonly property bool on: Shell.settingsSection === modelData.id
                             readonly property color tint: Theme[modelData.tint]
                             readonly property int gap: index > 0 && find.found[index - 1].tint !== modelData.tint ? 9 : 0
-                            width: parent.width; height: 35 + gap
+                            width: parent.width; height: 32 + gap
+                            onOnChanged: if (on) side.show(y, height + 8)
                             Rectangle {
                                 anchors { fill: parent; topMargin: entry.gap; bottomMargin: 1 }
                                 radius: 10
-                                color: entry.on ? Theme.alpha(Theme.text, 0.10) : sma.containsMouse ? Theme.alpha(Theme.text, 0.05) : "transparent"
+                                color: entry.on ? Theme.alpha(Theme.accent, 0.18) : sma.containsMouse ? Theme.alpha(Theme.text, 0.05) : "transparent"
                                 Behavior on color { ColorAnimation { duration: Theme.fast } }
-                                PageTile { id: mark; size: 24; page: entry.modelData; anchors { left: parent.left; leftMargin: 6; verticalCenter: parent.verticalCenter } }
+                                Icon { id: mark; size: 15; name: entry.modelData.icon; color: entry.on ? Theme.accent : Theme.text2; anchors { left: parent.left; leftMargin: 11; verticalCenter: parent.verticalCenter } }
                                 Text {
                                     anchors { left: mark.right; leftMargin: 11; right: parent.right; verticalCenter: parent.verticalCenter }
                                     text: entry.modelData.id; elide: Text.ElideRight
                                     color: entry.on ? Theme.text : Theme.alpha(Theme.text, 0.78)
-                                    font.family: Theme.font; font.pixelSize: Theme.fontMd; font.weight: entry.on ? Font.DemiBold : Font.Medium
+                                    font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
                                 }
                                 MouseArea { id: sma; anchors.fill: parent; hoverEnabled: true; onClicked: Shell.settingsSection = entry.modelData.id }
                             }
                         }
                     }
-                    Text { visible: find.found.length === 0; topPadding: 8; leftPadding: 8; text: "Nothing found"; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontMd }
+                    Text { visible: find.found.length === 0; topPadding: 8; leftPadding: 8; text: "Nothing found"; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm }
                 }
             }
         }
@@ -175,23 +178,23 @@ OverlayWindow {
         // ── content ──
         Flickable {
             id: flick
-            anchors { top: parent.top; bottom: parent.bottom; left: sidebar.right; right: parent.right; leftMargin: 36; rightMargin: 36; topMargin: 1; bottomMargin: 1 }
+            anchors { top: parent.top; bottom: parent.bottom; left: sidebar.right; right: parent.right; leftMargin: 28; rightMargin: 28; topMargin: 1; bottomMargin: 1 }
             contentHeight: content.implicitHeight + 40
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             Column {
                 id: content
                 width: flick.width
-                topPadding: 28
+                topPadding: 22
                 Item {
                     readonly property var page: Shell.settingsPages.find(p => p.id === Shell.settingsSection) || Shell.settingsPages[0]
-                    width: parent.width; height: 72
-                    PageTile { id: pageMark; size: 46; page: parent.page }
+                    width: parent.width; height: 58
+                    id: pageMark
                     Column {
-                        anchors { left: pageMark.right; leftMargin: 16; verticalCenter: pageMark.verticalCenter }
+                        anchors { left: parent.left; leftMargin: 4; top: parent.top }
                         spacing: 2
-                        Text { text: pageMark.page.id; color: Theme.text; font.family: Theme.font; font.pixelSize: 24; font.weight: Font.Bold; font.letterSpacing: -0.4 }
-                        Text { text: pageMark.page.about; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontMd }
+                        Text { text: pageMark.page.id; color: Theme.text; font.family: Theme.font; font.pixelSize: 20; font.weight: Font.DemiBold; font.letterSpacing: -0.3 }
+                        Text { text: pageMark.page.about; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm }
                     }
                 }
                 Loader {
@@ -212,32 +215,19 @@ OverlayWindow {
         }
     }
 
-    component H: Text { color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold; topPadding: 24; bottomPadding: 9; leftPadding: 4 }
-    component Note: Text { width: parent ? parent.width : 400; wrapMode: Text.WordWrap; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; lineHeight: 1.15 }
-    component Slide: Slider { width: 250; icon: ""; valueWidth: 46 }
-    // the mark of a page: its icon on a tile in its family's colour
-    component PageTile: Rectangle {
-        property var page: ({})
-        property int size: 24
-        readonly property color tint: Theme[page.tint || "blue"]
-        width: size; height: size; radius: Math.round(size * 0.3)
-        gradient: Gradient {
-            GradientStop { position: 0; color: Theme.alpha(tint, 0.34) }
-            GradientStop { position: 1; color: Theme.alpha(tint, 0.13) }
-        }
-        border.width: 1; border.color: Theme.alpha(tint, 0.30)
-        Icon { anchors.centerIn: parent; name: parent.page.icon || "info"; size: Math.round(parent.size * 0.56); color: Qt.lighter(parent.tint, 1.22) }
-    }
+    component H: Text { color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold; topPadding: 20; bottomPadding: 7; leftPadding: 4 }
+    component Note: Text { width: parent ? parent.width : 400; wrapMode: Text.WordWrap; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontXs; lineHeight: 1.15 }
+    component Slide: Slider { width: 210; icon: ""; valueWidth: 42 }
     // a figure with its name
     component Stat: Rectangle {
         property string name: ""
         property string value: ""
-        height: 74; radius: Theme.radiusLg; color: Theme.alpha(Theme.text, 0.035); border.width: 1; border.color: Theme.border
+        height: 56; radius: 14; color: Theme.alpha(Theme.text, 0.035); border.width: 1; border.color: Theme.border
         Column {
-            anchors { left: parent.left; right: parent.right; leftMargin: 18; rightMargin: 14; verticalCenter: parent.verticalCenter }
-            spacing: 4
-            Text { width: parent.width; elide: Text.ElideRight; text: parent.parent.name; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm }
-            Text { width: parent.width; elide: Text.ElideRight; text: parent.parent.value || "…"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold; font.features: { "tnum": 1 } }
+            anchors { left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 12; verticalCenter: parent.verticalCenter }
+            spacing: 2
+            Text { width: parent.width; elide: Text.ElideRight; text: parent.parent.name; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontXs }
+            Text { width: parent.width; elide: Text.ElideRight; text: parent.parent.value || "…"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontMd; font.weight: Font.Medium; font.features: { "tnum": 1 } }
         }
     }
     // a key of the keyboard
@@ -251,13 +241,13 @@ OverlayWindow {
     component Swatch: Rectangle {
         property color c: Theme.blue
         property bool on: false
-        width: 28; height: 28; radius: 14; color: c
+        width: 24; height: 24; radius: 12; color: c
         border.width: on ? 3 : 1; border.color: on ? Theme.text : Theme.alpha(Theme.text, 0.2)
         signal clicked()
         MouseArea { anchors.fill: parent; onClicked: parent.clicked() }
     }
-    component Btn: IconButton { implicitHeight: 32; padding: 13; radius: 10; restColor: Theme.alpha(Theme.text, 0.07); border.width: active ? 0 : 1; border.color: Theme.border }
-    component Card: Rectangle { width: parent.width; radius: Theme.radiusLg; color: Theme.alpha(Theme.text, 0.035); border.width: 1; border.color: Theme.border }
+    component Btn: IconButton { weight: Font.Medium; iconSize: 14; implicitHeight: 29; padding: 12; radius: 9; restColor: Theme.alpha(Theme.text, 0.07); border.width: active ? 0 : 1; border.color: Theme.border }
+    component Card: Rectangle { width: parent.width; radius: 14; color: Theme.alpha(Theme.text, 0.035); border.width: 1; border.color: Theme.border }
 
     // One job for the AI, and the model this PC gets for it in both editions.
     component JobCard: Rectangle {
@@ -294,8 +284,8 @@ OverlayWindow {
                 }
                 Column {
                     anchors.verticalCenter: parent.verticalCenter; spacing: 3
-                    Text { text: job.pick.title || ""; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXl; font.weight: Font.Bold; font.letterSpacing: -0.2 }
-                    Text { text: job.pick.what || ""; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontMd; width: jobCol.width - 60; elide: Text.ElideRight }
+                    Text { text: job.pick.title || ""; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold; font.letterSpacing: -0.2 }
+                    Text { text: job.pick.what || ""; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; width: jobCol.width - 60; elide: Text.ElideRight }
                 }
             }
             Row {
@@ -320,11 +310,11 @@ OverlayWindow {
             spacing: 0
             Grid {
                 id: facts
-                width: parent.width; columns: 2; spacing: 12
+                width: parent.width; columns: 2; spacing: 8
                 Repeater {
                     model: [["Processor", win.sysInfo.cpu], ["Graphics", win.sysInfo.gpu], ["Memory", win.sysInfo.ram], ["Running for", win.sysInfo.uptime],
                             ["Name of this PC", win.sysInfo.host], ["Versions", "Linux " + (win.sysInfo.kernel || "").split("-")[0] + "  ·  Hyprland " + String(HyprOpts.hyprVersion || "").replace(/^v/, "")]]
-                    Stat { required property var modelData; width: (facts.width - 12) / 2; name: modelData[0]; value: modelData[1] || "" }
+                    Stat { required property var modelData; width: (facts.width - 8) / 2; name: modelData[0]; value: modelData[1] || "" }
                 }
             }
             Group { title: "Updates"
@@ -373,12 +363,12 @@ OverlayWindow {
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: Qt.formatDateTime(dtClock.date, Settings.clock24h ? (Settings.showSeconds ? "HH:mm:ss" : "HH:mm") : (Settings.showSeconds ? "h:mm:ss AP" : "h:mm AP"))
-                        color: Theme.text; font.family: Theme.font; font.pixelSize: 46; font.weight: Font.Bold; font.letterSpacing: -1; font.features: { "tnum": 1 }
+                        color: Theme.text; font.family: Theme.font; font.pixelSize: 46; font.weight: Font.DemiBold; font.letterSpacing: -1; font.features: { "tnum": 1 }
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: Qt.formatDateTime(dtClock.date, "dddd, MMMM d, yyyy")
-                        color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontMd
+                        color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm
                     }
                 }
             }
@@ -427,7 +417,7 @@ OverlayWindow {
                         Rectangle {
                             width: 28; height: 28; radius: 14; color: Theme.surface3
                             border.width: Settings.accent === "auto" ? 3 : 1; border.color: Settings.accent === "auto" ? Theme.text : Theme.alpha(Theme.text, 0.2)
-                            Text { anchors.centerIn: parent; text: "A"; color: Theme.text; font.pixelSize: 12; font.weight: Font.Bold }
+                            Text { anchors.centerIn: parent; text: "A"; color: Theme.text; font.pixelSize: 12; font.weight: Font.DemiBold }
                             MouseArea { anchors.fill: parent; onClicked: Settings.accent = "auto" }
                         }
                         Swatch {
@@ -539,7 +529,7 @@ OverlayWindow {
                     Icon { name: "monitor"; size: 18; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
                     Column {
                         anchors.verticalCenter: parent.verticalCenter
-                        Text { text: "Keep these display settings?"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold }
+                        Text { text: "Keep these display settings?"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold }
                         Text { text: (Display.pending.output || "") + " · " + (Display.pending.mode || "") + " — going back in " + (Display.pending.left || 0) + " s"; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontXs }
                     }
                 }
@@ -558,7 +548,7 @@ OverlayWindow {
                     id: arrangeCol
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 20 }
                     spacing: 4
-                    Text { text: "Arrange screens"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold }
+                    Text { text: "Arrange screens"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
                         text: "Drag a screen to where it sits on your desk — beside, above or below another. The pointer crosses where they touch. A PC sharing your mouse and keyboard shows dashed: drag it to the other side to move it. Hold Shift while dropping to skip edge snapping."
@@ -607,7 +597,7 @@ OverlayWindow {
                             Text {
                                 text: Display.internal ? (Display.internal.model || Display.internal.name)
                                     + (Display.hasOled ? "   OLED" : "") : ""
-                                color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold
+                                color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold
                             }
                             Text {
                                 text: Display.internal ? `${Display.internal.w}×${Display.internal.h} · ${Display.internal.refresh} Hz`
@@ -748,7 +738,7 @@ OverlayWindow {
                             spacing: 10
                             Icon { name: "monitor"; size: 18; color: modelData.focused ? Theme.accent : Theme.text2; anchors.verticalCenter: parent.verticalCenter }
                             Column {
-                                Text { text: modelData.name + (modelData.description ? "  ·  " + modelData.description : ""); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold; elide: Text.ElideRight; width: mcol.width - 40 }
+                                Text { text: modelData.name + (modelData.description ? "  ·  " + modelData.description : ""); color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold; elide: Text.ElideRight; width: mcol.width - 40 }
                                 Text {
                                     text: `${modelData.w}×${modelData.h} @ ${modelData.refresh} Hz  ·  scale ${modelData.scale}`
                                         + (modelData.mirrorName ? `  ·  mirroring ${modelData.mirrorName}` : `  ·  position ${modelData.x},${modelData.y}`)
@@ -859,8 +849,8 @@ OverlayWindow {
                 Column {
                     anchors { left: parent.left; leftMargin: 26; right: padShow.left; rightMargin: 26; verticalCenter: parent.verticalCenter }
                     spacing: 7
-                    Text { width: parent.width; wrapMode: Text.WordWrap; text: "Volume, brightness and music, right on the touchpad"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXl; font.weight: Font.Bold; font.letterSpacing: -0.2 }
-                    Text { width: parent.width; wrapMode: Text.WordWrap; text: Pad.here ? "Slide along its edges, or hold its corner for a whole panel of controls." : Pad.denied ? "The touchpad can't be read yet, see below. You can look at how it works already." : "No touchpad was found on this PC. You can still look at how it works."; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontMd; lineHeight: 1.15 }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; text: "Volume, brightness and music, right on the touchpad"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold; font.letterSpacing: -0.2 }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; text: Pad.here ? "Slide along its edges, or hold its corner for a whole panel of controls." : Pad.denied ? "The touchpad can't be read yet, see below. You can look at how it works already." : "No touchpad was found on this PC. You can still look at how it works."; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; lineHeight: 1.15 }
                     Row {
                         topPadding: 10; spacing: 16
                         Btn { icon: "play"; iconSize: 13; label: "How to use it"; active: true; activeColor: Theme.teal; implicitHeight: 36; padding: 16; onClicked: Shell.open("padguide") }
@@ -1691,8 +1681,8 @@ OverlayWindow {
                         Rectangle { width: 36; height: 36; radius: 18; color: Theme.alpha(modelData.color, 0.2); border.width: 1; border.color: Theme.alpha(modelData.color, 0.5); Rectangle { anchors.centerIn: parent; width: 14; height: 14; radius: 7; color: modelData.color } anchors.verticalCenter: parent.verticalCenter }
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            Text { text: modelData.id; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold }
-                            Text { text: modelData.desc; topPadding: 3; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontMd }
+                            Text { text: modelData.id; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontBody; font.weight: Font.DemiBold }
+                            Text { text: modelData.desc; topPadding: 3; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm }
                         }
                     }
                     Icon { visible: on; name: "check"; size: 20; color: modelData.color; anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter } }
@@ -1778,8 +1768,8 @@ OverlayWindow {
                 Column {
                     anchors { left: parent.left; leftMargin: 26; right: aiSwitch.left; rightMargin: 30; top: parent.top; topMargin: 24 }
                     spacing: 5
-                    Text { text: Modes.aiOn ? "The assistant is on" : "The assistant is off"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXl; font.weight: Font.Bold; font.letterSpacing: -0.2 }
-                    Text { width: parent.width; wrapMode: Text.WordWrap; text: Modes.aiOn ? "A model loads when you ask something and leaves again when you are done." : "It uses no memory and no power, and stays off until you turn it on."; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontMd }
+                    Text { text: Modes.aiOn ? "The assistant is on" : "The assistant is off"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontLg; font.weight: Font.DemiBold; font.letterSpacing: -0.2 }
+                    Text { width: parent.width; wrapMode: Text.WordWrap; text: Modes.aiOn ? "A model loads when you ask something and leaves again when you are done." : "It uses no memory and no power, and stays off until you turn it on."; color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm }
                 }
                 Toggle { id: aiSwitch; anchors { right: parent.right; rightMargin: 26; top: parent.top; topMargin: 28 } checked: Modes.aiOn; onToggled: v => { if (v !== Modes.aiOn) Modes.toggleAi() } }
                 Row {

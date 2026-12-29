@@ -7,7 +7,7 @@ Column {
     id: root
     property string title: ""
     property string note: ""
-    property int gap: 26                       // to what is above it
+    property int gap: 20                       // to what is above it
     default property alias rows: body.data
     readonly property bool any: body.height > 0
 
@@ -17,11 +17,11 @@ Column {
     Text {
         visible: root.any && root.title !== ""
         width: parent.width; elide: Text.ElideRight
-        text: root.title; leftPadding: 4; bottomPadding: 9
-        color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontMd; font.weight: Font.DemiBold
+        text: root.title; leftPadding: 4; bottomPadding: 7
+        color: Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
     }
     Rectangle {
-        width: parent.width; height: body.height; radius: Theme.radiusLg
+        width: parent.width; height: body.height; radius: 14
         color: Theme.alpha(Theme.text, 0.035)
         border.width: root.any ? 1 : 0; border.color: Theme.border
         Column { id: body; readonly property bool isGroup: true; width: parent.width }
@@ -29,7 +29,7 @@ Column {
     Text {
         visible: root.any && root.note !== ""
         width: parent.width; wrapMode: Text.WordWrap
-        text: root.note; leftPadding: 4; rightPadding: 4; topPadding: 9
-        color: Theme.text2; opacity: 0.85; font.family: Theme.font; font.pixelSize: Theme.fontSm; lineHeight: 1.15
+        text: root.note; leftPadding: 4; rightPadding: 4; topPadding: 7
+        color: Theme.text2; opacity: 0.85; font.family: Theme.font; font.pixelSize: Theme.fontXs; lineHeight: 1.15
     }
 }

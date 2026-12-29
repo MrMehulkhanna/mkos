@@ -35,19 +35,19 @@ Item {
 
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width; height: 6; radius: 3
+            width: parent.width; height: 4; radius: 2
             color: Theme.surface3
             border.width: 1; border.color: Theme.border
         }
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(6, parent.width * root.shown); height: 6; radius: 3
+            width: Math.max(4, parent.width * root.shown); height: 4; radius: 2
             color: root.fillColor
             Behavior on width { enabled: !root.dragging; NumberAnimation { duration: Theme.fast } }
         }
         Rectangle {
             id: knob
-            width: 16; height: 16; radius: 8
+            width: 14; height: 14; radius: 7
             x: Math.max(0, Math.min(parent.width - width, parent.width * root.shown - width / 2))
             anchors.verticalCenter: parent.verticalCenter
             color: Theme.text
@@ -74,7 +74,7 @@ Item {
         id: txt
         text: root.valueText
         color: Theme.text2
-        font.family: Theme.fontMono; font.pixelSize: Theme.fontXs
+        font.family: Theme.font; font.pixelSize: Theme.fontXs; font.features: { "tnum": 1 }
         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
         width: root.valueWidth; horizontalAlignment: Text.AlignRight
     }
