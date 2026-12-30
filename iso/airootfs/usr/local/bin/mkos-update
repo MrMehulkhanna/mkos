@@ -5,7 +5,8 @@
 # carry on anyway, and every step that writes to the system quietly failed.
 # If sudo allows this command without a password, take it.
 # The small look for a new version (--check-new) only reads and needs none.
-if [ "${1:-}" != "--check-new" ] && [ "$(id -u)" -ne 0 ] && sudo -n -l "$(readlink -f "$0")" >/dev/null 2>&1; then
+case "${1:-}" in --check|--check-new|--check-json|-n) looks=1 ;; *) looks=0 ;; esac   # looking only reads: never as root
+if [ "$looks" = 0 ] && [ "$(id -u)" -ne 0 ] && sudo -n -l "$(readlink -f "$0")" >/dev/null 2>&1; then
     exec sudo -n "$(readlink -f "$0")" "$@"
 fi
 if [ "${1:-}" = "--dismiss-restart" ]; then
@@ -158,6 +159,7 @@ find_repo() {
     fi
 }
 
+MKOS_LIVE="${MKOS_LIVE:-/run/archiso}"
 MKOS_VERSION="${MKOS_VERSION:-/usr/local/share/aios/version}"
 # Is there a newer MKOS? One word, and the version it is about. It only asks
 # GitHub which version is the newest and writes nothing, so it needs no rights
@@ -168,7 +170,7 @@ MKOS_VERSION="${MKOS_VERSION:-/usr/local/share/aios/version}"
 git_r() { git -c safe.directory='*' -C "$r" "$@" 2>/dev/null; }
 check_new() {
     local r url latest have
-    [ -d /run/archiso ] && { echo live; return; }
+    [ -d "$MKOS_LIVE" ] && { echo live; return; }
     r=$(find_repo)
     url="${MKOS_UPDATE_REPO:-https://github.com/MrMehulkhanna/mkos.git}"
     latest=$(GIT_TERMINAL_PROMPT=0 timeout 20 git ls-remote "$url" refs/heads/main 2>/dev/null | cut -f1)
@@ -209,24 +211,22 @@ fi
 
 if [ "${1:-}" = "--check" ] || [ "${1:-}" = "-n" ]; then
     log "Checking for updates..."
-    if command -v checkupdates >/dev/null 2>&1; then
-        c=$(checkupdates 2>/dev/null | wc -l)
-        echo "  Pacman: $c packages have newer versions"
-    fi
-    r=$(find_repo)
-    if [ -n "$r" ] && [ -d "$r/.git" ]; then
-        ( cd "$r" && git fetch --quiet origin main 2>/dev/null || true; \
-          cur=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown"); \
-          latest=$(git rev-parse --short origin/main 2>/dev/null || echo "$cur"); \
-          inc=$(git log 'HEAD..origin/main' --pretty=format:'  • %h %s' 2>/dev/null || true); \
-          if [ -n "$inc" ]; then
-              echo "  Repository: $cur -> $latest"
-              echo "$inc"
-          else
-              echo "  Repository: up to date at $cur"
-          fi )
-    fi
+    read -r state latest <<<"$(check_new)"
+    case "$state" in
+        new) echo "  A new MKOS is ready (${latest:0:7}). Get it with: sudo mkos-update" ;;
+        current) echo "  MKOS is up to date." ;;
+        live) echo "  MKOS runs from the install stick here. Install it on a disk to get updates." ;;
+        *) echo "  I could not look: no connection to GitHub." ;;
+    esac
+    command -v checkupdates >/dev/null 2>&1 && echo "  Programs with newer versions: $(checkupdates 2>/dev/null | wc -l)"
     exit 0
+fi
+
+# From the install stick everything lives in memory: an update would fill it and be gone after a restart.
+if [ -d "$MKOS_LIVE" ]; then
+    warn "MKOS runs from the install stick here, so an update would be lost at the next restart."
+    warn "Install MKOS on a disk first (Super+Space, then: Install MKOS). The installed one gets every update."
+    exit 8
 fi
 
 # ---------------------------------------------------------------------------

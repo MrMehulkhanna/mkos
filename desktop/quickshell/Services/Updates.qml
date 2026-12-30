@@ -26,6 +26,8 @@ Singleton {
     property bool   upToDate:        true
     property bool   checking:        false
     property bool   offline:         false      // GitHub could not be asked: neither up to date nor not
+    property bool   live:            false      // from the install stick: nothing to update here
+    property bool   looked:          false      // no answer yet, or none that could be read: never "up to date"
 
     readonly property string marker: "/var/lib/mkos/restart-required"
 
@@ -47,10 +49,11 @@ Singleton {
                     root.currentCommit = parsed.current || ""
                     root.latestCommit = parsed.latest || parsed.current || ""
                     root.incomingCommits = Array.isArray(parsed.incoming) ? parsed.incoming : []
-                    root.offline = parsed.state === "offline"
+                    root.offline = parsed.state === "offline"; root.live = parsed.state === "live"
                     root.upToDate = parsed.upToDate !== undefined ? parsed.upToDate : (root.incomingCommits.length === 0)
+                    root.looked = true
                 } catch (e) {
-                    // ignore json parse error
+                    root.looked = false
                 }
             }
         }

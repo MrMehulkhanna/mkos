@@ -109,6 +109,14 @@ Singleton {
         else { Shell.closeAll(); Quickshell.execDetached(["flatpak", "run", id]) }
     }
 
+    IpcHandler {
+        target: "store"
+        function search(words: string): void { Shell.open("store"); root.show("search", words) }
+        function page(id: string): void { Shell.open("store"); root.look({ id: id, name: id.split(".").pop() }) }
+        function launch(id: string): void { root.launch(id) }
+        function knows(id: string): string { const e = root.entry(id); return e ? e.name : "" }      // is it in the launcher?
+    }
+
     // what the work is doing: it runs in a service of its own and writes that down
     Timer { interval: 600; repeat: true; running: root.busy; onTriggered: jobFile.reload() }
     FileView {

@@ -11,7 +11,9 @@ NEWS = REPO / "desktop/quickshell/news"
 def window(pc, url=None):
     hub, home, version, _ = pc
     env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "MKOS_UPDATE_REPO": str(url or hub), "MKOS_VERSION": str(version), "XDG_RUNTIME_DIR": str(home)}
-    return json.loads(subprocess.run(["bash", str(home.parent / "mkos-update"), "--check-json"], env=env, capture_output=True, text=True, timeout=60).stdout)
+    r = subprocess.run(["bash", str(home.parent / "mkos-update"), "--check-json"], env=env, capture_output=True, text=True, timeout=60)
+    assert r.stdout, (r.returncode, r.stderr)
+    return json.loads(r.stdout)
 
 
 def test_the_window_says_the_same_as_the_notice(pc):
@@ -21,6 +23,18 @@ def test_the_window_says_the_same_as_the_notice(pc):
     git(hub, "commit", "-q", "--allow-empty", "-m", "two"); w = window(pc)
     assert (w["state"], w["upToDate"], w["latest"]) == ("new", False, git(hub, "rev-parse", "HEAD")[:7])
     assert window(pc, hub.parent / "nowhere")["state"] == "offline"
+
+
+def test_from_the_stick_it_says_so_and_changes_nothing(pc, tmp_path):
+    hub, home, version, ask = pc; ask(); (tmp_path / "live").mkdir()
+    env = {"HOME": str(home), "PATH": "/usr/bin:/bin", "MKOS_UPDATE_REPO": str(hub), "MKOS_VERSION": str(version), "XDG_RUNTIME_DIR": str(home), "MKOS_LIVE": str(tmp_path / "live"), "MKOS_UPDATE_DETACHED": "1"}
+    run = lambda *a: subprocess.run(["bash", str(home.parent / "mkos-update"), *a], env=env, capture_output=True, text=True, timeout=60)
+    assert json.loads(run("--check-json").stdout)["state"] == "live" and "install stick" in run("--check").stdout
+
+
+def test_looking_never_asks_for_admin_rights():
+    head = UPDATER.read_text().split("exec sudo -n")[0]
+    assert "--check|--check-new|--check-json|-n) looks=1" in head and '[ "$looks" = 0 ] && [ "$(id -u)" -ne 0 ]' in head
 
 
 def test_what_changed_is_listed_when_the_checkout_can_be_read(pc):

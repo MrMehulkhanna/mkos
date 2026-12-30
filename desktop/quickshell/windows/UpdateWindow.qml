@@ -118,9 +118,11 @@ OverlayWindow {
                         Text {
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                             text: Updates.checking ? "Looking for updates…"
+                                : Updates.live ? "Running from the install stick. Install MKOS to get updates"
                                 : Updates.offline ? "No connection, so I could not look"
+                                : !Updates.looked ? "I could not look. \"Update system\" works anyway"
                                 : (Updates.upToDate ? "Up to date" : !Updates.incomingCommits.length ? "A new version is ready" : (Updates.incomingCommits.length + (Updates.incomingCommits.length === 1 ? " change is ready" : " changes are ready")))
-                            color: Updates.offline ? Theme.yellow : Updates.upToDate ? Theme.green : Theme.accent
+                            color: Updates.offline || Updates.live || !Updates.looked ? Theme.yellow : Updates.upToDate ? Theme.green : Theme.accent
                             font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
                         }
                     }

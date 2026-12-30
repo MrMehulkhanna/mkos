@@ -1,23 +1,48 @@
 {
   "releases": [
     {
+      "id": "2026-12-30b",
+      "slides": [
+        {
+          "title": "The App Store",
+          "text": "More than 3,000 apps, one click each and no password: music, games, design, office and more. Super+Space, then type App Store.",
+          "picture": "store.jpg"
+        },
+        {
+          "title": "You see it before you get it",
+          "text": "Every app shows its pictures, its true download size and what it may do on your PC. The first one brings shared parts that later apps use too.",
+          "picture": "store-app.jpg"
+        }
+      ]
+    },
+    {
       "id": "2026-12-30",
       "slides": [
-        { "title": "The Wi-Fi list holds still",
+        {
+          "title": "The Wi-Fi list holds still",
           "text": "Type a password in peace: nothing moves while you do. MKOS looks for networks when you open the page or press Scan, and tells you when a password was wrong.",
-          "picture": "wifi.jpg" },
-        { "title": "You hear about every update",
+          "picture": "wifi.jpg"
+        },
+        {
+          "title": "You hear about every update",
           "text": "A notification comes when a new version is out, and one click takes you to it. While it installs, you see what is new, right here.",
-          "picture": "notice.jpg" },
-        { "title": "Plan several days in one sentence",
+          "picture": "notice.jpg"
+        },
+        {
+          "title": "Plan several days in one sentence",
           "text": "Say \"gym on monday, wednesday and friday at 6\" or \"read for the next 5 days at 9 pm\". Super+Y opens your day.",
-          "picture": "days.jpg" },
-        { "title": "Your evening, looked after",
+          "picture": "days.jpg"
+        },
+        {
+          "title": "Your evening, looked after",
           "text": "Tell it when you sleep. Two hours before, it asks how the day went. One hour before, it reminds you, and what is left can move to tomorrow.",
-          "picture": "evening.jpg" },
-        { "title": "Set up the AI, and it works",
+          "picture": "evening.jpg"
+        },
+        {
+          "title": "Set up the AI, and it works",
           "text": "On some new PCs the AI did not start after its setup. This update repairs that by itself.",
-          "picture": "ai.jpg" }
+          "picture": "ai.jpg"
+        }
       ]
     }
   ]

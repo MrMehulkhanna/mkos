@@ -8,6 +8,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import threading
 
 _TMP_HOME = tempfile.mkdtemp(prefix="aios-test-")
 os.environ["AIOS_HOME"] = _TMP_HOME
@@ -24,7 +25,8 @@ def fresh_db():
     old = getattr(db._local, "db", None)
     if old is not None:
         old.close()
-    db._local.db = None
+    # a new one, not only this thread's: a server thread from the test before may live on, with the deleted file still open
+    db._local = threading.local(); db._local.db = None
     for suffix in ("", "-wal", "-shm"):
         p = pathlib.Path(str(db.DB_PATH) + suffix)
         if p.exists():

@@ -22,11 +22,11 @@ Singleton {
     readonly property string folder: useFresh ? "file://" + sent : Qt.resolvedUrl("root:/news")
     readonly property string newest: releases.length ? releases[0].id : ""
 
-    // everything since the version this PC had; without one, the newest entry
+    // everything since the version this PC had. A PC from before there were slides has seen none of them
     property string since: ""
     readonly property var slides: {
         const out = []
-        for (const r of releases) if (r === releases[0] || (since !== "" && r.id > since)) for (const s of r.slides) out.push(s)
+        for (const r of releases) if (r === releases[0] || r.id > since) for (const s of r.slides) out.push(s)
         return out.slice(0, 8)
     }
 
