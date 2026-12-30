@@ -649,6 +649,8 @@ if [ -d "$SRC_REPO/iso/airootfs/usr/local/bin" ]; then
         [ -f "$f" ] && as_root install -Dm644 "$f" "/usr/share/applications/${f##*/}"
     done
     as_root update-desktop-database -q /usr/share/applications 2>/dev/null || true
+    # where the App Store gets its apps, with the key they are signed with
+    as_root install -Dm644 "$SRC_REPO/iso/airootfs/usr/share/mkos/flathub.flatpakrepo" /usr/share/mkos/flathub.flatpakrepo
     if [ "$EUID" -eq 0 ]; then
         chmod 755 /usr/local/bin/mkos* /usr/local/bin/aios* 2>/dev/null || true
     elif command -v sudo >/dev/null 2>&1; then

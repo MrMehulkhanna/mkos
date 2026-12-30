@@ -23,6 +23,7 @@ qt6-wayland
 polkit-kde-agent
 
 # ── everyday apps ────────────────────────────────────────────────────────
+flatpak
 firefox
 kitty
 thunar

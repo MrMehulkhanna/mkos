@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=App Store
+Comment=Get apps, and keep them up to date
+Exec=quickshell ipc call shell open store
+Icon=mkos-store
+Terminal=false
+Categories=System;
+Keywords=install;download;software;flathub;apps;

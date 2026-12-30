@@ -1,0 +1,467 @@
+#!/usr/bin/python3
+"""mkos-store — apps from Flathub for the App Store window, without admin rights.
+
+   mkos-store home | category NAME | search WORDS      a list of apps
+   mkos-store app ID                                   one app: words, pictures, what it may do
+   mkos-store plan ID                                  what would really be downloaded, with everything it needs
+   mkos-store status [--updates]                       what is installed, what is running, room on the disk
+   mkos-store install ID | remove ID [--data] | update the work, in a service of its own
+   mkos-store cancel
+
+Everything goes into the user's own folder (~/.local/share/flatpak): root is
+never asked, and never needed. Each command prints one JSON object. What a
+catalogue says is somebody else's text: ids are checked, HTML is taken out,
+and pictures come from Flathub's own server only.
+"""
+import html
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+API = os.environ.get("MKOS_STORE_API", "https://flathub.org/api/v2")
+PICTURES = "https://dl.flathub.org/"
+REPO_FILE = os.environ.get("MKOS_STORE_REPO", "/usr/share/mkos/flathub.flatpakrepo")
+HOME = os.path.expanduser("~")
+CACHE = os.path.join(os.environ.get("XDG_CACHE_HOME") or HOME + "/.cache", "mkos/store")
+RUN = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "mkos")
+STATE = os.path.join(RUN, "store.json")
+UNIT = "mkos-store-job"
+ID = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*(\.[A-Za-z0-9_][A-Za-z0-9_-]*){2,}\Z")
+CATEGORIES = ("audiovideo", "game", "graphics", "office", "network", "education", "development", "science", "utility", "system")
+SPARE = 1 << 30         # so much stays free on the disk
+
+
+class Problem(Exception):
+    """Something to tell the user, in plain words."""
+
+
+def app_id(text):
+    if len(text) > 255 or not ID.match(text):
+        raise Problem("That is not the name of an app.")
+    return text
+
+
+# ── the catalogue ───────────────────────────────────────────────────────────
+def ask(path, body=None, keep=3600):
+    name = os.path.join(CACHE, re.sub(r"[^A-Za-z0-9._-]", "_", path)[:180] + ".json")
+    if body is None:
+        try:
+            if 0 <= time.time() - os.path.getmtime(name) < keep:
+                with open(name) as f:
+                    return json.load(f)
+        except (OSError, ValueError):
+            pass
+    req = urllib.request.Request(f"{API}/{path}", data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"User-Agent": "MKOS-Store", "Accept": "application/json", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read(8 << 20))
+    except urllib.error.HTTPError as e:
+        raise Problem("The store does not know this app." if e.code == 404 else "The store does not answer right now. Try again in a minute.")
+    except (OSError, ValueError):
+        raise Problem("No connection to the store. Check your internet.")
+    if body is None:
+        try:
+            os.makedirs(CACHE, exist_ok=True)
+            with open(name + ".new", "w") as f:
+                json.dump(data, f)
+            os.replace(name + ".new", name)
+        except OSError:
+            pass
+    return data
+
+
+def plain(text, most=4000):
+    text = re.sub(r"<\s*li[^>]*>", "\n• ", str(text or ""))
+    text = re.sub(r"<\s*/?\s*(p|br|ul|ol|h\d)[^>]*>", "\n", text)
+    text = html.unescape(re.sub(r"<[^>]*>", "", text))
+    lines = [re.sub(r"\s+", " ", x).strip() for x in text.split("\n")]
+    out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    return re.sub(r"\n\n+•", "\n•", out)[:most]
+
+
+def picture(url):
+    return url if isinstance(url, str) and url.startswith(PICTURES) and not re.search(r"[\s\"'<>\\]", url) else ""
+
+
+def native():
+    """Apps that are here already without the store: {name or id in small letters: desktop id}."""
+    out = {}
+    for d in ("/usr/share/applications", "/usr/local/share/applications"):
+        try:
+            files = sorted(os.listdir(d))
+        except OSError:
+            continue
+        for f in files:
+            if not f.endswith(".desktop"):
+                continue
+            try:
+                with open(os.path.join(d, f), errors="replace") as h:
+                    head = h.read(65536).split("\n[Desktop Action", 1)[0]
+            except OSError:
+                continue
+            if re.search(r"^NoDisplay\s*=\s*true", head, re.M):
+                continue
+            name = re.search(r"^Name\s*=\s*(.+)$", head, re.M)
+            for key in (f[:-8], name[1] if name else ""):
+                if key:
+                    out.setdefault(key.strip().lower(), f[:-8])
+    return out
+
+
+def on_pc(id, name, have):
+    return have.get(id.lower()) or have.get(str(name or "").strip().lower()) or have.get(id.rsplit(".", 1)[-1].lower()) or ""
+
+
+def short(hits):
+    have, out = native(), []
+    for h in hits if isinstance(hits, list) else []:
+        id = str(h.get("app_id") or "")
+        if not ID.match(id) or h.get("type") not in (None, "desktop-application", "desktop"):
+            continue
+        out.append({"id": id, "name": plain(h.get("name"), 80), "summary": plain(h.get("summary"), 160).replace("\n", " "), "icon": picture(h.get("icon")),
+                    "verified": h.get("verification_verified") is True, "maker": plain(h.get("developer_name"), 80), "native": on_pc(id, h.get("name"), have)})
+    return out
+
+
+def listing(what, page=1):
+    return {"apps": short(ask(f"collection/{what}?page={int(page)}&per_page=48").get("hits"))}
+
+
+def search(words):
+    words = words.strip()[:100]
+    return {"apps": short(ask("search", {"query": words, "filters": []}).get("hits"))[:48] if words else []}
+
+
+def may(permissions):
+    """What the app is allowed to do, in plain words."""
+    p = permissions if isinstance(permissions, dict) else {}
+    get = lambda k: [str(x) for x in p.get(k) or []]
+    files, out = [f for f in get("filesystems") if not f.startswith("!")], []
+    base = {re.sub(r":(ro|rw|create)$", "", f) for f in files}
+    if base & {"host", "home", "~", "/"}:
+        out.append(["folder", "Can open all your files"])
+    else:
+        names = {"xdg-download": "Downloads", "xdg-documents": "Documents", "xdg-music": "Music", "xdg-pictures": "Pictures", "xdg-videos": "Videos", "xdg-desktop": "Desktop"}
+        some = [names[b.split("/")[0]] for b in sorted(base) if b.split("/")[0] in names]
+        if some:
+            out.append(["folder", "Can open your " + ", ".join(dict.fromkeys(some))])
+        else:
+            out.append(["folder", "Sees only the files you open with it"] if not any(b.startswith(("/", "~")) for b in base) else ["folder", "Can open some folders on this PC"])
+    if "network" in get("shared"):
+        out.append(["cloud", "Uses the internet"])
+    if "all" in get("devices"):
+        out.append(["camera", "Can use the camera and connected devices"])
+    if "pulseaudio" in get("sockets"):
+        out.append(["mic", "Can play and record sound"])
+    return out
+
+
+def app(id):
+    a = ask("appstream/" + app_id(id))
+    try:
+        s = ask("summary/" + id)
+    except Problem:
+        s = {}
+    shots = []
+    for x in (a.get("screenshots") or [])[:6]:
+        sizes = [z for z in x.get("sizes") or [] if picture(z.get("src")) and str(z.get("width", "")).isdigit()]
+        fit = sorted((z for z in sizes if "orig" not in z["src"]), key=lambda z: abs(int(z["width"]) - 752)) or sizes
+        if fit:
+            shots.append({"src": fit[0]["src"], "ratio": round(int(fit[0]["width"]) / max(1, int(fit[0].get("height") or 1)), 3)})
+    releases = a.get("releases") or [{}]
+    try:
+        good = ask(f"verification/{id}/status").get("verified") is True
+    except Problem:
+        good = False
+    return {"id": id, "name": plain(a.get("name"), 80), "summary": plain(a.get("summary"), 200), "text": plain(a.get("description")), "maker": plain(a.get("developer_name"), 80),
+            "icon": picture(a.get("icon")), "shots": shots, "version": plain(releases[0].get("version"), 40), "license": "Open source" if a.get("is_free_license") else "Not open source",
+            "verified": good, "may": may((s.get("metadata") or {}).get("permissions")), "size": s.get("download_size") or 0, "native": on_pc(id, a.get("name"), native())}
+
+
+# ── what is on this PC ──────────────────────────────────────────────────────
+def flatpak():
+    try:
+        import gi
+        gi.require_version("Flatpak", "1.0")
+        from gi.repository import Flatpak, Gio, GLib
+    except (ImportError, ValueError):
+        raise Problem("The App Store is not complete yet. Run Update once.")
+    return Flatpak, Gio, GLib
+
+
+def place():
+    """The user's own installation, with Flathub in it. Its signing key ships with MKOS."""
+    Flatpak, Gio, GLib = flatpak()
+    base = os.environ.get("FLATPAK_USER_DIR") or HOME + "/.local/share/flatpak"
+    os.makedirs(base + "/exports/share/applications", exist_ok=True)       # the desktop watches this folder
+    inst = Flatpak.Installation.new_user(None)
+    if "flathub" not in [r.get_name() for r in inst.list_remotes(None)]:
+        with open(REPO_FILE, "rb") as f:
+            inst.add_remote(Flatpak.Remote.new_from_file("flathub", GLib.Bytes.new(f.read())), True, None)
+    return inst
+
+
+def live():
+    return os.path.isdir("/run/archiso")
+
+
+def free():
+    p = os.environ.get("FLATPAK_USER_DIR") or HOME
+    while not os.path.exists(p):
+        p = os.path.dirname(p)
+    return shutil.disk_usage(p).free
+
+
+def running():
+    return subprocess.run(["systemctl", "--user", "is-active", "-q", UNIT], stderr=subprocess.DEVNULL).returncode == 0
+
+
+def job():
+    try:
+        with open(STATE) as f:
+            j = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    if j.get("state") == "working" and time.time() - j.get("at", 0) > 5 and not running():
+        j.update(state="failed", error="It was interrupted. Try again.")
+    return j
+
+
+def status(updates=False):
+    out = {"live": live(), "free": free(), "job": job(), "apps": []}
+    Flatpak, Gio, GLib = flatpak()
+    inst = place()
+    newer = set()
+    if updates:
+        try:
+            newer = {r.get_name() for r in inst.list_installed_refs_for_update(None)}
+        except GLib.Error:
+            out["offline"] = True
+    base = os.environ.get("FLATPAK_USER_DIR") or HOME + "/.local/share/flatpak"
+    for r in inst.list_installed_refs_by_kind(Flatpak.RefKind.APP, None):
+        id, icon = r.get_name(), ""
+        for size in ("scalable", "256x256", "128x128", "64x64"):
+            for end in ("svg", "png"):
+                p = f"{base}/exports/share/icons/hicolor/{size}/apps/{id}.{end}"
+                if not icon and os.path.exists(p):
+                    icon = "file://" + urllib.parse.quote(p)
+        out["apps"].append({"id": id, "name": r.get_appdata_name() or id.rsplit(".", 1)[-1], "summary": r.get_appdata_summary() or "", "version": r.get_appdata_version() or "",
+                            "size": r.get_installed_size(), "icon": icon, "update": id in newer, "data": os.path.isdir(f"{HOME}/.var/app/{id}")})
+    out["apps"].sort(key=lambda a: a["name"].lower())
+    out["runtimes"] = len(newer - {a["id"] for a in out["apps"]})
+    return out
+
+
+def words(e):
+    """A Flatpak error as a sentence somebody can act on."""
+    t = str(getattr(e, "message", e))
+    low = t.lower()
+    if any(w in low for w in ("resolve host", "could not connect", "connection", "timed out", "network", "[6]", "[7]", "[28]", "[56]")):
+        return "The connection broke off. What was downloaded is kept: try again."
+    if "no space" in low or "not enough" in low:
+        return "The disk is full. Free some space, then try again."
+    if "nothing matches" in low or "no such ref" in low or "not found" in low:
+        return "The store does not have this app for your PC."
+    return "It did not work: " + t.split("\n")[0][:160]
+
+
+def prepare(what, id=None):
+    """A transaction for one job. Nothing has happened yet when it is returned."""
+    Flatpak, Gio, GLib = flatpak()
+    inst = place()
+    t = Flatpak.Transaction.new_for_installation(inst, None)
+    t.set_no_interaction(True)
+    if what == "install":
+        t.add_install("flathub", f"app/{app_id(id)}/{Flatpak.get_default_arch()}/stable", None)
+    elif what == "remove":
+        t.add_uninstall(inst.get_current_installed_app(app_id(id), None).format_ref(), None)
+    else:
+        for r in inst.list_installed_refs_for_update(None):
+            t.add_update(r.format_ref(), None, None)
+    return inst, t
+
+
+def cost(op):
+    """(download, room) of one part. A language pack names the size of all languages, but only the user's come."""
+    share = 0.05 if op.get_subpaths() else 1
+    return op.get_download_size() * share, op.get_installed_size() * share
+
+
+def plan(id):
+    Flatpak, Gio, GLib = flatpak()
+    inst, t = prepare("install", id)
+    got = {}
+
+    def ready(tr):
+        ops = tr.get_operations()
+        got.update(download=int(sum(cost(o)[0] for o in ops)), size=int(sum(cost(o)[1] for o in ops)),
+                   own=int(sum(cost(o)[0] for o in ops if o.get_ref().split("/")[1].startswith(id))))
+        return False                     # look only
+
+    t.connect("ready", ready)
+    try:
+        t.run(None)
+    except GLib.Error as e:
+        if not got:
+            raise Problem(words(e))
+    got["free"] = free()
+    got["fits"] = got.get("size", 0) + SPARE < got["free"]
+    return got
+
+
+# ── the work ────────────────────────────────────────────────────────────────
+def say(**k):
+    os.makedirs(RUN, exist_ok=True)
+    k["at"] = time.time()
+    with open(STATE + ".new", "w") as f:
+        json.dump(k, f)
+    os.replace(STATE + ".new", STATE)
+
+
+def start(what, id="", *more):
+    if what != "update":
+        app_id(id)
+    if live():
+        raise Problem("On the live USB there is no room for apps. Install MKOS first, then get them here.")
+    if running():
+        raise Problem("One at a time: something is still being installed.")
+    flatpak()
+    say(state="working", what=what, id=id, percent=0, text="Getting ready")
+    me = os.path.realpath(__file__)
+    r = subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "--unit=" + UNIT, "--description=MKOS App Store", "-p", "TimeoutStopSec=20",
+                        *(f"--setenv={v}={os.environ[v]}" for v in ("PATH", "FLATPAK_USER_DIR", "MKOS_STORE_REPO", "MKOS_STORE_API", "XDG_CACHE_HOME") if os.environ.get(v)),
+                        "/usr/bin/python3", me, "work", what, id, *more], capture_output=True, text=True)
+    if r.returncode:
+        say(state="failed", what=what, id=id, error="Could not start. Try again.")
+        raise Problem("Could not start. Try again.")
+    return {"started": True}
+
+
+def work(what, id, data=False):
+    Flatpak, Gio, GLib = flatpak()
+    stop = Gio.Cancellable()
+    # "Stop" arrives while Flatpak works and Python waits for it: a thread of its own hears it
+    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+    threading.Thread(target=lambda: (signal.sigwait({signal.SIGTERM}), stop.cancel()), daemon=True).start()
+    base = dict(what=what, id=id)
+    name = id.rsplit(".", 1)[-1] if id else "Your apps"
+    try:
+        name = (ask("appstream/" + id).get("name") if what == "install" else None) or name
+    except Problem:
+        pass
+    base["name"] = plain(name, 80)
+    say(state="working", percent=0, text="Getting ready", **base)
+    try:
+        inst, t = prepare(what, id)
+        if what == "remove":
+            base["name"] = inst.get_current_installed_app(id, None).get_appdata_name() or base["name"]
+        total = {"all": 0, "done": 0, "last": 0.0, "room": True}
+
+        def ready(tr):
+            ops = tr.get_operations()
+            total["all"] = sum(cost(o)[0] for o in ops)
+            total["room"] = what == "remove" or sum(cost(o)[1] for o in ops) + SPARE < free()
+            return total["room"]
+
+        def new(tr, op, progress, latest):
+            size = cost(op)[0]
+            progress.set_update_frequency(400)
+
+            def moved(p):
+                if time.time() - total["last"] < 0.35:
+                    return
+                total["last"] = time.time()
+                part = (total["done"] + size * p.get_progress() / 100) / total["all"] if total["all"] else p.get_progress() / 100
+                say(state="working", percent=min(99, int(part * 100)), total=total["all"], text="Removing" if what == "remove" else "Downloading" if part < 0.97 else "Putting it in place", **base)
+            progress.connect("changed", moved)
+
+        def done(tr, op, commit, result):
+            total["done"] += cost(op)[0]
+
+        t.connect("ready", ready)
+        t.connect("new-operation", new)
+        t.connect("operation-done", done)
+        try:
+            if not t.is_empty():
+                t.run(stop)
+        except GLib.Error as e:
+            if not total["room"]:
+                raise Problem("There is not enough room on the disk for this app. Free some space, then try again.")
+            if stop.is_cancelled() or e.matches(Gio.io_error_quark(), Gio.IOErrorEnum.CANCELLED):
+                say(state="cancelled", percent=0, text="Stopped", **base)
+                return
+            raise Problem(words(e))
+        if what != "install":            # what no app needs any more goes too
+            left = inst.list_unused_refs(None, None)
+            if left:
+                t = Flatpak.Transaction.new_for_installation(inst, None)
+                t.set_no_interaction(True)
+                for r in left:
+                    t.add_uninstall(r.format_ref(), None)
+                try:
+                    t.run(None)
+                except GLib.Error:
+                    pass                 # it is only space; the next time gets it
+        if what == "remove" and data:    # asked for by name, and only this app's own folder
+            folder = f"{HOME}/.var/app/{app_id(id)}"
+            if os.path.isdir(folder) and not os.path.islink(folder):
+                shutil.rmtree(folder, ignore_errors=True)
+        say(state="done", percent=100, text="", **base)
+        told = {"install": "is installed", "remove": "was removed", "update": "are up to date"}[what]
+        subprocess.run(["notify-send", "-a", "App Store", "-i", id if what == "install" else "mkos-store", f"{base['name']} {told}",
+                        "You find it in the launcher." if what == "install" else ""], stderr=subprocess.DEVNULL)
+    except Problem as e:
+        say(state="failed", percent=0, error=str(e), **base)
+    except GLib.Error as e:
+        say(state="failed", percent=0, error=words(e), **base)
+
+
+def main(a):
+    what = a[0] if a else ""
+    if what == "home":
+        return listing("trending") if a[1:] == ["trending"] else listing("popular")
+    if what == "category" and len(a) == 2 and a[1] in CATEGORIES:
+        return listing("category/" + a[1])
+    if what == "search" and len(a) > 1:
+        return search(" ".join(a[1:]))
+    if what == "app" and len(a) == 2:
+        return app(a[1])
+    if what == "plan" and len(a) == 2:
+        return plan(app_id(a[1]))
+    if what == "status":
+        return status("--updates" in a)
+    if what in ("install", "remove") and len(a) > 1:
+        return start(what, a[1], *(["--data"] if what == "remove" and "--data" in a[2:] else []))
+    if what == "update":
+        return start("update")
+    if what == "cancel":
+        subprocess.run(["systemctl", "--user", "stop", UNIT], stderr=subprocess.DEVNULL)
+        return {"job": job()}
+    if what == "work" and len(a) > 2:
+        return work(a[1], a[2], "--data" in a[3:])
+    print(__doc__.strip())
+    sys.exit(0 if what in ("-h", "--help", "help") else 2)
+
+
+if __name__ == "__main__":
+    if os.getuid() == 0:
+        print(json.dumps({"error": "The App Store works in your own account, never as root."}))
+        sys.exit(1)
+    try:
+        r = main(sys.argv[1:])
+    except Problem as e:
+        r = {"error": str(e)}
+    except Exception as e:                       # a GLib error, or something new: never a stack trace in the window
+        r = {"error": words(e)}
+    if r is not None:
+        print(json.dumps(r))

@@ -94,6 +94,7 @@ Singleton {
         "mkos-tasks": () => open("activity"),
         "mkos-share": () => open("share"),
         "mkos-update": () => open("update"),
+        "mkos-store": () => open("store"),
         "mkos-widgets": () => open("widgets"),
         "mkos-today": () => Day.open(""),
     })

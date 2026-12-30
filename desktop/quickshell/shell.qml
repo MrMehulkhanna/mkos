@@ -25,6 +25,7 @@ ShellRoot {
     DayCard {}
     ShareWindow {}
     UpdateWindow {}
+    StoreWindow {}
     WorkspaceOverview {}
     SnapPreview {}
     ArrangeMenu {}

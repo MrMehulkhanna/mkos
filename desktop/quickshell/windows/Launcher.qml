@@ -145,7 +145,7 @@ OverlayWindow {
             // nothing typed: what you use, then what is in the dock, then MKOS's own apps, then the alphabet
             const pins = Settings.dockFavorites.map(f => norm(f).replace(/\.desktop$/, ""))
             const worth = e => { const id = norm(e.id).replace(/\.desktop$/, ""); return Shell.useOf(String(e.id).replace(/\.desktop$/, "")) * 1000 + (pins.includes(id) ? 100 - pins.indexOf(id) : 0) + (own.includes(id) ? 20 - own.indexOf(id) : 0) - (/settings|system/.test(norm(e.categories)) ? 1 : 0) }
-            const places = ["Control Center", "Overview", "Widgets", "Settings"], own = ["mkos-assistant", "mkos-wallpapers", "mkos-tasks", "mkos-update", "mkos-share"]
+            const places = ["Control Center", "Overview", "Widgets", "Settings"], own = ["mkos-assistant", "mkos-store", "mkos-wallpapers", "mkos-tasks", "mkos-update", "mkos-share"]
             return apps.filter(e => Home.picking || !places.includes(e.name)).map(e => ({ w: worth(e), e })).sort((a, b) => b.w - a.w || a.e.name.localeCompare(b.e.name)).slice(0, across * 2)
                 .map(x => ({ kind: "app", entry: x.e, name: x.e.name, hint: "" }))
                 .concat(Home.picking ? [] : places.map(n => { const a = actions.find(x => x.name === n); return { kind: "action", action: a, name: a.name, hint: a.hint } }))
@@ -158,6 +158,7 @@ OverlayWindow {
             if (filesFor === query)
                 for (const f of files.slice(0, Math.max(0, Math.min(none ? 6 : 3, room - 4 - rows.length))))
                     rows.push({ kind: "file", path: f.path, dir: f.dir, name: f.path.split("/").pop(), hint: f.path.replace(/\/[^/]*$/, "").replace(Quickshell.env("HOME"), "~") })
+            if (!hits.length && query.length > 2) rows.push({ kind: "action", action: { icon: "download", run: () => { Shell.open("store"); Store.show("search", query) } }, name: "Get an app: " + query, hint: "In the App Store" })
             rows.push({ kind: "web", name: "Search the web: " + query, hint: "Google, in your browser" })
             // nothing by that name: it may be a command
             if (none) rows.push({ kind: "run", name: "Run: " + query, hint: "As a command", cmd: query })

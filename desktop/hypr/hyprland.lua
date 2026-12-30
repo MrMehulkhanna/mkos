@@ -105,6 +105,17 @@ end)
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 
+-- Apps from the App Store live in the user's own folder. The desktop finds them
+-- there from the first one on: the folder has to exist before the shell starts,
+-- because it watches only what is there.
+do
+  local own = (os.getenv("HOME") or "") .. "/.local/share/flatpak/exports/share"
+  local dirs = os.getenv("XDG_DATA_DIRS") or ""
+  if dirs == "" then dirs = "/usr/local/share:/usr/share" end
+  if not (":" .. dirs .. ":"):find(":" .. own .. ":", 1, true) then hl.env("XDG_DATA_DIRS", own .. ":" .. dirs) end
+  os.execute("mkdir -p '" .. own .. "/applications'")
+end
+
 -- Auto-detect NVIDIA & Hybrid GPU (e.g. Intel + RTX 4060) configuration
 local function file_exists(path)
   local f = io.open(path, "r")

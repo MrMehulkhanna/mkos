@@ -22,3 +22,4 @@ singleton Pad 1.0 Pad.qml
 singleton Day 1.0 Day.qml
 singleton Listen 1.0 Listen.qml
 singleton News 1.0 News.qml
+singleton Store 1.0 Store.qml
