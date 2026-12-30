@@ -85,6 +85,7 @@ Singleton {
     // the bar alone. 34 + 6 still clears a 13 px label with room to spare.
     readonly property int barHeight:   30
     readonly property int barMargin:   4
+    readonly property int panelGap:    2       // under the bar. The windows start below it already: never add its height again
     readonly property int dockIcon:    Settings.dockIconSize
     readonly property int dockMargin:  10
     readonly property int dockWindowGap: 16

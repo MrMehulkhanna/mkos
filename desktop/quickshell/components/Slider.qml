@@ -35,19 +35,18 @@ Item {
 
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width; height: 4; radius: 2
-            color: Theme.surface3
-            border.width: 1; border.color: Theme.border
+            width: parent.width; height: 8; radius: 4
+            color: Theme.alpha(Theme.text, 0.12)
         }
         Rectangle {
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(4, parent.width * root.shown); height: 4; radius: 2
+            width: Math.max(8, parent.width * root.shown); height: 8; radius: 4
             color: root.fillColor
             Behavior on width { enabled: !root.dragging; NumberAnimation { duration: Theme.fast } }
         }
         Rectangle {
             id: knob
-            width: 14; height: 14; radius: 7
+            width: 18; height: 18; radius: 9
             x: Math.max(0, Math.min(parent.width - width, parent.width * root.shown - width / 2))
             anchors.verticalCenter: parent.verticalCenter
             color: Theme.text

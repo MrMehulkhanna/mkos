@@ -183,7 +183,7 @@ OverlayWindow {
     Glass {
         id: card
         anchors { top: parent.top; right: parent.right; bottom: parent.bottom }
-        anchors.topMargin: Theme.barHeight + Theme.barMargin + 8
+        anchors.topMargin: Theme.panelGap
         anchors.bottomMargin: Theme.dockIcon + 16 + Theme.dockMargin + 12
         anchors.rightMargin: win.open ? Theme.barMargin : -(width + 24)
         Behavior on anchors.rightMargin { NumberAnimation { duration: Theme.slow; easing.type: Theme.easeMove } }

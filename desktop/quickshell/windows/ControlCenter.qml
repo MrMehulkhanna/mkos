@@ -29,7 +29,7 @@ OverlayWindow {
 
     Glass {
         id: card
-        anchors { top: parent.top; right: parent.right; topMargin: Theme.barHeight + Theme.barMargin + 8; rightMargin: Theme.barMargin }
+        anchors { top: parent.top; right: parent.right; topMargin: Theme.panelGap; rightMargin: Theme.barMargin }
         width: 364
         height: col.implicitHeight + 28
         radius: Theme.radiusXl
@@ -85,20 +85,37 @@ OverlayWindow {
             property string icon: "moon"
             property string label: ""
             property bool on: false
+            property real extra: 0                                          // its share of what is left in the row
+            readonly property real natural: swRow.implicitWidth + 18
             signal clicked()
-            width: (col.width - 16) / 3; height: 58; radius: Theme.radiusLg
-            color: on ? Theme.alpha(Theme.accent, swMa.containsMouse ? 0.3 : 0.22) : Theme.alpha(Theme.text, swMa.containsMouse ? 0.1 : 0.05)
+            width: natural + extra; height: 34; radius: 17
+            color: on ? Theme.accent : Theme.alpha(Theme.text, swMa.containsMouse ? 0.12 : 0.06)
+            border.width: 1; border.color: on ? "transparent" : Theme.border
             scale: swMa.pressed ? 0.97 : 1
             Behavior on color { ColorAnimation { duration: Theme.fast } }
             Behavior on scale { NumberAnimation { duration: Theme.fast } }
-            Icon { x: 12; y: 10; name: sw.icon; size: 16; color: sw.on ? Theme.accent : Theme.text2 }
-            Rectangle { anchors { right: parent.right; top: parent.top; margins: 12 } width: 6; height: 6; radius: 3; color: Theme.accent; visible: sw.on }
-            Text {
-                anchors { left: parent.left; leftMargin: 12; right: parent.right; rightMargin: 5; bottom: parent.bottom; bottomMargin: 9 }
-                text: sw.label; elide: Text.ElideRight
-                color: sw.on ? Theme.text : Theme.text2; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.Medium
+            Row {
+                id: swRow
+                anchors.centerIn: parent; spacing: 5
+                Icon { name: sw.icon; size: 14; color: sw.on ? Theme.onAccent : Theme.text2; anchors.verticalCenter: parent.verticalCenter }
+                Text {
+                    text: sw.label; anchors.verticalCenter: parent.verticalCenter
+                    color: sw.on ? Theme.onAccent : Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontXs; font.weight: Font.DemiBold
+                }
             }
             MouseArea { id: swMa; anchors.fill: parent; hoverEnabled: true; onClicked: sw.clicked() }
+        }
+        // three pills that fill the row to its end
+        component Pills: Row {
+            id: pills
+            width: col.width; spacing: 6
+            function fit() {
+                const all = pills.children.filter(c => c.visible && c.natural !== undefined)
+                const left = pills.width - all.reduce((n, c) => n + c.natural, 0) - pills.spacing * (all.length - 1)
+                for (const c of all) c.extra = Math.max(0, left / all.length)
+            }
+            onPositioningComplete: fit()
+            Component.onCompleted: fit()
         }
 
         Column {
@@ -124,18 +141,19 @@ OverlayWindow {
             }
 
             // ── switches ──
-            Grid {
-                columns: 3; spacing: 8
+            Pills {
                 Switch { icon: Notifs.dnd ? "bell-off" : "bell"; label: "Do Not Disturb"; on: Notifs.dnd; onClicked: Notifs.toggleDnd() }
                 Switch { icon: "eye"; label: "Eye Comfort"; on: EyeComfort.enabled; onClicked: EyeComfort.toggle() }
-                Switch { icon: "leaf"; label: "Battery saver"; on: Modes.saver; onClicked: Modes.toggleSaver() }
-                Switch { icon: "gamepad"; label: "Game mode"; on: Modes.game; onClicked: Modes.toggleGame() }
                 Switch { icon: "sparkle"; label: "Assistant"; on: Modes.aiOn; onClicked: Modes.toggleAi() }
+            }
+            Pills {
+                Switch { icon: "gamepad"; label: "Game mode"; on: Modes.game; onClicked: Modes.toggleGame() }
+                Switch { icon: "leaf"; label: "Battery saver"; on: Modes.saver; onClicked: Modes.toggleSaver() }
                 Switch { visible: Pad.here; icon: "touchpad"; label: "Control pad"; on: Pad.on; onClicked: { Shell.closeAll(); Pad.toggle() } }
                 Switch { visible: !Pad.here; icon: "lock"; label: "Lock"; onClicked: { Power.lock(); Shell.closeAll() } }
             }
             Rectangle {                                                   // how hard the PC works
-                width: parent.width; height: 34; radius: 17; color: Theme.alpha(Theme.text, 0.05)
+                width: parent.width; height: 34; radius: 17; color: Theme.alpha(Theme.text, 0.05); border.width: 1; border.color: Theme.border
                 Row {
                     anchors { fill: parent; margins: 4 }
                     Repeater {
@@ -156,7 +174,7 @@ OverlayWindow {
             // ── sliders ──
             Rectangle {
                 width: parent.width; height: sl.implicitHeight + 20; radius: Theme.radiusLg
-                color: Theme.alpha(Theme.text, 0.05)
+                color: Theme.alpha(Theme.text, 0.05); border.width: 1; border.color: Theme.border
                 Column {
                     id: sl
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
@@ -203,7 +221,7 @@ OverlayWindow {
             Rectangle {
                 visible: !!win.player
                 width: parent.width; height: 74; radius: Theme.radiusLg
-                color: Theme.alpha(Theme.text, 0.05)
+                color: Theme.alpha(Theme.text, 0.05); border.width: 1; border.color: Theme.border
                 Row {
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
                     spacing: 12
@@ -240,7 +258,7 @@ OverlayWindow {
                 Rectangle {
                     visible: win.bat && win.bat.isLaptopBattery
                     width: (col.width - 8) / 2; height: 50; radius: Theme.radiusLg
-                    color: Theme.alpha(Theme.text, 0.05)
+                    color: Theme.alpha(Theme.text, 0.05); border.width: 1; border.color: Theme.border
                     Row {
                         anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                         spacing: 8
@@ -257,16 +275,17 @@ OverlayWindow {
                 }
                 Rectangle {
                     width: (col.width - 8) / 2; height: 50; radius: Theme.radiusLg
-                    color: aiMa.containsMouse ? Theme.alpha(Theme.text, 0.09) : Theme.alpha(Theme.text, 0.05)
+                    color: aiMa.containsMouse ? Theme.alpha(Theme.text, 0.09) : Theme.alpha(Theme.text, 0.05); border.width: 1; border.color: Theme.border
                     Behavior on color { ColorAnimation { duration: Theme.fast } }
                     Row {
                         anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                         spacing: 8
                         Icon { name: "sparkle"; size: 20; color: Aios.online ? Theme.accent : Theme.muted; anchors.verticalCenter: parent.verticalCenter }
                         Column {
+                            width: (col.width - 8) / 2 - 12 - 20 - 8 - 12       // a long model name ends inside its tile
                             anchors.verticalCenter: parent.verticalCenter
-                            Text { text: Aios.selectedInfo ? Aios.selectedInfo.label : "Assistant"; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
-                            Text { text: !Modes.aiOn ? "Off" : !Aios.online ? "Starting…" : Aios.loadedModel ? "In use now" : "Ready when you ask"; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs }
+                            Text { text: Aios.selectedInfo ? Aios.selectedInfo.label : "Assistant"; width: parent.width; elide: Text.ElideRight; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.DemiBold }
+                            Text { text: !Modes.aiOn ? "Off" : !Aios.online ? "Starting…" : Aios.loadedModel ? "In use now" : "Ready when you ask"; width: parent.width; elide: Text.ElideRight; color: Theme.muted; font.family: Theme.font; font.pixelSize: Theme.fontXs }
                         }
                     }
                     MouseArea { id: aiMa; anchors.fill: parent; hoverEnabled: true; onClicked: Shell.open("ai") }
