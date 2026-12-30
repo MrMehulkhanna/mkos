@@ -133,11 +133,27 @@ OverlayWindow {
                     Text { anchors.fill: parent; verticalAlignment: Text.AlignVCenter; visible: !find.text; text: "Search settings"; color: Theme.text2; font: find.font }
                 }
             }
+            // always in sight below the list: the App Store, one click away
+            Rectangle {
+                id: storeRow
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12 }
+                height: 36; radius: 10
+                color: Theme.alpha(Theme.text, storeMa.containsMouse ? 0.09 : 0.045); border.width: 1; border.color: Theme.border
+                Behavior on color { ColorAnimation { duration: Theme.fast } }
+                Icon { id: storeMark; size: 15; name: "download"; color: Theme.accent; anchors { left: parent.left; leftMargin: 11; verticalCenter: parent.verticalCenter } }
+                Text {
+                    anchors { left: storeMark.right; leftMargin: 11; right: storeArrow.left; verticalCenter: parent.verticalCenter }
+                    text: "App Store"; elide: Text.ElideRight
+                    color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
+                }
+                Icon { id: storeArrow; size: 12; name: "arrow-right"; color: Theme.text2; anchors { right: parent.right; rightMargin: 11; verticalCenter: parent.verticalCenter } }
+                MouseArea { id: storeMa; anchors.fill: parent; hoverEnabled: true; onClicked: Shell.open("store") }
+            }
             // the list scrolls on short screens
             Flickable {
                 id: side
                 function show(y, h) { contentY = Math.max(0, Math.min(Math.max(contentY, y + h - height), y, contentHeight - height)) }     // the open page stays in sight
-                anchors { top: finder.bottom; left: parent.left; right: parent.right; bottom: parent.bottom; margins: 12; topMargin: 10; bottomMargin: 10 }
+                anchors { top: finder.bottom; left: parent.left; right: parent.right; bottom: storeRow.top; margins: 12; topMargin: 10; bottomMargin: 6 }
                 contentHeight: sideCol.height; clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 Column {
@@ -151,8 +167,8 @@ OverlayWindow {
                             required property int index
                             readonly property bool on: Shell.settingsSection === modelData.id
                             readonly property color tint: Theme[modelData.tint]
-                            readonly property int gap: index > 0 && find.found[index - 1].tint !== modelData.tint ? 9 : 0
-                            width: parent.width; height: 32 + gap
+                            readonly property int gap: index > 0 && find.found[index - 1].tint !== modelData.tint ? 8 : 0
+                            width: parent.width; height: 30 + gap
                             onOnChanged: if (on) side.show(y, height + 8)
                             Rectangle {
                                 anchors { fill: parent; topMargin: entry.gap; bottomMargin: 1 }
