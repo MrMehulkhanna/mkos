@@ -76,6 +76,7 @@ if [ "$EUID" -eq 0 ] && [ -z "${MKOS_UPDATE_DETACHED:-}" ] && [ -d /run/systemd/
     for v in SUDO_USER SUDO_UID MKOS_UPDATE_REPO MKOS_UPDATE_ON_BATTERY; do
         [ -n "${!v:-}" ] && envs+=("--setenv=$v=${!v}")
     done
+    info "Starting the update. Every step shows here."      # never a silent command: a person must see that it began
     journalctl -a -f -o cat -n 0 -u "$unit" 2>/dev/null & follower=$!
     sleep 0.5
     systemd-run --quiet --wait --collect --unit="$unit" --description="MKOS update" "${envs[@]}" \
@@ -85,6 +86,7 @@ if [ "$EUID" -eq 0 ] && [ -z "${MKOS_UPDATE_DETACHED:-}" ] && [ -d /run/systemd/
     sleep 1; kill "$follower" 2>/dev/null; wait "$follower" 2>/dev/null
     # a service that ends at once can lose its last words in the journal
     [ "$rc" = 7 ] && warn "Another update is still running, so this one did not start."
+    case "$rc" in 0|7|8) ;; *) warn "The update stopped before the end (code $rc). The last lines:"; journalctl -a -o cat -n 12 -u "$unit" 2>/dev/null ;; esac
     exit "$rc"
 fi
 

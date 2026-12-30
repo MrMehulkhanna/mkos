@@ -89,3 +89,26 @@ def test_the_window_shows_plain_text_and_runs_no_shell():
     assert "bash" not in service and "Shell.run" not in service + window
     for name in re.findall(r'icon: "([a-z-]+)"', service + window) + [w for w in re.findall(r'out\.append\(\["([a-z-]+)"', TOOL.read_text())]:
         assert f'case "{name}"' in (QS / "components/Icon.qml").read_text(), name
+
+
+def test_the_calls_fit_the_real_library():
+    """Found on a real PC: a wrong number of arguments stopped every removal, and the progress stayed at 0."""
+    import subprocess
+    code = """
+import gi
+try: gi.require_version('Flatpak', '1.0')
+except ValueError: raise SystemExit(5)
+from gi.repository import Flatpak
+T = Flatpak.Transaction
+print(*(len(getattr(T, f).get_arguments()) for f in ('add_uninstall', 'add_update', 'add_install')))
+"""
+    r = subprocess.run(["/usr/bin/python3", "-c", code], capture_output=True, text=True)
+    if r.returncode: pytest.skip("no Flatpak library here")
+    text = TOOL.read_text()
+    assert r.stdout.split() == ["1", "3", "3"] and "add_uninstall(r.format_ref())" in text and "format_ref(), None)" not in text
+    assert "def new(tr, op, progress, *_)" in text and "def done(tr, op, *_)" in text
+
+
+def test_an_unexpected_error_never_leaves_it_working():
+    text = TOOL.read_text(); body = text[text.index("def work("):text.index("def main(")]
+    assert body.rindex("except Exception as e:") > body.rindex("except GLib.Error as e:") and 'state="failed"' in body[body.rindex("except Exception as e:"):]

@@ -284,7 +284,7 @@ def prepare(what, id=None):
     if what == "install":
         t.add_install("flathub", f"app/{app_id(id)}/{Flatpak.get_default_arch()}/stable", None)
     elif what == "remove":
-        t.add_uninstall(inst.get_current_installed_app(app_id(id), None).format_ref(), None)
+        t.add_uninstall(inst.get_current_installed_app(app_id(id), None).format_ref())
     else:
         for r in inst.list_installed_refs_for_update(None):
             t.add_update(r.format_ref(), None, None)
@@ -373,7 +373,7 @@ def work(what, id, data=False):
             total["room"] = what == "remove" or sum(cost(o)[1] for o in ops) + SPARE < free()
             return total["room"]
 
-        def new(tr, op, progress, latest):
+        def new(tr, op, progress, *_):
             size = cost(op)[0]
             progress.set_update_frequency(400)
 
@@ -385,7 +385,7 @@ def work(what, id, data=False):
                 say(state="working", percent=min(99, int(part * 100)), total=total["all"], text="Removing" if what == "remove" else "Downloading" if part < 0.97 else "Putting it in place", **base)
             progress.connect("changed", moved)
 
-        def done(tr, op, commit, result):
+        def done(tr, op, *_):
             total["done"] += cost(op)[0]
 
         t.connect("ready", ready)
@@ -407,7 +407,7 @@ def work(what, id, data=False):
                 t = Flatpak.Transaction.new_for_installation(inst, None)
                 t.set_no_interaction(True)
                 for r in left:
-                    t.add_uninstall(r.format_ref(), None)
+                    t.add_uninstall(r.format_ref())
                 try:
                     t.run(None)
                 except GLib.Error:
@@ -424,6 +424,9 @@ def work(what, id, data=False):
         say(state="failed", percent=0, error=str(e), **base)
     except GLib.Error as e:
         say(state="failed", percent=0, error=words(e), **base)
+    except Exception as e:      # whatever it is: the window must never wait for ever
+        say(state="failed", percent=0, error=f"It did not work: {e}", **base)
+        raise
 
 
 def main(a):
