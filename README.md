@@ -30,7 +30,7 @@
 
 MKOS is a complete desktop: its own shell, settings, installer and update
 system, on top of a Linux base. It was built by one person over fourteen weeks
-(**375 commits** since 26 September 2026), on and for a real laptop, and it is
+(**376 commits** since 26 September 2026), on and for a real laptop, and it is
 the only operating system that laptop runs.
 
 The goal was simple to say and hard to do: a computer that feels calm and
@@ -42,36 +42,33 @@ Windows to try it.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/store.webp" alt="The MKOS App Store"><br><b>App Store</b><br><sub>Thousands of apps from Flathub, one click each and no password. You see the true download size and what an app may open before you get it. Open it from the dock, the launcher or the foot of the list in Settings.</sub></td>
-    <td width="50%"><img src="docs/screenshots/day.webp" alt="Today: tasks, food and habits"><br><b>Your day</b><br><sub>Type or say "gym on Monday, Wednesday and Friday at 6". Tasks, meals and habits share one window, and it all stays on your PC.</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/store.webp" alt="The MKOS App Store"><br><b>App Store</b><br><sub>Thousands of apps from Flathub, one click each and no password. You see the true download size and what an app may open before you get it. Open it from the dock, the launcher or the foot of the list in Settings.</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/day.webp" alt="Today: tasks, food and habits"><br><b>Your day</b><br><sub>Type or say "gym on Monday, Wednesday and Friday at 6". Tasks, meals and habits share one window, and it all stays on your PC.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/control-center.webp" alt="The new Control Center"><br><b>New Control Center</b><br><sub>Slim switches, thick sliders, and it sits right under the bar.</sub></td>
-    <td><img src="docs/screenshots/news.webp" alt="The slideshow after an update"><br><b>Updates that explain themselves</b><br><sub>A notification tells you a new version is out. While it installs, a slideshow shows what it brings.</sub></td>
+    <td valign="top"><img src="docs/screenshots/control-center.webp" alt="The new Control Center"><br><b>New Control Center</b><br><sub>Slim switches, thick sliders, and it sits right under the bar.</sub></td>
+    <td valign="top"><img src="docs/screenshots/news.webp" alt="The slideshow after an update"><br><b>Updates that explain themselves</b><br><sub>A notification tells you a new version is out. While it installs, a slideshow shows what it brings.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/models.webp" alt="Settings, AI: a standard and an uncensored model for each job"><br><b>Standard or uncensored, your choice</b><br><sub>Settings looks at your graphics card and memory and offers a local model for each job, most of them in both editions.</sub></td>
-    <td><img src="docs/screenshots/food.webp" alt="Food: protein, fibre and calories"><br><b>Food and habits</b><br><sub>"I ate 2 rotis, a bowl of dal, 2 eggs and a banana." Protein, fibre and calories add up by themselves.</sub></td>
+    <td valign="top"><img src="docs/screenshots/models.webp" alt="Settings, AI: a standard and an uncensored model for each job"><br><b>Standard or uncensored, your choice</b><br><sub>Settings looks at your graphics card and memory and offers a local model for each job, most of them in both editions.</sub></td>
+    <td valign="top"><img src="docs/screenshots/food.webp" alt="Food: protein, fibre and calories"><br><b>Food and habits</b><br><sub>"I ate 2 rotis, a bowl of dal, 2 eggs and a banana." Protein, fibre and calories add up by themselves.</sub></td>
   </tr>
 </table>
-
-The App Store is newer than the ISO on the releases page. It arrives with the first update after you
-install: **Settings › Update**.
 
 ## The desktop
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/overview.webp" alt="Live overview of workspaces"><br><b>Live overview</b><br><sub>Every workspace at once, each window drawn live — not a frozen thumbnail.</sub></td>
-    <td width="50%"><img src="docs/screenshots/launcher.webp" alt="The launcher"><br><b>One launcher</b><br><sub>Apps, files, web search, a command, or a question — one box.</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/overview.webp" alt="Live overview of workspaces"><br><b>Live overview</b><br><sub>Every workspace at once, each window drawn live — not a frozen thumbnail.</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/launcher.webp" alt="The launcher"><br><b>One launcher</b><br><sub>Apps, files, web search, a command, or a question — one box.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/widgets.webp" alt="Widget board"><br><b>Widget board</b><br><sub>Time, calendar, battery, system, weather and music at a glance.</sub></td>
-    <td><img src="docs/screenshots/settings-wallpaper.webp" alt="Settings, Wallpaper"><br><b>One Settings app</b><br><sub>Wallpapers, displays, power, sound, network, shortcuts — all live.</sub></td>
+    <td valign="top"><img src="docs/screenshots/widgets.webp" alt="Widget board"><br><b>Widget board</b><br><sub>Time, calendar, battery, system, weather and music at a glance.</sub></td>
+    <td valign="top"><img src="docs/screenshots/settings-wallpaper.webp" alt="Settings, Wallpaper"><br><b>One Settings app</b><br><sub>Wallpapers, displays, power, sound, network, shortcuts — all live.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/share.webp" alt="Share screen"><br><b>One desk, two PCs</b><br><sub>Another MKOS laptop becomes your second screen, with one mouse and keyboard.</sub></td>
-    <td><img src="docs/screenshots/boot.webp" alt="MKOS boot screen"><br><b>Yours from the first frame</b><br><sub>The boot screen, lock screen and desktop are all MKOS.</sub></td>
+    <td valign="top"><img src="docs/screenshots/share.webp" alt="Share screen"><br><b>One desk, two PCs</b><br><sub>Another MKOS laptop becomes your second screen, with one mouse and keyboard.</sub></td>
+    <td valign="top"><img src="docs/screenshots/boot.webp" alt="MKOS boot screen"><br><b>Yours from the first frame</b><br><sub>The boot screen, lock screen and desktop are all MKOS.</sub></td>
   </tr>
 </table>
 

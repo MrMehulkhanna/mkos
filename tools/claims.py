@@ -127,7 +127,6 @@ CLAIMS = [
     ("App Store", r"^One click, and no password|^Thousands of (them|apps)|^It leaves when you|^Remove an app, and its data", [seen("store"), code(BIN + "mkos-store", "Installation.new_user"), tested("test_store.py", "test_it_works_in_the_users_account_and_ships_whole")]),
     ("App Store from the launcher", r"^Type a name in the launcher", [code(SHELL + "windows/Launcher.qml", 'icon: "download", run: .*Shell.open\\("store"\\)'), seen("store")]),
     ("size and permissions first", r"^The true size|^The app itself, and|^What it may open|^Your files, the internet|^You see the true download", [tested("test_store.py", "test_a_language_pack_does_not_count_in_full"), tested("test_store.py", "test_what_an_app_may_do_is_said")]),
-    ("App Store by update", r"^The App Store comes with|^It comes with the first", [seen("store by update")]),
     ("a day from a sentence", r"^MKOS keeps your day|^Gym on Monday|^It finds the days|^Your day, planned|^Say “gym", [tested("test_days.py", "test_the_reply_names_the_days"), code(HYPR + "hyprland.lua", r'" \+ Y".*day toggle')]),
     ("tasks, meals, habits", r"^Tasks, meals and habits|^Food and habits|^5 glasses of water|^Protein, fibre, calories, water", [tested("test_plan.py", "test_yes_no_and_numbers"), seen("day")]),
     ("the day stays here", r"^Everything you tell it stays", [code("src/app.py", r'if m."provider". == "local" and m."available". and .m.get."vision"', r"LOCAL\.run\(req\)")]),
