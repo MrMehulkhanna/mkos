@@ -16,9 +16,9 @@
 <link rel="icon" type="image/svg+xml" href="assets/mkos.svg"><link rel="apple-touch-icon" href="assets/mkos-logo.png">
 <link rel="preload" href="fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/walls/terraces.webp" as="image" media="(min-width:861px)">
-<link rel="stylesheet" href="css/os.css"><link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/os.css?v=1230f"><link rel="stylesheet" href="css/site.css?v=1230f">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"MKOS","alternateName":"MKOS Linux","applicationCategory":"OperatingSystem","operatingSystem":"Linux (x86_64)","description":"A free, private Linux desktop with its own shell. Smooth at 120 Hz, no telemetry, no account, installs beside Windows.","url":"https://mrmehulkhanna.github.io/mkos/","image":"https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","author":{"@type":"Person","name":"Mehul Khanna","url":"https://github.com/MrMehulkhanna"},"codeRepository":"https://github.com/MrMehulkhanna/mkos"}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"MKOS","alternateName":"MKOS Linux","applicationCategory":"OperatingSystem","operatingSystem":"Linux (x86_64)","description":"A free, private Linux desktop with its own shell and app store. Smooth at 120 Hz, no telemetry, no account, installs beside Windows.","url":"https://mrmehulkhanna.github.io/mkos/","image":"https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","author":{"@type":"Person","name":"Mehul Khanna","url":"https://github.com/MrMehulkhanna"},"codeRepository":"https://github.com/MrMehulkhanna/mkos"}
 </script>
 <script>document.documentElement.className='js'</script>
 </head>
@@ -29,7 +29,7 @@
 <header class="bar">
   <a class="logo" href="#top" aria-label="MKOS, top of the page"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M46 14A20 20 0 1 0 50 44M15 42V22L24 32L33 22V42M33 33L45 22M33 33L45 44"/><circle cx="48" cy="29" r="3.4"/></svg></a>
   <nav class="spaces" aria-label="Sections">
-    <a href="#top" data-t="Desktop">1</a><a href="#yours" data-t="Wallpapers">2</a><a href="#private" data-t="Private">3</a><a href="#battery" data-t="Battery">4</a><a href="#two" data-t="Two PCs">5</a><a href="#touch" data-t="Touchpad">6</a><a href="#assistant" data-t="Assistant">7</a><a href="#install" data-t="Install">8</a>
+    <a href="#top" data-t="Desktop">1</a><a href="#yours" data-t="Wallpapers">2</a><a href="#apps" data-t="App Store">3</a><a href="#private" data-t="Private">4</a><a href="#battery" data-t="Battery">5</a><a href="#two" data-t="Two PCs">6</a><a href="#touch" data-t="Touchpad">7</a><a href="#assistant" data-t="Assistant">8</a><a href="#install" data-t="Install">9</a>
   </nav>
   <span class="where" aria-hidden="true">Desktop</span>
   <span class="sp"></span>
@@ -67,7 +67,23 @@
   <div class="wall3d"><div class="plane"></div></div>
 </section>
 
-<!-- 3 -->
+<!-- 3: three windows of the store stand in front of the wallpaper you picked -->
+<section class="apps" id="apps">
+  <div class="uh"><h2>Need an app? <em>One click, and no password.</em></h2><p>Thousands of them, from Flathub: music, games, design, office and more. Type a name in the launcher and MKOS offers to get it.</p></div>
+  <div class="shelf"><i class="wbg"></i><i class="wbg"></i>
+    <img class="s1" src="assets/shots/store.webp" alt="The MKOS App Store, with categories on the left and apps on the right" width="1600" height="986" loading="lazy">
+    <img class="s2" src="assets/shots/ink.webp" alt="An app's page: pictures, the true download size, and what the app may open" width="1300" height="801" loading="lazy">
+    <img class="s3" src="assets/shots/get.webp" alt="The launcher offers to get an app that is not there yet" width="1100" height="631" loading="lazy">
+  </div>
+  <div class="three">
+    <p><b>The true size, before you get it.</b> The app itself, and the shared parts that come with the first one.</p>
+    <p><b>What it may open.</b> Your files, the internet, the microphone: each app's page says so in plain words.</p>
+    <p><b>It leaves when you say so.</b> Remove an app, and its data too if you tick the box.</p>
+  </div>
+  <p class="fn">The App Store comes with the first update after you install MKOS.</p>
+</section>
+
+<!-- 4 -->
 <section class="private" id="private">
   <div class="big0"><span class="z">0</span><h2>bytes sent home. <em>No telemetry, no account, no ads.</em></h2></div>
   <div class="proof">
@@ -77,11 +93,11 @@
   <div class="three">
     <p><b>The firewall is on from the start.</b> Nothing on café or campus Wi-Fi can reach in.</p>
     <p><b>SSH takes keys, never passwords.</b> Nobody can guess their way in.</p>
-    <p><b>It goes online for five things.</b> Updates, model downloads, the weather, the clock and your browser. None of it reports to us.</p>
+    <p><b>It goes online for six things.</b> Updates, the App Store while it is open, model downloads, the weather, the clock and your browser. None of it reports to us.</p>
   </div>
 </section>
 
-<!-- 4 -->
+<!-- 5 -->
 <section class="battery" id="battery">
   <div class="pin">
     <div class="bt"><h2>Pull the plug <em>and it calms down.</em></h2><p>Battery saver turns itself on when the charger comes out, and off when it goes back in.</p></div>
@@ -98,7 +114,7 @@
 
 <section class="gm"><h2>Or give it all to the game. <em><kbd>Super</kbd> <kbd>G</kbd> stops effects and notifications and leaves the whole GPU to one window.</em></h2></section>
 
-<!-- 5 -->
+<!-- 6 -->
 <section class="pcs" id="two">
   <div class="pin">
     <div class="th"><h2>Two laptops, one desk.</h2><p>Connect a second MKOS laptop with a cable and it becomes an extra screen, with one mouse, one keyboard and one clipboard.</p></div>
@@ -107,14 +123,23 @@
   </div>
 </section>
 
-<!-- 6 -->
+<!-- 7 -->
 <section class="touch" id="touch">
   <div class="uh"><h2>Your touchpad <em>does more than point.</em></h2><p>Slide along its left edge for volume, the right edge for brightness, the top to move through a song. Rest a finger in the corner and all of it turns into this.</p></div>
   <div class="slab"><div class="keys2" aria-hidden="true"></div><div class="tp"><div id="tpad"></div></div></div>
   <p class="tn">This one is wired to the page. Press play, then slide the sides.</p>
 </section>
 
-<!-- 7 -->
+<section class="week" id="day">
+  <div class="uh"><h2>Say it once. <em>MKOS keeps your day.</em></h2><p>Tasks, meals and habits in one window, opened with <kbd>Super</kbd> <kbd>Y</kbd>. Everything you tell it stays on your PC.</p></div>
+  <div class="wk"><ol>
+    <li class="on"><h3>Gym on Monday, Wednesday and Friday at 6.</h3><p>It finds the days, puts them in your plan and names them back to you.</p><img src="assets/shots/day.webp" alt="Today's plan as a timetable, with a calendar and rings for protein, fibre and calories" width="1500" height="988" loading="lazy"></li>
+    <li><h3>I ate 2 rotis, a bowl of dal, 2 eggs and a banana.</h3><p>Protein, fibre and calories add up by themselves. Correct any number you like.</p><img src="assets/shots/food.webp" alt="The meal as a table with protein, fibre and calories" width="1200" height="790" loading="lazy"></li>
+    <li><h3>5 glasses of water, 30 minutes of exercise, slept 7 hours.</h3><p>Two hours before your bedtime it asks how the day went, and what is left can move to tomorrow.</p><img src="assets/shots/habits.webp" alt="Exercise, water and sleep with the last seven days" width="1200" height="790" loading="lazy"></li>
+  </ol><div class="wkv" aria-hidden="true"><i class="wbg"></i><i class="wbg"></i></div></div>
+</section>
+
+<!-- 8 -->
 <section class="assistant" id="assistant">
   <div class="ah"><h2>An assistant, if you want one. <em>It lives on your PC and works offline.</em></h2>
     <p>Give it a short task and it makes a plan, works through your apps and checks each step. Before it sends, buys or deletes anything, it asks. It's still learning, so look at the result. One tap in Control Center turns it off completely.</p>
@@ -123,7 +148,7 @@
 </section>
 
 <section class="fit" id="fit">
-  <div class="uh"><h2>What could yours run? <em>Set your PC and see.</em></h2><p>A model for each job, matched to your graphics card and memory. The table comes from the same rules MKOS uses.</p></div>
+  <div class="uh"><h2>What could yours run? <em>Set your PC and see.</em></h2><p>A model for each job, matched to your graphics card and memory, in a standard and an uncensored edition. The table comes from the same rules MKOS uses.</p></div>
   <div class="fitg"><form class="knobs" aria-label="Your PC"></form><div class="fita" aria-live="polite"><ol class="jobs"></ol><p class="huge"></p></div></div>
   <dl class="facts"><div><dt>A 35-billion model, larger than the graphics card</dt><dd>30 <small>tokens a second</small></dd></div><div><dt>One picture, 1280 × 720</dt><dd>20 <small>seconds</small></dd></div><div><dt>Five seconds of video from a photo</dt><dd>2 <small>minutes</small></dd></div></dl>
   <p class="fn">Measured on a laptop with a 6 GB card and 16 GB of memory, with nothing sent online.</p>
@@ -145,6 +170,13 @@
 <!-- everything -->
 <section class="all" id="all">
   <h2>And the rest. <em>All of it is built in.</em></h2>
+  <div class="pics">
+    <figure class="a"><div><img class="bk" src="assets/walls/silk.webp" alt="" loading="lazy" width="1920" height="1080"><img src="assets/shots/widgets.webp" alt="Widget board with clock, calendar, battery, system, storage and weather" width="1300" height="809" loading="lazy"></div><figcaption>Widgets</figcaption></figure>
+    <figure class="b"><div><img class="bk" src="assets/walls/dunes.webp" alt="" loading="lazy" width="1920" height="1080"><img src="assets/shots/cc.webp" alt="Control Center with Wi-Fi, Bluetooth, power profile, brightness and sound" width="720" height="910" loading="lazy"></div><figcaption>Control Center</figcaption></figure>
+    <figure class="c"><div><img class="bk" src="assets/walls/ribbons.webp" alt="" loading="lazy" width="1920" height="1080"><img src="assets/shots/launcher.webp" alt="The launcher with app icons" width="1100" height="578" loading="lazy"></div><figcaption>Launcher</figcaption></figure>
+    <figure class="d"><div><img class="bk" src="assets/walls/glass.webp" alt="" loading="lazy" width="1920" height="1080"><img src="assets/shots/models.webp" alt="Settings, AI: a standard and an uncensored model for this PC" width="1500" height="968" loading="lazy"></div><figcaption>Models for your PC</figcaption></figure>
+    <figure class="e"><div><img class="bk" src="assets/walls/beads.webp" alt="" loading="lazy" width="1920" height="1080"><img src="assets/shots/news.webp" alt="After an update, a slideshow shows what is new" width="1200" height="941" loading="lazy"></div><figcaption>After an update</figcaption></figure>
+  </div>
   <div class="cols">
     <div><h3>Windows</h3>
       <p><b>Snap.</b> Halves, thirds and full, each one shortcut away.</p><p><b>Layouts.</b> Tiles, master and columns, one shortcut apart.</p><p><b>Workspaces.</b> Ten of them, with a scratchpad for the window you keep needing.</p><p><b>Gestures.</b> Three fingers sideways, up for the overview, down for the bare desktop.</p><p><b>Split from the bar.</b> Pull the small picture of your windows and the line between them moves with you.</p></div>
@@ -153,12 +185,12 @@
     <div><h3>Everyday tools</h3>
       <p><b>Voice typing.</b> Speak into any text box. It is transcribed on your PC.</p><p><b>Copy text off the screen.</b> From a video, a PDF or an error.</p><p><b>Clipboard history,</b> emoji picker, colour picker and quick notes.</p><p><b>Screen recording</b> and screenshots of any area.</p><p><b>Pictures and videos</b> from a sentence, made on your own graphics card.</p><p><b>Hotspot.</b> Share your Wi-Fi and stay on it yourself.</p></div>
     <div><h3>Staying healthy</h3>
-      <p><b>Freeze shield.</b> A runaway program is stopped before the desktop locks up.</p><p><b>Task manager.</b> CPU and GPU for every process.</p><p><b>mkos doctor.</b> Says what needs fixing, and how.</p><p><b>Updates you start.</b> No forced restarts, and every boot image is checked first.</p><p><b>Drivers chosen for you.</b> Intel, AMD, NVIDIA and laptops with two GPUs.</p></div>
+      <p><b>Freeze shield.</b> A runaway program is stopped before the desktop locks up.</p><p><b>Task manager.</b> CPU and GPU for every process.</p><p><b>mkos doctor.</b> Says what needs fixing, and how.</p><p><b>Updates you start.</b> No forced restarts, and every boot image is checked first.</p><p><b>See what is new.</b> A slideshow presents each update while it installs.</p><p><b>Drivers chosen for you.</b> Intel, AMD, NVIDIA and laptops with two GPUs.</p></div>
   </div>
   <a class="btn alt" href="features/">See each one working</a>
 </section>
 
-<!-- 8 -->
+<!-- 9 -->
 <section class="install" id="install">
   <h2>Windows keeps every file. <em>MKOS moves in next door.</em></h2>
   <div class="disk" aria-hidden="true"><div class="win-p"><b>Windows</b><span>your files, untouched</span></div><div class="mk-p"><b>MKOS</b><span>from 30 GB, you choose</span></div></div>
@@ -178,6 +210,6 @@ bash iso/build.sh</code></pre><button class="copy" type="button">Copy</button></
 </main>
 
 <script src="js/vendor/gsap.min.js" defer></script><script src="js/vendor/ScrollTrigger.min.js" defer></script><script src="js/vendor/lenis.min.js" defer></script>
-<script src="js/os.js" defer></script><script src="js/walls.js" defer></script><script src="js/tune.js" defer></script><script src="js/site.js" defer></script>
+<script src="js/os.js?v=1230f" defer></script><script src="js/walls.js?v=1230f" defer></script><script src="js/tune.js?v=1230f" defer></script><script src="js/site.js?v=1230f" defer></script>
 </body>
 </html>

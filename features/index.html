@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Every MKOS feature, running in your browser</title>
-<meta name="description" content="28 parts of the MKOS Linux desktop, each one running next to its description: launcher, tiling windows, touchpad controls, overview, battery saver, voice typing, firewall and more.">
+<meta name="description" content="32 parts of the MKOS Linux desktop, each one running next to its description: launcher, App Store, day planner, tiling windows, touchpad controls, overview, battery saver, voice typing, firewall and more.">
 <link rel="canonical" href="https://mrmehulkhanna.github.io/mkos/features/"><meta name="theme-color" content="#1c0f26"><meta name="robots" content="index, follow, max-image-preview:large">
 <meta property="og:title" content="Every MKOS feature, running in your browser"><meta property="og:type" content="website"><meta property="og:url" content="https://mrmehulkhanna.github.io/mkos/features/"><meta property="og:image" content="https://mrmehulkhanna.github.io/mkos/assets/og-card.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="../assets/mkos.svg"><link rel="preload" href="../fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="../css/os.css"><link rel="stylesheet" href="../css/site.css"><link rel="stylesheet" href="features.css">
+<link rel="stylesheet" href="../css/os.css?v=1230f"><link rel="stylesheet" href="../css/site.css?v=1230f"><link rel="stylesheet" href="features.css?v=1230f">
 </head>
 <body>
 <header class="bar"><a class="logo" href="../" aria-label="MKOS home"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M46 14A20 20 0 1 0 50 44M15 42V22L24 32L33 22V42M33 33L45 22M33 33L45 44"/><circle cx="48" cy="29" r="3.4"/></svg></a><span class="where">Features</span><span class="sp"></span><a class="lnk" href="../">Home</a><a class="lnk" href="../wallpapers/">Wallpapers</a><a class="lnk" href="../try/">Try it</a><a class="go" href="../#get">Get MKOS</a></header>
@@ -20,6 +20,7 @@
 <article id="pad" data-scene="pad"><h3>A touchpad with sliders</h3><p>Slide its left edge for volume, the right edge for brightness, the top to move through a song. Rest a finger in the top right corner and the whole pad turns into this.</p><p class=k><kbd>Super</kbd> <kbd>Shift</kbd> <kbd>P</kbd></p></article>
 <article id="overview" data-scene="overview"><h3>Live overview</h3><p>Every workspace at once, with each window drawn live. Click one to go there.</p><p class=k><kbd>Super</kbd> <kbd>Tab</kbd></p></article>
 <article id="widgets" data-scene="widgets"><h3>Widget board</h3><p>Time, calendar, battery, system, weather and music. It appears when you ask and leaves when you're done.</p><p class=k><kbd>Super</kbd> <kbd>B</kbd></p></article>
+<article id="store" data-scene="store"><h3>App Store</h3><p>Thousands of apps from Flathub, one click each and no password. You see the true download size and what an app may open before you get it. It comes with the first update after you install MKOS.</p></article>
 <article id="files" data-scene="files"><h3>Files</h3><p>A quick file manager with the places you use down the side. Archives, pictures, PDF, Word, Excel, slides and video all open in one small app.</p><p class=k><kbd>Super</kbd> <kbd>E</kbd></p></article>
 <h2 class="fg" id="windows">Windows</h2>
 <article id="tiles" data-scene="tiles"><h3>They tile themselves</h3><p>Open a window and the others make room. Nothing hides behind anything.</p></article>
@@ -35,11 +36,14 @@
 <article id="game" data-scene="game"><h3>Game mode</h3><p>No effects and no notifications. The whole GPU goes to one window.</p><p class=k><kbd>Super</kbd> <kbd>G</kbd></p></article>
 <article id="display" data-scene="display"><h3>Display changes you can't get stuck in</h3><p>If a new resolution or refresh rate goes wrong, wait 15 seconds and it undoes itself.</p></article>
 <h2 class="fg" id="everyday-tools">Everyday tools</h2>
+<article id="day" data-scene="day"><h3>Your day, planned in a sentence</h3><p>Say “gym on Monday, Wednesday and Friday at 6” and it finds the days. In the evening it asks how the day went, and what is left can move to tomorrow.</p><p class=k><kbd>Super</kbd> <kbd>Y</kbd></p></article>
+<article id="food" data-scene="food"><h3>Food and habits</h3><p>Write or say what you ate, or take a photo of it. Protein, fibre, calories, water, sleep and exercise add up on your own PC.</p></article>
 <article id="voice" data-scene="voice"><h3>Voice typing</h3><p>Speak into any text box. Your words are turned into text on your own PC.</p><p class=k><kbd>Super</kbd> <kbd>H</kbd></p></article>
 <article id="ocr" data-scene="ocr"><h3>Copy text off the screen</h3><p>Draw a box around a video, a PDF or an error message, and paste its words.</p><p class=k><kbd>Super</kbd> <kbd>Shift</kbd> <kbd>O</kbd></p></article>
 <article id="music" data-scene="music"><h3>Sound that follows you</h3><p>Headphones take over when they connect, and several speakers can play in sync.</p></article>
 <article id="shortcuts" data-scene="shortcuts"><h3>Shortcuts you can change</h3><p>More than a hundred, searchable, and every one of them can be yours.</p></article>
 <h2 class="fg" id="safe-and-healthy">Safe and healthy</h2>
+<article id="updates" data-scene="news"><h3>Updates that explain themselves</h3><p>A notification tells you when a new version is out. While it installs, a slideshow presents what it brings.</p></article>
 <article id="freeze" data-scene="freeze"><h3>Freeze shield</h3><p>When a program runs away with the memory, it is stopped before the desktop locks up.</p></article>
 <article id="doctor" data-scene="doctor"><h3>mkos doctor</h3><p>Checks services, disk, memory, network and power, and says what to do about each problem.</p></article>
 <article id="harden" data-scene="harden"><h3>Firewall from the start</h3><p>Nothing on a shared network can reach in, and SSH only takes keys.</p></article>
@@ -52,6 +56,6 @@
 </div><div class="fs"><div class="frame"><div class="os-host" id="os"></div></div><p class="now" aria-hidden="true"></p></div></div>
 <div class="fe"><h2>Now on your own PC.</h2><div class="cta"><a class="btn" href="../#get">Get MKOS</a><a class="btn alt" href="../try/">Try all of it</a></div><footer><span>MKOS, by Mehul Khanna. MIT licence.</span><span><a href="../">Home</a><a href="../wallpapers/">Wallpapers</a><a href="https://github.com/MrMehulkhanna/mkos/issues">Report a problem</a></span></footer></div>
 </main>
-<script src="../js/os.js" defer></script><script src="../js/walls.js" defer></script><script src="features.js" defer></script>
+<script src="../js/os.js?v=1230f" defer></script><script src="../js/walls.js?v=1230f" defer></script><script src="features.js?v=1230f" defer></script>
 </body>
 </html>
