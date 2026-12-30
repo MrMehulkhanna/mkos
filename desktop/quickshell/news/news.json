@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "id": "2026-12-30d",
+      "slides": [
+        {
+          "title": "The App Store, right in Settings",
+          "text": "It now waits at the foot of the list in Settings, always in sight. One click opens it.",
+          "picture": "settings-store.jpg"
+        }
+      ]
+    },
+    {
       "id": "2026-12-30c",
       "slides": [
         {

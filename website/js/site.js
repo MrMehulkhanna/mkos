@@ -12,6 +12,7 @@
   const paint = id => {
     const [, acc, wash] = MKOS.WALLS[id];
     root.style.setProperty('--acc', acc); root.style.setProperty('--wash', wash); $('meta[name=theme-color]').content = wash;
+    $$('.wbg:first-child').forEach(i => { const o = i.nextElementSibling; o.style.backgroundImage = i.style.backgroundImage; o.style.opacity = 1; i.style.backgroundImage = `url(assets/walls/${id}.webp)`; requestAnimationFrame(() => requestAnimationFrame(() => { o.style.opacity = 0; })); });
     $$('[data-pick]').forEach(b => { b.classList.toggle('on', b.dataset.pick === id); b.setAttribute('aria-pressed', b.dataset.pick === id); });
     all.forEach(o => { if (o.s.wall !== id) o.wall(id); });
   };
@@ -52,19 +53,22 @@
 
   // ── what could it run: mkos-models worked the table out beforehand ──
   near($('#fit'), async () => {
-    const d = await (await fetch('js/models.json')).json(), s = { vram: 6, ram: 16, ed: 0 }, list = $('.jobs'), was = [];
+    const d = await (await fetch('js/models.json')).json(), s = { vram: 6, ram: 16 }, list = $('.jobs'), was = [];
     const seg = (k, t, o) => `<fieldset><legend>${t}</legend><div class="seg">${o.map(([v, n]) => `<label><input type="radio" name="${k}" value="${v}" ${s[k] === v ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>`;
-    $('.knobs').innerHTML = seg('vram', 'Graphics memory', [[0, 'None'], ...[4, 6, 8, 12, 16, 24].map(v => [v, v + ' GB'])]) + seg('ram', 'Memory', [8, 16, 32, 64].map(v => [v, v + ' GB'])) + seg('ed', 'Edition', [[0, 'Standard'], [1, 'Uncensored']]);
+    $('.knobs').innerHTML = seg('vram', 'Graphics memory', [[0, 'None'], ...[4, 6, 8, 12, 16, 24].map(v => [v, v + ' GB'])]) + seg('ram', 'Memory', [8, 16, 32, 64].map(v => [v, v + ' GB']));
     const LV = { fast: 'fast', well: 'runs on the card', shared: 'shares the work with normal memory', cpu: 'on the processor, slower', heavy: 'needs a stronger card', new: 'should run, not tried by us yet' };
     const draw = () => {
-      const pc = d.pcs[`${s.vram}-${s.ram}`], name = id => { const m = d.models[id]; return s.ed && m[2] ? [m[2], m[3]] : [m[0], m[1]]; };
-      const rows = [...pc.jobs.map(([id, l]) => [...name(id), l]), ...pc.make.map(([std, alt, l]) => { const [n, gb, two] = d.makers[s.ed ? alt : std]; if (s.ed && alt !== std) l = 'fast'; return [s.ed ? n + (two ? ' Uncensored' : ', no filter') : n, gb, l === 'fast' ? 'well' : l]; })];
-      if (!list.children.length) list.innerHTML = rows.map((r, i) => `<li><span class="jb">${d.jobs[i][0]}</span><span class="sz"></span><b></b><span class="lv"></span></li>`).join('');
-      rows.forEach((r, i) => { const li = list.children[i], k = r.join(); if (was[i] === k) return; li.classList.remove('ch'); if (was[i]) { void li.offsetWidth; li.classList.add('ch'); } was[i] = k; li.dataset.l = r[2]; li.querySelector('b').textContent = r[0]; li.querySelector('.sz').textContent = `${r[1].toFixed(1)} GB`; li.querySelector('.lv').textContent = LV[r[2]]; });
-      const b = pc.big, m = b && name(b[0]); $('.huge').innerHTML = b ? `The biggest it can still carry is <b>${m[0]}</b>, ${m[1].toFixed(1)} GB${b[1] === 'shared' ? ', shared between the card and normal memory.'.replace('the card and', s.vram ? 'the card and' : 'the processor and') : '.'}` : 'With 8 GB of memory and no graphics card the assistant is slow. Everything else in MKOS runs well, and you can leave it out.';
+      const pc = d.pcs[`${s.vram}-${s.ram}`], name = (id, ed) => { const m = d.models[id]; return ed && m[2] ? [m[2], m[3]] : [m[0], m[1]]; };
+      const rows = [...pc.jobs.map(([id, l]) => [0, 1].map(ed => [...name(id, ed), l])), ...pc.make.map(([std, alt, l]) => [0, 1].map(ed => { const [n, gb, two] = d.makers[ed ? alt : std], v = ed && alt !== std ? 'fast' : l; return [ed ? n + (two ? ' Uncensored' : ', no filter') : n, gb, v === 'fast' ? 'well' : v]; }))];
+      if (!list.children.length) list.innerHTML = rows.map((r, i) => `<li><h3>${d.jobs[i][0]}</h3>${['Standard', 'Uncensored'].map(t => `<div><span class="ed">${t}</span><b></b><span class="sz"></span></div>`).join('')}<span class="lv"></span></li>`).join('');
+      rows.forEach((r, i) => { const li = list.children[i], k = r.join(); if (was[i] === k) return; li.classList.remove('ch'); if (was[i]) { void li.offsetWidth; li.classList.add('ch'); } was[i] = k; li.dataset.l = r[0][2]; r.forEach((m, j) => { li.querySelectorAll('b')[j].textContent = m[0].replace(/ (Uncensored|Abliterated)$/, ''); li.querySelectorAll('.sz')[j].textContent = `${m[1].toFixed(1)} GB`; }); li.querySelector('.lv').textContent = LV[r[0][2]]; });
+      const b = pc.big, m = b && name(b[0], 0); $('.huge').innerHTML = b ? `The biggest it can still carry is <b>${m[0]}</b>, ${m[1].toFixed(1)} GB${b[1] === 'shared' ? ', shared between the card and normal memory.'.replace('the card and', s.vram ? 'the card and' : 'the processor and') : '.'}` : 'With 8 GB of memory and no graphics card the assistant is slow. Everything else in MKOS runs well, and you can leave it out.';
     };
     $('.knobs').addEventListener('change', e => { s[e.target.name] = +e.target.value; draw(); }); draw(); window.ScrollTrigger?.refresh();
   });
+
+  // ── a sentence, and what MKOS makes of it: on wide screens the picture stands still and changes ──
+  { const v = $('.wkv'), li = $$('.wk li'); if (!small && !calm) { li.forEach((l, i) => { const im = l.querySelector('img'); if (!i) im.classList.add('on'); v.append(im); }); const im = [...v.querySelectorAll('img')]; $('.week').classList.add('step'); const pickDay = k => { li.forEach((l, i) => l.classList.toggle('on', i === k)); im.forEach((x, i) => x.classList.toggle('on', i === k)); }; li.forEach((l, i) => seen(l, on => on && pickDay(i), '-48% 0px')); } }
 
   // ── this page's own requests ──
   const count = () => {
@@ -119,6 +123,9 @@
 
   // wallpapers fly past
   gsap.fromTo('.plane', { x: small ? 90 : 260, yPercent: small ? 4 : -14 }, { x: small ? -90 : -260, yPercent: small ? -22 : -52, ease: 'none', scrollTrigger: { trigger: '.wall3d', start: 'top bottom', end: 'bottom top', scrub: .6 } });
+  // the three windows of the store come apart as you pass
+  { const st = { trigger: '.shelf', start: 'top 92%', end: 'bottom 88%', scrub: .5 }, t = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: st }); t.from('.shelf', { clipPath: 'inset(9% 7% 9% 7% round 60px)', duration: .45 }, 0).from('.s1', { yPercent: 16, scale: .9, duration: 1 }, 0).from('.s2', { yPercent: 58, duration: 1 }, 0).from('.s3', { yPercent: 95, xPercent: small ? 0 : 14, duration: 1 }, 0); }
+  $$('.pics img:not(.bk)').forEach(i => gsap.fromTo(i, { yPercent: 9 }, { yPercent: -4, ease: 'none', scrollTrigger: { trigger: i.parentElement, start: 'top bottom', end: 'bottom top', scrub: .5 } }));
   // zero
   gsap.from('.z', { scale: 2.6, xPercent: 30, opacity: 0, transformOrigin: '50% 60%', ease: 'power2.out', scrollTrigger: { trigger: '.private', start: 'top 85%', end: 'top 5%', scrub: .5 } });
   // unplug

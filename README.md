@@ -11,6 +11,8 @@
 <p align="center">
   <a href="https://mrmehulkhanna.github.io/mkos/"><b>Website</b></a> ·
   <a href="https://mrmehulkhanna.github.io/mkos/features/">Every feature</a> ·
+  <a href="https://mrmehulkhanna.github.io/mkos/try/">Try it in your browser</a> ·
+  <a href="#new">New</a> ·
   <a href="#install">Install</a> ·
   <a href="#features">Features</a> ·
   <a href="#shortcuts">Shortcuts</a> ·
@@ -18,20 +20,45 @@
   <a href="#status">Status</a>
 </p>
 
-<p align="center"><img src="docs/screenshots/desktop.webp" width="900" alt="The MKOS desktop: top bar, translucent terminals and the Contour Ember wallpaper"></p>
+<p align="center"><a href="https://mrmehulkhanna.github.io/mkos/"><img src="docs/screenshots/hero.webp" width="100%" alt="The MKOS App Store, launcher, Settings and Control Center on the Terraces wallpaper"></a></p>
+
+<p align="center">Get an app in one click. Plan a day in one sentence. Try it <a href="https://mrmehulkhanna.github.io/mkos/try/">in your browser</a> first.</p>
 
 ---
 
 ## What it is
 
 MKOS is a complete desktop: its own shell, settings, installer and update
-system, on top of a Linux base. It was built by one person over twelve weeks
-(**288 commits** since 26 September 2026), on and for a real laptop, and it is
+system, on top of a Linux base. It was built by one person over fourteen weeks
+(**375 commits** since 26 September 2026), on and for a real laptop, and it is
 the only operating system that laptop runs.
 
 The goal was simple to say and hard to do: a computer that feels calm and
 fast, never phones home, lasts on battery, and does not ask you to give up
 Windows to try it.
+
+<a id="new"></a>
+## New in December
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/store.webp" alt="The MKOS App Store"><br><b>App Store</b><br><sub>Thousands of apps from Flathub, one click each and no password. You see the true download size and what an app may open before you get it. Open it from the dock, the launcher or the foot of the list in Settings.</sub></td>
+    <td width="50%"><img src="docs/screenshots/day.webp" alt="Today: tasks, food and habits"><br><b>Your day</b><br><sub>Type or say "gym on Monday, Wednesday and Friday at 6". Tasks, meals and habits share one window, and it all stays on your PC.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/control-center.webp" alt="The new Control Center"><br><b>New Control Center</b><br><sub>Slim switches, thick sliders, and it sits right under the bar.</sub></td>
+    <td><img src="docs/screenshots/news.webp" alt="The slideshow after an update"><br><b>Updates that explain themselves</b><br><sub>A notification tells you a new version is out. While it installs, a slideshow shows what it brings.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/models.webp" alt="Settings, AI: a standard and an uncensored model for each job"><br><b>Standard or uncensored, your choice</b><br><sub>Settings looks at your graphics card and memory and offers a local model for each job, most of them in both editions.</sub></td>
+    <td><img src="docs/screenshots/food.webp" alt="Food: protein, fibre and calories"><br><b>Food and habits</b><br><sub>"I ate 2 rotis, a bowl of dal, 2 eggs and a banana." Protein, fibre and calories add up by themselves.</sub></td>
+  </tr>
+</table>
+
+The App Store is newer than the ISO on the releases page. It arrives with the first update after you
+install: **Settings › Update**.
+
+## The desktop
 
 <table>
   <tr>
@@ -75,6 +102,7 @@ panel. Each fix became part of the system.
 | **Live overview** | `Super+Tab` shows every workspace with live previews. |
 | **Launcher** | Tap `Super`: apps, files, settings and actions; `>` runs a command, `?` asks the assistant. |
 | **Control Center** | `Super+O`: Wi-Fi, Bluetooth, sound, brightness, night light, power profile, focus modes, media. |
+| **App Store** | Thousands of apps from [Flathub](https://flathub.org): music, games, design, office and more. The real download size, what each app may open in plain words, and removing it with its data if you want. Type a name in the launcher and MKOS offers to get it. Apps are installed for your account, so there is no password to type. |
 | **Widget board** | `Super+B`: a calm, glanceable board. Click a day in the calendar and its plan opens. |
 | **Your day** | Say or type "study 2 hours, gym at 6, important: finish the report" and it becomes a timetable: what matters most first, routines every day, and what is left over moves on. It asks how it went, out loud if you like, and one click fixes a day that went wrong. `Super+Y` or a click on the date opens it. All of it stays on your PC. |
 | **Several days, and your evening** | "Gym on Monday, Wednesday and Friday at 6", "study for the next 5 days", "run 3 times this week": it picks the days and names them. Tell it when you sleep: two hours before, it asks how the day went, and one hour before, it reminds you. One answer does it all: "finished the report, 6 glasses of water, bed at 11:30, the rest tomorrow". |
@@ -111,7 +139,7 @@ panel. Each fix became part of the system.
 
 | | |
 |---|---|
-| **Zero telemetry** | Nothing leaves the machine unless you send it. No account, no ads, no "recommended" apps. |
+| **Zero telemetry** | No account, no ads, no tracking. It goes online for updates, the App Store while it is open, model downloads, the weather, the clock and your browser. |
 | **Firewall on by default** | Nothing on café or campus Wi-Fi can reach in. SSH takes keys, never passwords. |
 | **Hotspot** | Share your connection while staying on Wi-Fi yourself. |
 
@@ -128,13 +156,11 @@ panel. Each fix became part of the system.
 | **Copy text off the screen** | `Super+Shift+O` on a video, a PDF or an error dialog. |
 | **Two PCs, one desk** | `Super+D`: a second MKOS laptop as an extra screen (4:4:4 colour, ~50 ms on a cable), one mouse and keyboard, a shared clipboard. |
 
-<p align="center"><img src="docs/screenshots/cc.webp" width="280" alt="Control Center">&nbsp;&nbsp;<img src="docs/screenshots/settings-power.webp" width="560" alt="Settings, Power: battery saver and game mode"></p>
-
 <a id="install"></a>
 ## Install
 
 **1. Get the ISO.** Download it from [Releases](https://github.com/MrMehulkhanna/mkos/releases/latest)
-(1.8 GB, with a SHA-256 checksum), or build it on an Arch-based machine:
+(1.9 GB, with a SHA-256 checksum), or build it on an Arch-based machine:
 
 ```bash
 bash iso/build.sh                     # writes mkos-YYYY.MM.DD-x86_64.iso
@@ -212,7 +238,7 @@ flowchart TB
 
 - **The shell** is written from scratch in Qt 6 / QML on Quickshell. Every panel is a live view of
   real system state, not a settings file.
-- **The services** are small, single-purpose tools (`mkos-*`, 57 of them) that the shell and the
+- **The services** are small, single-purpose tools (`mkos-*`, 59 of them) that the shell and the
   terminal share — so the button and the command always do the same thing.
 - **The base** is a standard Linux stack, configured so the laptop behaves: lid, brightness,
   memory pressure, firewall, boot.
@@ -289,12 +315,12 @@ An issue with `mkos doctor` output attached is the fastest way to a fix.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 892 unit tests, 214 ISO checks
+.venv/bin/python -m pytest tests/ && bash tests/iso_checks.sh   # 1,005 unit tests, 215 ISO checks
 bash iso/build.sh                                               # the ISO
 sudo iso/test-install.sh alongside-btrfs wipe-ext4              # real installs, booted in QEMU
 ```
 
-About 18,000 lines of Python, 13,000 of QML and 61 system tools.
+About 25,000 lines of Python with its tests, 15,000 of QML and 59 system tools.
 
 ---
 

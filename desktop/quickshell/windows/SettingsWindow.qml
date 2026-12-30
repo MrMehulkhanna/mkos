@@ -167,8 +167,8 @@ OverlayWindow {
                             required property int index
                             readonly property bool on: Shell.settingsSection === modelData.id
                             readonly property color tint: Theme[modelData.tint]
-                            readonly property int gap: index > 0 && find.found[index - 1].tint !== modelData.tint ? 8 : 0
-                            width: parent.width; height: 30 + gap
+                            readonly property int gap: index > 0 && find.found[index - 1].tint !== modelData.tint ? 7 : 0
+                            width: parent.width; height: 29 + gap
                             onOnChanged: if (on) side.show(y, height + 8)
                             Rectangle {
                                 anchors { fill: parent; topMargin: entry.gap; bottomMargin: 1 }

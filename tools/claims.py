@@ -123,7 +123,18 @@ CLAIMS = [
     ("live ones rest on battery", r"^Some of them move", [code(SHELL + "Services/Wallpaper.qml", r"liveAllowed: !UPower\.onBattery \|\| Settings\.liveOnBattery")]),
     ("nothing reported", r"^bytes sent home|^No telemetry|^None of it reports", [no_reports]),
     ("the page loads nothing foreign", r"^This page keeps|^It has loaded|^No fonts, scripts", [own_files_only]),
-    ("what goes online", r"^It goes online for|^Updates, model downloads", [code(SHELL + "Services/Weather.qml", "http"), code(BIN + "mkos-update", "git"), code(BIN + "mkos-models", "huggingface")]),
+    ("what goes online", r"^It goes online for|^Updates, the App Store while", [code(SHELL + "Services/Weather.qml", "http"), code(BIN + "mkos-update", "git"), code(BIN + "mkos-models", "huggingface"), code(BIN + "mkos-store", "flathub.org")]),
+    ("App Store", r"^One click, and no password|^Thousands of (them|apps)|^It leaves when you|^Remove an app, and its data", [seen("store"), code(BIN + "mkos-store", "Installation.new_user"), tested("test_store.py", "test_it_works_in_the_users_account_and_ships_whole")]),
+    ("App Store from the launcher", r"^Type a name in the launcher", [code(SHELL + "windows/Launcher.qml", 'icon: "download", run: .*Shell.open\\("store"\\)'), seen("store")]),
+    ("size and permissions first", r"^The true size|^The app itself, and|^What it may open|^Your files, the internet|^You see the true download", [tested("test_store.py", "test_a_language_pack_does_not_count_in_full"), tested("test_store.py", "test_what_an_app_may_do_is_said")]),
+    ("App Store by update", r"^The App Store comes with|^It comes with the first", [seen("store by update")]),
+    ("a day from a sentence", r"^MKOS keeps your day|^Gym on Monday|^It finds the days|^Your day, planned|^Say “gym", [tested("test_days.py", "test_the_reply_names_the_days"), code(HYPR + "hyprland.lua", r'" \+ Y".*day toggle')]),
+    ("tasks, meals, habits", r"^Tasks, meals and habits|^Food and habits|^5 glasses of water|^Protein, fibre, calories, water", [tested("test_plan.py", "test_yes_no_and_numbers"), seen("day")]),
+    ("the day stays here", r"^Everything you tell it stays", [code("src/app.py", r'if m."provider". == "local" and m."available". and .m.get."vision"', r"LOCAL\.run\(req\)")]),
+    ("food", r"^I ate 2 rotis|^Protein, fibre and calories add|^Correct any number|^Write or say what you ate", [seen("day"), tested("test_plan.py", "test_a_photo_waits_for_a_yes"), tested("test_plan.py", "test_a_corrected_photo_list_stays_corrected")]),
+    ("evening", r"^Two hours before your bedtime|^In the evening it asks", [tested("test_days.py", "test_late_bedtimes"), tested("test_days.py", "test_the_rest_goes_to_tomorrow_once")]),
+    ("what is new", r"^See what is new|^A slideshow presents|^While it installs, a slideshow|^Updates that explain", [seen("slides"), tested("test_update_news.py", "news_bring")]),
+    ("news of an update", r"^A notification tells you", [tested("test_update_notice.py", "test_the_version_written_down_by_the_last_update"), code(SHELL + "Services/Updates.qml", "notify")]),
     ("firewall", r"^The firewall is on|^Nothing on (café|a shared)|^Firewall from the start", [code(BIN + "mkos-harden", "policy drop"), tested("iso_checks.sh", "installer applies network hardening")]),
     ("SSH keys", r"^SSH takes keys|^Nobody can guess", [code(BIN + "mkos-harden", "^PasswordAuthentication no", "^KbdInteractiveAuthentication no")]),
     ("battery saver", r"^Battery saver turns itself|^Pull the plug|^Turns itself on when", [code(SHELL + "Services/Modes.qml", r"onOnBatteryChanged\(\) \{ root\.autoSaver"), code(SHELL + "Config/Settings.qml", r"bool +autoSaver: true"), code(BIN + "mkos-mode", "60 Hz, still wallpaper", "idle AI model unloaded")]),
@@ -163,7 +174,7 @@ CLAIMS = [
 PLAIN = r"""^(MKOS: a fast|MKOS, by|Skip to|1 2 3|Features |Fast\. Private|Private\. Yours|Get MKOS|This page is running a copy|Pick a wallpaper|The page follows|Open the gallery|Connect a second$|
 This one is wired|Press play|One tap$|So look|What could yours|Set your PC|Drag a window|Open the launcher|Break something|Open it full|And the rest|All of it is built|Screens and sound|Staying healthy|
 See each one|Source on GitHub|Every MKOS feature|Every feature, running|Scroll, and the desktop|It's live, so|The desktop Windows|Search and launch|A touchpad with|Power and screens|Display changes you|
-Sound that follows|Shortcuts you can|Safe and healthy|Ask about your|Hand over a|Pictures and videos, made here|Now on your own|Home Wallpapers)"""
+Sound that follows|Shortcuts you can|Safe and healthy|Ask about your|Hand over a|Pictures and videos, made here|Now on your own|Home Wallpapers|Models for your PC$|After an update$)"""
 PLAIN = re.compile(PLAIN.replace("\n", ""))
 
 
