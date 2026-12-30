@@ -25,6 +25,7 @@ Singleton {
     property var    incomingCommits: []
     property bool   upToDate:        true
     property bool   checking:        false
+    property bool   offline:         false      // GitHub could not be asked: neither up to date nor not
 
     readonly property string marker: "/var/lib/mkos/restart-required"
 
@@ -46,6 +47,7 @@ Singleton {
                     root.currentCommit = parsed.current || ""
                     root.latestCommit = parsed.latest || parsed.current || ""
                     root.incomingCommits = Array.isArray(parsed.incoming) ? parsed.incoming : []
+                    root.offline = parsed.state === "offline"
                     root.upToDate = parsed.upToDate !== undefined ? parsed.upToDate : (root.incomingCommits.length === 0)
                 } catch (e) {
                     // ignore json parse error
@@ -70,7 +72,8 @@ Singleton {
     function start() {
         if (root.running) return
         root.running = true; root.finished = false; root.failed = false
-        root.lines = []; root.phase = "starting"
+        root.lines = []; root.phase = "Starting"
+        News.done = false
         // Decide once, then run once. The obvious form —
         //   sudo -n mkos-update || mkos-update
         // can start the updater a second time while the first is still
@@ -103,6 +106,7 @@ Singleton {
                 // phase is what turns a wall of output into progress
                 const h = clean.match(/^\s*==>\s*(.+)$/)
                 if (h) root.phase = h[1].trim()
+                if (clean.indexOf("What is new is ready to read") >= 0) News.look()
                 const l = root.lines.slice()
                 l.push(clean)
                 if (l.length > 400) l.shift()
@@ -120,11 +124,12 @@ Singleton {
     }
 
     // ── a notice when a new version is out ─────────────────────────────
-    // Every few hours one small question to GitHub. The clock on the wall
+    // Soon after login and then every hour one small question to GitHub. The clock on the wall
     // counts, so a PC that slept looks soon after it wakes; without a
-    // connection it tries again ten minutes later. Each version is told once.
+    // connection it tries again ten minutes later. A version that is not
+    // installed is told again the next day, not before.
     property double lookedAt: 0
-    readonly property int every: 3 * 3600 * 1000
+    readonly property int every: 3600 * 1000
     function look() { if (Settings.updateNotice && !root.running && !lookProc.running && !told.running) lookProc.running = true }
     Timer { interval: 90 * 1000; running: true; onTriggered: root.look() }
     Timer { interval: 10 * 60 * 1000; running: true; repeat: true; onTriggered: if (Date.now() - root.lookedAt >= root.every || Date.now() < root.lookedAt) root.look() }
@@ -137,8 +142,9 @@ Singleton {
             onStreamFinished: {
                 const t = this.text.trim().split(" ")
                 if (["new", "current", "live"].includes(t[0])) root.lookedAt = Date.now()
-                if (t[0] !== "new" || !t[1] || t[1] === Settings.updateTold || root.running) return
-                Settings.updateTold = t[1]
+                if (t[0] !== "new" || !t[1] || root.running) return
+                if (t[1] === Settings.updateTold && Date.now() - Settings.updateToldAt < 20 * 3600 * 1000) return
+                Settings.updateTold = t[1]; Settings.updateToldAt = Date.now()
                 told.running = true
                 root.checkForUpdates()
             }

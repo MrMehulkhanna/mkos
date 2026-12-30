@@ -21,3 +21,4 @@ singleton Tiles 1.0 Tiles.qml
 singleton Pad 1.0 Pad.qml
 singleton Day 1.0 Day.qml
 singleton Listen 1.0 Listen.qml
+singleton News 1.0 News.qml

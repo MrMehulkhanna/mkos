@@ -158,60 +158,21 @@ find_repo() {
     fi
 }
 
-if [ "${1:-}" = "--check-json" ]; then
-    r=$(find_repo)
-    python3 -c "
-import json, subprocess, os, sys
-repo = sys.argv[1]
-cur_hash = ''
-latest_hash = ''
-incoming = []
-pacman_count = 0
-if repo and os.path.isdir(os.path.join(repo, '.git')):
-    try:
-        cur_hash = subprocess.check_output(['git', '-C', repo, 'rev-parse', '--short', 'HEAD'], stderr=subprocess.DEVNULL, text=True).strip()
-        subprocess.run(['git', '-C', repo, 'fetch', '--quiet', 'origin', 'main'], stderr=subprocess.DEVNULL, timeout=5)
-        latest_hash = subprocess.check_output(['git', '-C', repo, 'rev-parse', '--short', 'origin/main'], stderr=subprocess.DEVNULL, text=True).strip()
-        out = subprocess.check_output(['git', '-C', repo, 'log', 'HEAD..origin/main', '--pretty=format:%h %s'], stderr=subprocess.DEVNULL, text=True).strip()
-        if out:
-            incoming = [l.strip() for l in out.split('\n') if l.strip()]
-    except Exception:
-        pass
-try:
-    pout = subprocess.check_output(['checkupdates'], stderr=subprocess.DEVNULL, text=True).strip()
-    if pout:
-        pacman_count = len([l for l in pout.split('\n') if l.strip()])
-except Exception:
-    pass
-if not cur_hash:                    # the checkout is root's: what the last update wrote down, against GitHub
-    try: cur_hash = open('/usr/local/share/aios/version').read().strip()[:7]
-    except OSError: pass
-    try: latest_hash = subprocess.check_output(['git', 'ls-remote', os.environ.get('MKOS_UPDATE_REPO') or 'https://github.com/MrMehulkhanna/mkos.git', 'refs/heads/main'], stderr=subprocess.DEVNULL, text=True, timeout=15)[:7]
-    except Exception: pass
-up_to_date = (len(incoming) == 0 and (cur_hash == latest_hash or not latest_hash))
-print(json.dumps({
-    'current': cur_hash,
-    'latest': latest_hash or cur_hash,
-    'incoming': incoming,
-    'upToDate': up_to_date,
-    'pacman_count': pacman_count
-}))
-" "${r:-}"
-    exit 0
-fi
-
 MKOS_VERSION="${MKOS_VERSION:-/usr/local/share/aios/version}"
-# Is there a newer MKOS? One word for the desktop's notice, and the version it
-# is about. It only asks GitHub which version is the newest and writes nothing,
-# so it needs no rights at all and costs a few kilobytes.
+# Is there a newer MKOS? One word, and the version it is about. It only asks
+# GitHub which version is the newest and writes nothing, so it needs no rights
+# at all and costs a few kilobytes. The desktop's notice and the update window
+# both use it: they once looked in two ways, and the window said "Up to date"
+# on every PC whose checkout belongs to root.
 #   new <version> · current · offline · live
-if [ "${1:-}" = "--check-new" ]; then
-    [ -d /run/archiso ] && { echo live; exit 0; }
+git_r() { git -c safe.directory='*' -C "$r" "$@" 2>/dev/null; }
+check_new() {
+    local r url latest have
+    [ -d /run/archiso ] && { echo live; return; }
     r=$(find_repo)
-    git_r() { git -c safe.directory='*' -C "$r" "$@" 2>/dev/null; }
     url="${MKOS_UPDATE_REPO:-https://github.com/MrMehulkhanna/mkos.git}"
     latest=$(GIT_TERMINAL_PROMPT=0 timeout 20 git ls-remote "$url" refs/heads/main 2>/dev/null | cut -f1)
-    [[ "$latest" =~ ^[0-9a-f]{40}$ ]] || { echo offline; exit 0; }
+    [[ "$latest" =~ ^[0-9a-f]{40}$ ]] || { echo offline; return; }
     # An installed PC may keep the checkout in root's home, out of reach here: the
     # last update wrote down which version it put in place.
     have=$(cat "$MKOS_VERSION" 2>/dev/null || true)
@@ -224,6 +185,25 @@ if [ "${1:-}" = "--check-new" ]; then
     else
         echo "new $latest"
     fi
+}
+if [ "${1:-}" = "--check-new" ]; then check_new; exit 0; fi
+
+# the same for the update window: which version is here, which one is out, and
+# what changed in between when a checkout can say so
+if [ "${1:-}" = "--check-json" ]; then
+    read -r state latest <<<"$(check_new)"
+    r=$(find_repo); have=$(cat "$MKOS_VERSION" 2>/dev/null || true); incoming=""
+    if [ -n "$r" ]; then
+        { [ -z "$have" ] || [ -e "$r/.mkos-dev" ]; } && have=$(git_r rev-parse HEAD)
+        if [ "$state" = new ] && timeout 15 git -c safe.directory='*' -C "$r" fetch --quiet origin main 2>/dev/null; then
+            incoming=$(git_r log "HEAD..$latest" --pretty=format:%s)
+        fi
+    fi
+    python3 -c '
+import json, sys
+state, have, latest, incoming = sys.argv[1:]
+print(json.dumps({"state": state, "current": have[:7], "latest": (latest or have)[:7], "upToDate": state != "new",
+                  "incoming": [l for l in incoming.split("\n") if l.strip()]}))' "$state" "$have" "${latest:-}" "$incoming"
     exit 0
 fi
 
@@ -404,6 +384,41 @@ if [ -z "${MKOS_UPDATE_REEXEC:-}" ] && [ -f "$NEW_UPDATER" ] \
     export MKOS_UPDATE_REEXEC=1
     exec /usr/local/bin/mkos-update "$@"
 fi
+
+# ---------------------------------------------------------------------------
+# 1b. What is new: the slides of this version, for the update window
+# ---------------------------------------------------------------------------
+# The checkout may be root's, so they go where every user can read them, and
+# first, so that there is something to look at while the rest installs.
+#   from          the newest slides this PC had before (kept until an update succeeds)
+#   updated.json  from which slides to which it went: the desktop shows them once
+NEWS_DIR="${MKOS_NEWS_DIR:-/var/lib/mkos/news}"
+news_id() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["releases"][0]["id"])' "$1" 2>/dev/null || true; }
+news_bring() {
+    local new="$SRC_REPO/desktop/quickshell/news" home have=""
+    [ -f "$new/news.json" ] || return 0
+    as_root install -d -m755 "$NEWS_DIR" 2>/dev/null || return 0
+    if [ ! -e "$NEWS_DIR/from" ]; then
+        home=$(getent passwd "${SUDO_USER:-$(id -un)}" | cut -d: -f6)
+        have=$(news_id "${MKOS_NEWS_HAD:-$home/.config/quickshell/news/news.json}")
+        printf '%s\n' "$have" | as_root tee "$NEWS_DIR/from" >/dev/null
+    fi
+    # the pictures first: whoever sees the new list finds them there
+    as_root find "$NEWS_DIR" -maxdepth 1 -name '*.jpg' -delete
+    as_root install -m644 "$new"/*.jpg "$NEWS_DIR/" 2>/dev/null
+    as_root install -m644 "$new/news.json" "$NEWS_DIR/news.json" && info "What is new is ready to read"
+}
+news_done() {      # called when everything went well
+    local from to
+    [ -e "$NEWS_DIR/from" ] || return 0
+    from=$(cat "$NEWS_DIR/from"); to=$(news_id "$NEWS_DIR/news.json")
+    if [ -n "$to" ] && [ "$from" != "$to" ]; then
+        printf '{"from": "%s", "to": "%s"}\n' "$from" "$to" | as_root tee "$NEWS_DIR/updated.json" >/dev/null
+        as_root chmod 644 "$NEWS_DIR/updated.json"
+    fi
+    as_root rm -f "$NEWS_DIR/from"
+}
+news_bring
 
 # ---------------------------------------------------------------------------
 # 2. Before anything changes: power, disk space, a stuck package lock
@@ -1176,18 +1191,21 @@ if [ -s "$RESTART_MARKER" ]; then
     echo -e "\n\033[1;33m  ⟳ A restart is needed to finish: $(cat "$RESTART_MARKER")\033[0m"
 fi
 
-if command -v mkos-restart-shell >/dev/null 2>&1; then
-    mkos-restart-shell &
-    success "Quickshell restarted with all new components"
-fi
-
 # what is installed now, for the notice about the next version
 ver=$(git -c safe.directory='*' -C "$SRC_REPO" rev-parse HEAD 2>/dev/null || true)
 if [ -n "$ver" ] && as_root mkdir -p /usr/local/share/aios; then
     echo "$ver" | as_root tee /usr/local/share/aios/version >/dev/null && as_root chmod 644 /usr/local/share/aios/version || true
 fi
 
+news_done
 echo -e "\n\033[1;32m====================================================\033[0m"
 echo -e "\033[1;32m  MKOS UPDATE COMPLETED SUCCESSFULLY!\033[0m"
 echo -e "\033[1;32m====================================================\033[0m"
 notify "Update completed successfully! All changes are active."
+
+# Last, so that the new shell finds everything written down, and not in the
+# background: when this script ends, its service takes what still runs with it.
+if command -v mkos-restart-shell >/dev/null 2>&1; then
+    mkos-restart-shell && success "Quickshell restarted with all new components"
+fi
+exit 0

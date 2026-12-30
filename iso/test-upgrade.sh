@@ -33,7 +33,10 @@
 set -uo pipefail
 ISO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$ISO_DIR/.." && pwd)
+# root reading the user's checkout: git allows it for the user behind sudo
+export SUDO_UID=${SUDO_UID:-$(stat -c %u "$REPO")}
 TESTED=$(git -C "$REPO" rev-parse HEAD)       # the commit under test: the files in the folder may change while this runs
+[ -n "$TESTED" ] || { echo "cannot read the commit in $REPO" >&2; exit 2; }
 W=${MKOS_TEST_DIR:-/var/tmp/mkos-upgrade-test}
 OUT=$W/out
 LOG=${W}.log
@@ -50,8 +53,6 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ "$(id -u)" -eq 0 ] || { echo "run with sudo" >&2; exit 2; }
-# root reading the user's checkout: git allows it for the user behind sudo
-export SUDO_UID=${SUDO_UID:-$(stat -c %u "$REPO")}
 [ -f "$ISO" ] || { echo "usage: test-upgrade.sh OLD.iso [--via latest|button]" >&2; exit 2; }
 
 PASS=0 FAILS=0
@@ -207,6 +208,12 @@ check "the new wallpapers arrived"              guest 'ls /home/alex/.local/shar
 check "the new AI and voice code arrived"       guest "echo '$(git -C "$REPO" show "$TESTED:src/app.py" | sha256sum | cut -d' ' -f1)  /home/alex/aios/src/app.py' | sha256sum -c"
 check "the installed version is written down"  guest "grep -qx '$TESTED' /usr/local/share/aios/version"
 check "a user's PC knows whether it is current" guest "su alex -c 'MKOS_UPDATE_REPO=git://10.0.2.2/mkos.git mkos-update --check-new' | grep -qx current"
+check "the update window says the same"          guest "su alex -c 'MKOS_UPDATE_REPO=git://10.0.2.2/mkos.git mkos-update --check-json' | grep -q '\"state\": \"current\"'"
+check "the desktop is back right after the update" guest 'for i in $(seq 15); do pgrep -x quickshell >/dev/null && exit 0; sleep 1; done; exit 1'
+news=$(git -C "$REPO" show "$TESTED:desktop/quickshell/news/news.json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["releases"][0]["id"])')
+check "the slides of this update are there"      guest "grep -q '\"to\": \"$news\"' /var/lib/mkos/news/updated.json && su alex -c 'test -r /var/lib/mkos/news/news.json && ls /var/lib/mkos/news/*.jpg'"
+check "and the desktop shows them by itself"     guest "for i in \$(seq 20); do grep -q '\"newsSeen\": *\"$news\"' /home/alex/.config/quickshell/settings.json && exit 0; sleep 1; done; exit 1"
+sleep 2; shot whats-new && ok "screenshot: $OUT/whats-new.png" || bad "no screenshot of the slides"
 check "the engine for AI models is installed"   guest 'llama-server --version'
 check "the new boot screen is in place"         guest "echo '$(git -C "$REPO" show "$TESTED:iso/airootfs/usr/share/mkos/boot-1080.png" | sha256sum | cut -d' ' -f1)  /boot/grub/mkos.png' | sha256sum -c"
 check "the boot menu file is valid"             guest 'grub-script-check /boot/grub/grub.cfg'

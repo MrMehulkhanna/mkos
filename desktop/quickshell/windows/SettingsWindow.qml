@@ -326,9 +326,14 @@ OverlayWindow {
                         onClicked: Shell.open("update")
                     }
                 }
+                SettingRow { icon: "sparkle"; visible: News.slides.length > 0
+                    label: "What's new"
+                    description: "What the last updates brought, with pictures."
+                    Btn { label: "Show"; onClicked: News.show() }
+                }
                 SettingRow { icon: "bell"
                     label: "Tell me about new versions"
-                    description: "A notification when an update is ready. MKOS looks every few hours and installs nothing by itself."
+                    description: "A notification when an update is ready. MKOS looks every hour and installs nothing by itself."
                     Toggle { checked: Settings.updateNotice; onToggled: v => { Settings.updateNotice = v; if (v) Updates.look() } }
                 }
             }

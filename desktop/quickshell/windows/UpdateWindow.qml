@@ -11,7 +11,12 @@ import "root:/components"
 OverlayWindow {
     id: win
     name: "update"
+    // after an update it comes up by itself: it must not take the keyboard from what you are writing
+    grabKeyboard: !News.done
+    readonly property bool news: (Updates.running || News.showing) && News.slides.length > 0 && !Updates.failed
+    property bool details: false        // the steps instead of the slides
     onOpened: {
+        details = false
         Updates.checkRestart()
         Updates.checkForUpdates()
     }
@@ -20,7 +25,7 @@ OverlayWindow {
 
     Glass {
         anchors.centerIn: parent
-        width: 680
+        width: win.news ? 760 : 680
         height: Math.min(parent.height - 80, panel.implicitHeight + 52)
         radius: Theme.radiusXl
         color: Theme.glassStrong
@@ -38,14 +43,17 @@ OverlayWindow {
                     anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
                     Text {
-                        text: "Update"
+                        text: News.done ? "MKOS is updated" : win.news && !Updates.running ? "What's new" : Updates.running ? "Updating MKOS" : "Update"
                         color: Theme.text
                         font.family: Theme.font; font.pixelSize: Theme.fontTitle; font.weight: Font.Bold
                     }
                     Text {
-                        text: Updates.running ? Updates.phase
+                        text: News.done ? "This is new. You find it again in Settings, General."
+                            : win.news && !Updates.running ? "What the last updates brought"
+                            : Updates.running ? Updates.phase
                             : Updates.failed ? "Something went wrong. The steps below say what"
                             : Updates.finished ? "Everything is up to date"
+                            : !Updates.upToDate ? "A new version is ready. It takes a few minutes, and you can keep working"
                             : "The desktop, its tools and the system, in one go."
                         color: Updates.failed ? Theme.red : (Updates.running ? Theme.accent : Theme.muted)
                         font.family: Theme.font; font.pixelSize: Theme.fontSm
@@ -73,8 +81,11 @@ OverlayWindow {
                 }
             }
 
+            NewsDeck { width: parent.width; visible: win.news && !win.details; playing: win.open }
+
             // ── commit & repository status ─────────────────────────────
             Rectangle {
+                visible: !win.news
                 width: parent.width
                 implicitHeight: repoCol.implicitHeight + 16
                 radius: Theme.radiusMd
@@ -107,8 +118,9 @@ OverlayWindow {
                         Text {
                             anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                             text: Updates.checking ? "Looking for updates…"
+                                : Updates.offline ? "No connection, so I could not look"
                                 : (Updates.upToDate ? "Up to date" : !Updates.incomingCommits.length ? "A new version is ready" : (Updates.incomingCommits.length + (Updates.incomingCommits.length === 1 ? " change is ready" : " changes are ready")))
-                            color: Updates.upToDate ? Theme.green : Theme.accent
+                            color: Updates.offline ? Theme.yellow : Updates.upToDate ? Theme.green : Theme.accent
                             font.family: Theme.font; font.pixelSize: Theme.fontSm; font.weight: Font.Medium
                         }
                     }
@@ -136,8 +148,8 @@ OverlayWindow {
             // reboot nag with no reason gets dismissed on reflex.
             Rectangle {
                 width: parent.width
-                height: Updates.restartNeeded ? banner.implicitHeight + 22 : 0
-                visible: Updates.restartNeeded
+                height: visible ? banner.implicitHeight + 22 : 0
+                visible: Updates.restartNeeded && !Updates.running        // never an invitation to restart halfway
                 radius: Theme.radiusLg
                 color: Theme.alpha(Theme.yellow, 0.12)
                 border.width: 1; border.color: Theme.alpha(Theme.yellow, 0.4)
@@ -177,6 +189,7 @@ OverlayWindow {
             Rectangle {
                 width: parent.width
                 height: 230
+                visible: !win.news || win.details
                 radius: Theme.radiusLg
                 color: Theme.alpha(Theme.bg, 0.65)
                 border.width: 1; border.color: Theme.border
@@ -225,12 +238,30 @@ OverlayWindow {
                     anchors.left: parent.left
                     spacing: Theme.spaceSm
                     Btn {
+                        visible: win.news && !Updates.running
+                        icon: "check"; label: "Done"; active: true
+                        onClicked: Shell.closeAll()
+                    }
+                    Btn {
+                        visible: Updates.running && win.news
+                        icon: win.details ? "sparkle" : "terminal"; label: win.details ? "What's new" : "Show the steps"
+                        onClicked: win.details = !win.details
+                    }
+                    Btn {
+                        visible: !win.news && !Updates.running && News.slides.length > 0
+                        icon: "sparkle"; label: "What's new"
+                        onClicked: News.showing = true
+                    }
+                    Btn {
+                        visible: !win.news
                         icon: "refresh"
                         label: Updates.running ? "Updating…" : (!Updates.upToDate ? "Update now" : "Update system")
                         enabled: !Updates.running
+                        active: !Updates.upToDate && !Updates.running
                         onClicked: Updates.start()
                     }
                     Btn {
+                        visible: !win.news
                         icon: "refresh"
                         label: Updates.checking ? "Checking…" : "Check again"
                         enabled: !Updates.running && !Updates.checking
@@ -239,7 +270,8 @@ OverlayWindow {
                 }
                 Text {
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    text: "No password needed, and never a forced restart"
+                    text: Updates.running ? "You can close this and keep working" : "No password needed, and never a forced restart"
+                    visible: Updates.running
                     color: Theme.muted
                     font.family: Theme.font; font.pixelSize: Theme.fontXs
                 }

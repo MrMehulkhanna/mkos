@@ -33,6 +33,10 @@ ShellRoot {
     PadGuide {}
     ControlPad {}
 
+    // An update replaces these files while the shell runs. Reloading halfway closed the update window;
+    // the updater restarts the shell itself when everything is in place.
+    settings.watchFiles: false
+
     // This is the MKOS desktop: never show the toolkit's own "configuration
     // reloaded" pop-up in the corner when the shell starts or restarts.
     Connections {
@@ -42,5 +46,5 @@ ShellRoot {
     }
 
     // singletons that must be alive from the start
-    Component.onCompleted: { Shell.overlay; Aios.online; Notifs.count; Net.icon; Audio.icon; Power.profile; Wallpaper.files; HyprOpts.blur; Modes.ai; Pad.here; Day.view; Updates.running }
+    Component.onCompleted: { Shell.overlay; Aios.online; Notifs.count; Net.icon; Audio.icon; Power.profile; Wallpaper.files; HyprOpts.blur; Modes.ai; Pad.here; Day.view; Updates.running; News.newest }
 }

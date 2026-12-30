@@ -34,6 +34,8 @@ Singleton {
     property alias autoSaver:      s.autoSaver
     property alias updateNotice:   s.updateNotice
     property alias updateTold:     s.updateTold
+    property alias updateToldAt:   s.updateToldAt
+    property alias newsSeen:       s.newsSeen
     property alias idleMode:       s.idleMode
     property alias clock24h:       s.clock24h
     property alias showSeconds:    s.showSeconds
@@ -103,6 +105,8 @@ Singleton {
             property bool   autoSaver: true            // Battery saver on battery, off on the charger
             property bool   updateNotice: true         // tell when a new MKOS version is out
             property string updateTold: ""             // the version last told about
+            property double updateToldAt: 0            // and when
+            property string newsSeen: ""               // the slides last shown after an update (Services/News.qml)
             property string idleMode: "screenoff"      // off | oled | screenoff — hypridle profile
             property bool   clock24h: false
             property bool   showSeconds: false
