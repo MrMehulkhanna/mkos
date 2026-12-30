@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "id": "2026-12-30e",
+      "slides": [
+        {
+          "title": "Every app with its own icon",
+          "text": "Apps from the App Store now show their picture in the launcher and the dock the moment they arrive.",
+          "picture": "store.jpg"
+        }
+      ]
+    },
+    {
       "id": "2026-12-30d",
       "slides": [
         {

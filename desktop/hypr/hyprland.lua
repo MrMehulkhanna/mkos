@@ -113,7 +113,7 @@ do
   local dirs = os.getenv("XDG_DATA_DIRS") or ""
   if dirs == "" then dirs = "/usr/local/share:/usr/share" end
   if not (":" .. dirs .. ":"):find(":" .. own .. ":", 1, true) then hl.env("XDG_DATA_DIRS", own .. ":" .. dirs) end
-  os.execute("mkdir -p '" .. own .. "/applications'")
+  os.execute("mkdir -p '" .. own .. "/applications' '" .. own .. "/icons/hicolor'")
 end
 
 -- Auto-detect NVIDIA & Hybrid GPU (e.g. Intel + RTX 4060) configuration

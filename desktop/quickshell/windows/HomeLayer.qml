@@ -135,7 +135,7 @@ PanelWindow {
                         // Theme icons (image://) must load on the main thread: Qt's icon
                         // loader crashes when two threads use it. Pictures may take their time.
                         asynchronous: slot.picture
-                        source: slot.entry ? Quickshell.iconPath(slot.entry.icon, true)
+                        source: slot.entry ? Icons.of(slot.entry.icon)
                               : slot.picture ? "file://" + slot.modelData.id.split("/").map(encodeURIComponent).join("/")
                               : slot.modelData.t === "dir" ? home.themed("places", "folder")
                               : slot.modelData.t === "file" ? home.themed("mimetypes", home.fileIcon(slot.modelData.id)) : ""

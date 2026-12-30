@@ -61,6 +61,7 @@ mkos_copy_assets() {
              /usr/share/bash-completion/completions/mkos \
              /usr/share/zsh/site-functions/_mkos \
              /usr/share/applications/mimeapps.list \
+             /usr/share/mkos/flathub.flatpakrepo \
              /etc/systemd/zram-generator.conf \
              /etc/systemd/logind.conf.d/10-mkos.conf \
              /etc/systemd/system/emergency.service.d/override.conf \

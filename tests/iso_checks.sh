@@ -122,6 +122,12 @@ for how in installer updater; do
     check "$how leaves the live-only entry out" test ! -e "$t/usr/share/applications/mkos-install.desktop"
     rm -rf "$t"
 done
+t=$(mktemp -d)
+# shellcheck disable=SC2034  # the sourced file reads it
+( MKOS_SRC="$AIRO"; set +eu; . "$AIRO/usr/local/lib/mkos/install-common.sh"; mkos_copy_assets "$t" ) >/dev/null 2>&1
+check "the App Store knows its source on a fresh install" cmp -s "$AIRO/usr/share/mkos/flathub.flatpakrepo" "$t/usr/share/mkos/flathub.flatpakrepo"
+check "app pictures are looked up in one place" bash -c "! grep -rnE 'iconPath\\((slot\.|root\.|entry\.|e\b)' '$REPO/desktop/quickshell' --include=*.qml"
+rm -rf "$t"
 check "every MKOS app has its own icon" bash -c "for f in '$AIRO'/usr/share/applications/mkos-*.desktop; do i=\$(sed -n 's/^Icon=//p' \$f); case \$i in mkos-*) ;; *) exit 1 ;; esac; test -f '$AIRO/usr/share/icons/hicolor/scalable/apps/'\$i.svg || exit 1; done"
 check "its window toolkit is in the package list" bash -c "grep -qx gtk4 '$AIRO/../packages.x86_64' && grep -qx libadwaita '$AIRO/../packages.x86_64'"
 

@@ -134,7 +134,7 @@ Singleton {
     function swapSides(l) { if (l) swap(l.before.length === 1 ? l.before[0].address : l.before[0].address, l.after[0].address) }
     function iconOf(app) {
         const e = DesktopEntries.byId(app) || DesktopEntries.heuristicLookup(app)
-        return Quickshell.iconPath(e && e.icon ? e.icon : app, true)
+        return Icons.of(e && e.icon ? e.icon : app)
     }
     function nameOf(app) { const e = DesktopEntries.byId(app) || DesktopEntries.heuristicLookup(app); return e ? e.name : app }
     function focus(a) { send(`hl.dsp.focus({ window = "address:${a}" })`) }

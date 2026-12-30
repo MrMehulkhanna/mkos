@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import "root:/Config"
+import "root:/Services"
 
 // An app's picture on a tile of one size, so that icons of every make and shape line up.
 // Without a picture: its first letter, in a colour of its own that stays the same.
@@ -23,7 +24,7 @@ Rectangle {
         id: pic
         anchors.centerIn: parent
         width: Math.round(root.size * root.fill); height: width
-        source: root.icon ? Quickshell.iconPath(root.icon, true) : ""
+        source: Icons.of(root.icon)
         sourceSize: Qt.size(128, 128); smooth: true; mipmap: true; asynchronous: true
     }
     Text {

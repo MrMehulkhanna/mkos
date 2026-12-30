@@ -30,7 +30,7 @@
 
 MKOS is a complete desktop: its own shell, settings, installer and update
 system, on top of a Linux base. It was built by one person over fourteen weeks
-(**376 commits** since 26 September 2026), on and for a real laptop, and it is
+(**377 commits** since 26 September 2026), on and for a real laptop, and it is
 the only operating system that laptop runs.
 
 The goal was simple to say and hard to do: a computer that feels calm and

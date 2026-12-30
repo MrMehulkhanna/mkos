@@ -511,7 +511,7 @@ OverlayWindow {
                         color: Theme.alpha(Theme.text, 0.06); border.width: 1; border.color: Theme.border
                         Row {
                             id: fr; anchors.centerIn: parent; spacing: 9
-                            Image { width: 20; height: 20; sourceSize: Qt.size(40, 40); source: entry ? Quickshell.iconPath(entry.icon, true) : ""; anchors.verticalCenter: parent.verticalCenter }
+                            Image { width: 20; height: 20; sourceSize: Qt.size(40, 40); source: entry ? Icons.of(entry.icon) : ""; anchors.verticalCenter: parent.verticalCenter }
                             Text { text: entry ? entry.name : modelData; color: Theme.text; font.family: Theme.font; font.pixelSize: Theme.fontSm; anchors.verticalCenter: parent.verticalCenter }
                             Icon { name: "x"; size: 12; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter
                                 MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: { const f = Settings.dockFavorites.slice(); f.splice(index, 1); Settings.dockFavorites = f } } }

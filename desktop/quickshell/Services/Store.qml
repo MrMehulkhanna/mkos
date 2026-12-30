@@ -115,6 +115,7 @@ Singleton {
         function page(id: string): void { Shell.open("store"); root.look({ id: id, name: id.split(".").pop() }) }
         function launch(id: string): void { root.launch(id) }
         function knows(id: string): string { const e = root.entry(id); return e ? e.name : "" }      // is it in the launcher?
+        function picture(id: string): string { const e = root.entry(id); return e ? Icons.of(e.icon) : "" }
     }
 
     // what the work is doing: it runs in a service of its own and writes that down
@@ -133,6 +134,7 @@ Singleton {
             const was = root.job
             root.job = j
             if (j.state !== "working") {
+                Icons.look()
                 root.refresh(false)
                 if (j.state === "done" && j.what === "update") { root.mine = root.mine.map(a => Object.assign({}, a, { update: false })); root.oldParts = 0 }
                 if (j.state !== "done" && root.page && root.page.id === j.id && !root.has(j.id)) root.measure(j.id)
